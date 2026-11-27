@@ -73,19 +73,27 @@ function withProvider(form: NewMailbox, p: Provider): NewMailbox {
  * Adding or editing a mailbox (docs/ui.md#交互). The provider follows the address; addresses no
  * provider serves pick a hosted one or fill in the servers. Mounted while open.
  */
-export function MailboxDialog({
-  mailbox,
-  providers,
-  onSaved,
-  onClose,
-}: {
+export function MailboxDialog(props: DialogProps) {
+  const profile = useQuery({
+    queryKey: ["getProfile"],
+    queryFn: () => call("getProfile", {}),
+    enabled: !props.mailbox,
+  });
+  if (props.mailbox) return <MailboxForm {...props} initial={formOf(props.mailbox)} />;
+  // A new mailbox sends under the user's own name unless they write another.
+  if (!profile.data) return null;
+  return <MailboxForm {...props} initial={{ ...EMPTY, senderName: profile.data.name ?? "" }} />;
+}
+
+type DialogProps = {
   mailbox: Mailbox | null;
   providers: Provider[];
   /** After saving, before closing. */
   onSaved?: () => void;
   onClose: () => void;
-}) {
-  const [initial] = useState(() => (mailbox ? formOf(mailbox) : EMPTY));
+};
+
+function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogProps & { initial: NewMailbox }) {
   const [form, setForm] = useState(initial);
   const [serversOpen, setServersOpen] = useState(initial.provider === CUSTOM);
   const queryClient = useQueryClient();
