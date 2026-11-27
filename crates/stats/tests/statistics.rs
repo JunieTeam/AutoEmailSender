@@ -695,9 +695,10 @@ async fn every_call_is_listed_and_the_totals_take_those_with_tokens(db: SqlitePo
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
-async fn calls_are_paged_fifty_at_a_time(db: SqlitePool) {
+async fn calls_are_paged(db: SqlitePool) {
     let now = at("2026-11-14T12:00:00+08:00");
-    for i in 0..51 {
+    let size = stats::CALLS_PER_PAGE;
+    for i in 0..=i64::from(size) {
         sqlx::query(
             r#"INSERT INTO usage (at, model, purpose, input_tokens, cached_tokens, output_tokens)
             VALUES (?, 'm', 'match', 1, 0, 1)"#,
@@ -712,9 +713,9 @@ async fn calls_are_paged_fifty_at_a_time(db: SqlitePool) {
     let (first, second) = (page(1).await.unwrap(), page(2).await.unwrap());
     assert_eq!(
         (first.calls.len(), second.calls.len(), second.total),
-        (50, 1, 51)
+        (usize::try_from(size).unwrap(), 1, i64::from(size) + 1)
     );
-    assert_eq!(second.calls[0].at, now - 50);
+    assert_eq!(second.calls[0].at, now - i64::from(size));
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

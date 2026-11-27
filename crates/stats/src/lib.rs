@@ -389,7 +389,7 @@ pub struct ModelCallPage {
     pub models: Vec<String>,
 }
 
-pub const CALLS_PER_PAGE: u32 = 50;
+pub const CALLS_PER_PAGE: u32 = 20;
 
 /// The calls in `window`, the newest first, for `purpose` and `model` where given.
 pub async fn calls(

@@ -42,6 +42,7 @@ const TREND: readonly Series[] = [
   { name: "回信", unit: "封", color: "var(--chart-2)" },
 ];
 const SCHOOLS_PER_PAGE = 10;
+const CALLS_PER_PAGE = 20;
 
 function savedRange(): Range {
   const saved = localStorage.getItem("statsRange");
@@ -507,8 +508,11 @@ function Calls({ calls }: { calls: UseQueryResult<ModelCallPage> }) {
   // One chosen before the range changed stays to be taken off.
   const models = [...new Set([...(calls.data?.models ?? []), ...(s.model === undefined ? [] : [s.model])])];
   const show = (part: typeof s) => void navigate({ search: (old) => ({ ...old, ...part }), replace: true });
-  useLastPage(calls.isSuccess && !calls.isFetching ? calls.data.total : undefined, page, (n) =>
-    show({ callPage: n > 1 ? n : undefined }),
+  useLastPage(
+    calls.isSuccess && !calls.isFetching ? calls.data.total : undefined,
+    page,
+    (n) => show({ callPage: n > 1 ? n : undefined }),
+    CALLS_PER_PAGE,
   );
   const filtered = s.purpose !== undefined || s.model !== undefined;
   const top = useRef<HTMLDivElement>(null);
@@ -617,6 +621,7 @@ function Calls({ calls }: { calls: UseQueryResult<ModelCallPage> }) {
                 <Pager
                   page={page}
                   total={calls.data.total}
+                  pageSize={CALLS_PER_PAGE}
                   onPage={(n) => {
                     // The next page starts at its first call, not down where these buttons are.
                     top.current?.scrollIntoView({ block: "start" });

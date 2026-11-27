@@ -191,17 +191,22 @@ function Match({ state: { result, state } }: { state: MatchSummary }) {
   );
 }
 
-const pageCount = (total: number) => Math.max(1, Math.ceil(total / PAGE_SIZE));
+const pageCount = (total: number, pageSize: number) => Math.max(1, Math.ceil(total / pageSize));
 
 /**
  * Once the last rows of the last page are gone, moves to the page that is now last. `total` is
  * undefined unless the page has just loaded successfully, so a total from before never decides.
  */
-export function useLastPage(total: number | undefined, page: number, onPage: (page: number) => void) {
+export function useLastPage(
+  total: number | undefined,
+  page: number,
+  onPage: (page: number) => void,
+  pageSize = PAGE_SIZE,
+) {
   const go = useEffectEvent(onPage);
   useEffect(() => {
-    if (total !== undefined && page > pageCount(total)) go(pageCount(total));
-  }, [total, page]);
+    if (total !== undefined && page > pageCount(total, pageSize)) go(pageCount(total, pageSize));
+  }, [total, page, pageSize]);
 }
 
 /**
@@ -212,14 +217,14 @@ export function Pager({
   page,
   total,
   onPage,
-  pageSize = 50,
+  pageSize = PAGE_SIZE,
 }: {
   page: number;
   total: number;
   pageSize?: number;
   onPage: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const pages = pageCount(total, pageSize);
   if (pages === 1 && page === 1) return null;
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
