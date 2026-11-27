@@ -431,7 +431,7 @@ fn answer(system: Option<&str>, user: &str) -> Result<String, &'static str> {
     } else {
         format!("\n\n{student}")
     };
-    if system.starts_with("你帮一位学生给导师写第一封联系邮件") {
+    if system.starts_with(writing::FIRST) {
         let current = &input["现在的信"];
         if current.is_object() {
             return Ok(format!(
@@ -457,20 +457,20 @@ fn answer(system: Option<&str>, user: &str) -> Result<String, &'static str> {
             {attached}\n\n祝好！{signature}\n</body>"
         ));
     }
-    if system.starts_with("你正在帮学生写追问邮件") {
+    if system.starts_with(writing::FOLLOW_UP) {
         return Ok(format!(
             "<body>\n{mentor}老师：\n\n您好！前几天给您发过一封邮件，想冒昧问一下您是否方便看看。\
             这是假模型写的追问。\n\n祝好！{signature}\n</body>"
         ));
     }
-    if system.starts_with("你正在帮学生回复导师") {
+    if system.starts_with(writing::REPLY) {
         return Ok(
             "<body>\n老师您好：\n\n谢谢您的回复！【请补充：是否接受老师的安排】\
             这是假模型写的回复。\n\n祝好！\n</body>"
                 .into(),
         );
     }
-    if system.starts_with("你帮助学生判断与导师的研究方向") {
+    if system.starts_with(matching::SYSTEM) {
         let wanted = text(&input["学生"]["意向研究方向"]);
         let research = text(&input["导师"]["研究方向"]);
         let shared = research
@@ -488,11 +488,11 @@ fn answer(system: Option<&str>, user: &str) -> Result<String, &'static str> {
         })
         .to_string());
     }
-    if system.starts_with("核对学生写给导师的邮件") {
+    if system.starts_with(writing::fact_check::SYSTEM) {
         return Ok("[]".into());
     }
     let reply = text(&input["reply"]["text"]);
-    if system.starts_with("你帮助学生标出导师回信的结果") {
+    if system.starts_with(receive::outcome::SYSTEM) {
         let outcome = if reply.contains("名额") {
             "no_slot"
         } else if reply.contains("不太一致") {
@@ -504,7 +504,7 @@ fn answer(system: Option<&str>, user: &str) -> Result<String, &'static str> {
         };
         return Ok(json!({ "outcome": outcome }).to_string());
     }
-    if system.starts_with("你帮助学生从导师回信中提取待办") {
+    if system.starts_with(receive::todos::SYSTEM) {
         let due = chrono::NaiveDate::parse_from_str(&text(&input["reply_date"]), "%Y-%m-%d")
             .ok()
             .map(|date| (date + chrono::Days::new(7)).to_string());

@@ -22,7 +22,7 @@ pub mod outcome;
 pub mod quote;
 pub mod reminders;
 mod reply_input;
-mod todos;
+pub mod todos;
 
 const MINUTE: i64 = 60_000;
 /// How long to wait before receiving again.
