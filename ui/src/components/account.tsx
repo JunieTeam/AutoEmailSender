@@ -301,7 +301,7 @@ function TermsDialog({ onClose }: { onClose: () => void }) {
             <LegalLink legal="privacy" />
           </p>
           <p className="text-muted-foreground">
-            不同意时，导师库、邮件追踪、云端备份和手机远程这些用到服务器的功能暂停使用，本机的功能不受影响。
+            不同意时，导师库、邮件追踪、云端备份和手机远程暂停使用，也不能再交给云端发送（已交的照常发出，可以撤回）；本机的功能不受影响。
           </p>
         </DialogBody>
         <DialogFooter>
