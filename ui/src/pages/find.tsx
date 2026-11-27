@@ -41,7 +41,7 @@ import { ModelAction, AiIcon } from "@/components/ai-writing";
 import { featureModel } from "@/components/model-dialog";
 import { BatchBar, Confirm } from "@/components/batch-bar";
 import { Field, formClose } from "@/components/form";
-import { IntakeChoices } from "@/components/intake-choices";
+import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
 import { Missing, refreshMentors, placeOf } from "@/components/mentor";
 import { Pager, useLastPage } from "@/components/mentor-table";
 import { LibraryTab } from "@/pages/library";
@@ -1567,9 +1567,7 @@ function ReviewDialog({
           </p>
           {preview.data && (
             <>
-              <p className="rounded-md bg-muted p-3 text-sm">
-                新建 {preview.data.created} 位 · 更新 {preview.data.updated} 位 · 无需修改 {preview.data.unchanged} 位
-              </p>
+              <IntakeSummary preview={preview.data} />
               <IntakeChoices preview={preview.data} decisions={decisions} onChange={setDecisions} source="候选" />
               {preview.data.errors.map((e) => (
                 <p key={e.row} className="text-sm text-warning">

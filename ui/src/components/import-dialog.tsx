@@ -1,4 +1,4 @@
-import { IntakeChoices } from "@/components/intake-choices";
+import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { exportMentors } from "@/api/app";
@@ -113,7 +113,6 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     read.mutate({ selected: file, setup, choices, remapping: preview });
   }
   const error = read.error ?? save.error ?? template.error;
-  const differenceIds = new Set(preview?.differences.map((d) => d.id));
   const possible = preview !== null && preview.created + preview.updated > 0;
   return (
     <Dialog
@@ -230,20 +229,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
                 </p>
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg bg-muted p-3 text-sm" role="status">
-                    <span>
-                      新增 <strong>{preview.created}</strong> 位
-                    </span>
-                    <span>
-                      补充资料 <strong>{preview.supplemented}</strong> 位
-                    </span>
-                    <span>
-                      资料不同 <strong>{differenceIds.size}</strong> 位
-                    </span>
-                    <span>
-                      无变化 <strong>{preview.unchanged}</strong> 位
-                    </span>
-                  </div>
+                  <IntakeSummary preview={preview} />
                   <IntakeChoices preview={preview} decisions={decisions} onChange={choose} />
                   {preview.errors.length > 0 && (
                     <section>

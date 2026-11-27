@@ -487,7 +487,9 @@ pub async fn calculate(
         };
         let (mut after, differences) = supplement(original, &incoming, first.number);
         let supplemented = &after != original;
-        preview.additions.push(additions(original, &after, &rows));
+        if supplemented {
+            preview.additions.push(additions(original, &after, &rows));
+        }
         for d in &differences {
             if !decisions.take.iter().any(|choice| {
                 choice.id == d.id

@@ -143,6 +143,11 @@ async fn matching_groups_and_ambiguous_emails(db: SqlitePool) {
     let p = mentor::get(&db, wang).await.unwrap().unwrap();
     assert_eq!(p.emails, ["wang@pku.edu.cn", "new@gmail.com"]);
     assert_eq!(p.homepages, ["https://example.cn"]);
+    let again = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    assert_eq!(again.intake.unchanged, 3);
+    assert!(again.intake.additions.is_empty());
     let second = apply(&db, &sheets, &Decisions::default()).await;
     assert_eq!((second.created, second.updated), (0, 0));
     let bad = table(&[

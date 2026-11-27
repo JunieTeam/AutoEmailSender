@@ -11,7 +11,7 @@ import type {
   LibraryUpdateField,
 } from "@/api/types";
 import { Differences } from "@/components/differences";
-import { IntakeChoices } from "@/components/intake-choices";
+import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
 import { refreshMentors } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -85,7 +85,6 @@ export function LibraryAddDialog({
     mutationFn: () => call("addLibraryMentors", { ids, decisions: decisions ?? undefined }),
     onSuccess: onDone,
   });
-  const differenceIds = new Set(preview.differences.map((d) => d.id));
   const possible = preview.created + preview.updated + preview.unchanged > 0;
   return (
     <Dialog
@@ -98,20 +97,7 @@ export function LibraryAddDialog({
       <DialogContent className="w-[920px]">
         <DialogHeader>从导师库添加 · {ids.length} 位</DialogHeader>
         <DialogBody className={`space-y-5 ${again.isFetching ? "pointer-events-none opacity-50" : ""}`}>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg bg-muted p-3 text-sm" role="status">
-            <span>
-              新增 <strong>{preview.created}</strong> 位
-            </span>
-            <span>
-              补充资料 <strong>{preview.supplemented}</strong> 位
-            </span>
-            <span>
-              资料不同 <strong>{differenceIds.size}</strong> 位
-            </span>
-            <span>
-              无变化 <strong>{preview.unchanged}</strong> 位
-            </span>
-          </div>
+          <IntakeSummary preview={preview} />
           <IntakeChoices
             preview={preview}
             decisions={decisions ?? EMPTY}

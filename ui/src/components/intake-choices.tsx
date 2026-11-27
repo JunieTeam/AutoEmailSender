@@ -4,6 +4,25 @@ import { placeOf } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
+export function IntakeSummary({ preview }: { preview: IntakePreview }) {
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg bg-muted p-3 text-sm" role="status">
+      <span>
+        新增 <strong>{preview.created}</strong> 位
+      </span>
+      <span>
+        补充资料 <strong>{preview.supplemented}</strong> 位
+      </span>
+      <span>
+        资料不同 <strong>{new Set(preview.differences.map((d) => d.id)).size}</strong> 位
+      </span>
+      <span>
+        无变化 <strong>{preview.unchanged}</strong> 位
+      </span>
+    </div>
+  );
+}
+
 export function IntakeChoices({
   preview,
   decisions,
@@ -209,20 +228,16 @@ export function IntakeAdditions({ additions }: { additions: Addition[] }) {
             {a.target.profile.affiliations.length > 0 && (
               <p className="text-muted-foreground">{a.target.profile.affiliations.map(placeOf).join("；")}</p>
             )}
-            {items.some(([, values]) => values.length > 0) ? (
-              <dl className="space-y-2">
-                {items
-                  .filter(([, values]) => values.length > 0)
-                  .map(([label, values]) => (
-                    <div key={label}>
-                      <dt className="text-xs text-muted-foreground">补上{label}</dt>
-                      <dd className="break-words whitespace-pre-wrap">{values.join("\n")}</dd>
-                    </div>
-                  ))}
-              </dl>
-            ) : (
-              <p className="text-muted-foreground">无可直接补上的空项；资料不同的部分由你选择</p>
-            )}
+            <dl className="space-y-2">
+              {items
+                .filter(([, values]) => values.length > 0)
+                .map(([label, values]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">补上{label}</dt>
+                    <dd className="break-words whitespace-pre-wrap">{values.join("\n")}</dd>
+                  </div>
+                ))}
+            </dl>
           </div>
         );
       })}
