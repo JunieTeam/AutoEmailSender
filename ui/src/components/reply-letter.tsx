@@ -459,7 +459,7 @@ function Composer({
             ) : (
               <AiButton
                 blank={!letter.bodyMd.trim()}
-                disabled={locked || !shownTarget?.messageId || chosen.isFetching}
+                disabled={locked || !shownTarget?.messageId || chosen.isLoading}
                 onWrite={() => writing.start({ ...letter, subject: "", replyTarget: shownTarget })}
               />
             )}
@@ -516,7 +516,7 @@ function Composer({
                   buttonRef={sendButton}
                   problems={problems}
                   blocker={blocker}
-                  disabled={locked || !style.data || letter.bodyMd.trim() === "" || chosen.isFetching}
+                  disabled={locked || !style.data || letter.bodyMd.trim() === "" || chosen.isLoading}
                   onSend={() => approve.mutate({ ...letter, attachments: attached.map((m) => m.id) })}
                 />
               )}

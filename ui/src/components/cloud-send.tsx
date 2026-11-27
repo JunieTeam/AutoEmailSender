@@ -62,6 +62,7 @@ export function CloudSendDialog({ task, onClose }: { task?: number; onClose: () 
     queryFn: () => call("cloudSendPreview", task === undefined ? {} : { task }),
     staleTime: Infinity,
     gcTime: 0,
+    meta: { kept: true },
   });
   // Unticked: the others are planned again without them.
   const [unticked, setUnticked] = useState<number[]>([]);
@@ -72,6 +73,7 @@ export function CloudSendDialog({ task, onClose }: { task?: number; onClose: () 
     enabled: unticked.length > 0 && ticked.length > 0,
     staleTime: Infinity,
     gcTime: 0,
+    meta: { kept: true },
   });
   const plan = unticked.length === 0 ? all.data : some.data;
   const [consents, setConsents] = useState<number[]>([]);
@@ -87,7 +89,7 @@ export function CloudSendDialog({ task, onClose }: { task?: number; onClose: () 
     },
   });
   const missing = plan?.mailboxes.filter((m) => m.needsConsent && !consents.includes(m.id)) ?? [];
-  const busy = handOff.isPending || (unticked.length > 0 && ticked.length > 0 && some.isFetching);
+  const busy = handOff.isPending || some.isLoading;
   return (
     <Dialog open onOpenChange={(open) => !open && !handOff.isPending && onClose()}>
       <DialogContent>

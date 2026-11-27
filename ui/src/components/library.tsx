@@ -81,6 +81,8 @@ export function LibraryAddDialog({
     placeholderData: keepPreviousData,
   });
   const preview = again.data ?? initial;
+  // Until the preview of the current choices arrives, what shows is that of earlier ones.
+  const waiting = again.isLoading || again.isPlaceholderData;
   const add = useMutation({
     mutationFn: () => call("addLibraryMentors", { ids, decisions: decisions ?? undefined }),
     onSuccess: onDone,
@@ -96,7 +98,7 @@ export function LibraryAddDialog({
     >
       <DialogContent className="w-[920px]">
         <DialogHeader>从导师库添加 · {ids.length} 位</DialogHeader>
-        <DialogBody className={`space-y-5 ${again.isFetching ? "pointer-events-none opacity-50" : ""}`}>
+        <DialogBody className={`space-y-5 ${waiting ? "pointer-events-none opacity-50" : ""}`}>
           <IntakeSummary preview={preview} />
           <IntakeChoices
             preview={preview}
@@ -124,10 +126,7 @@ export function LibraryAddDialog({
             {(again.error ?? add.error) && <FailureNote failure={failureOf(again.error ?? add.error)} />}
           </div>
           <DialogClose render={<Button variant="ghost" disabled={add.isPending} />}>取消</DialogClose>
-          <Button
-            disabled={add.isPending || again.isFetching || again.isError || !possible}
-            onClick={() => add.mutate()}
-          >
+          <Button disabled={add.isPending || waiting || again.isError || !possible} onClick={() => add.mutate()}>
             {add.isPending
               ? "正在添加…"
               : `添加${possible ? `（新增 ${preview.created} 位，更新 ${preview.updated} 位）` : ""}`}

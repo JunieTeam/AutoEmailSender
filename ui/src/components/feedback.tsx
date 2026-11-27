@@ -1,11 +1,4 @@
-import {
-  type MutationState,
-  type Query,
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { exportLogs } from "@/api/app";
 import { call, failureOf } from "@/api/call";
@@ -24,12 +17,6 @@ const SUBMIT = ["submitFeedback"];
 
 /** A try to submit, with the account it went with: another may have logged in since. */
 type Sent = { input: FeedbackInput; email: string };
-
-/** Whether a query is of the log the dialog shows, which stays as it was taken while the dialog is
- * open, as the one sent. */
-export function showsFeedbackLog({ queryKey }: Query) {
-  return queryKey[0] === "previewFeedback" || queryKey[0] === "getFeedbackLog";
-}
 
 // What the user wrote stays until it is sent or the app quits, whether the dialog stays open or not.
 let kept: FeedbackInput = { description: "", withLog: true };
@@ -82,6 +69,7 @@ function Submit({ email }: { email: string }) {
     queryKey: ["previewFeedback"],
     queryFn: () => call("previewFeedback", {}),
     staleTime: Infinity,
+    meta: { kept: true },
     refetchOnMount: "always",
   });
   const submit = useMutation({
@@ -178,6 +166,7 @@ function LogText({ taken }: { taken: number }) {
     queryKey: ["getFeedbackLog", taken],
     queryFn: () => call("getFeedbackLog", {}),
     gcTime: 0,
+    meta: { kept: true },
   });
   if (log.error) return <FailureNote className="text-destructive" failure={failureOf(log.error)} />;
   return (

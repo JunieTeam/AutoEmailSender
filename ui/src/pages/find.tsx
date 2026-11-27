@@ -237,11 +237,7 @@ function Crawls() {
           由 AI 读网页整理，找到的导师进入候选审核，一位导师
           {chosen?.rate ? costEstimate(chosen.rate, PAGE.input, PAGE.output, 3) : `约 ${PAGE_TOKENS} Token`}
         </p>
-        <ModelAction
-          feature="crawl"
-          disabled={start.isPending || !validation.data || validation.isFetching}
-          onWrite={() => start.mutate()}
-        >
+        <ModelAction feature="crawl" disabled={start.isPending || !validation.data} onWrite={() => start.mutate()}>
           <AiIcon />
           {start.isPending ? "正在开始…" : "开始整理"}
         </ModelAction>
@@ -249,7 +245,7 @@ function Crawls() {
           {urls.trim() &&
             (validation.error ? (
               <FailureNote failure={failureOf(validation.error)} />
-            ) : validation.isFetching ? (
+            ) : validation.isLoading ? (
               "正在检查网址…"
             ) : null)}
         </div>
@@ -1339,9 +1335,11 @@ function CandidatePane({
   const d = detail.data;
   const pending = d?.review === "pending";
   const preview = useQuery({
-    queryKey: ["previewCandidates", [id], decisions],
+    queryKey: ["previewCandidates", [id], decisions] as const,
     queryFn: () => call("previewCandidates", { ids: [id], decisions }),
     enabled: pending,
+    // Another choice keeps this candidate's preview in place; another candidate starts afresh.
+    placeholderData: (previous, last) => (last?.queryKey[1][0] === id ? previous : undefined),
   });
   const accept = useMutation({
     mutationFn: () => call("acceptCandidates", { ids: [id], decisions }),
@@ -1444,13 +1442,15 @@ function CandidatePane({
           )}
           {d.enrichError && <FailureNote failure={d.enrichError} lead="未补到：" className="text-warning" />}
           {pending && preview.data && (
-            <IntakeChoices
-              preview={preview.data}
-              decisions={decisions}
-              onChange={onChange}
-              source="候选"
-              numbered={false}
-            />
+            <div className={preview.isPlaceholderData ? "pointer-events-none opacity-50" : undefined}>
+              <IntakeChoices
+                preview={preview.data}
+                decisions={decisions}
+                onChange={onChange}
+                source="候选"
+                numbered={false}
+              />
+            </div>
           )}
           {pending && issue && <p className="text-warning">{issue}</p>}
           {accept.data?.accepted === 0 && (
@@ -1483,7 +1483,10 @@ function CandidatePane({
       <footer className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-3 phone:px-3">
         {pending ? (
           <>
-            <Button disabled={!!issue || !preview.data || reviewing} onClick={() => accept.mutate()}>
+            <Button
+              disabled={!!issue || !preview.data || preview.isPlaceholderData || reviewing}
+              onClick={() => accept.mutate()}
+            >
               {row?.category === "supplement" ? "补充" : "接受"}
             </Button>
             <Button variant="ghost" disabled={reviewing} onClick={() => reject.mutate()}>
@@ -1538,6 +1541,7 @@ function ReviewDialog({
   const preview = useQuery({
     queryKey: ["previewCandidates", ids, decisions],
     queryFn: () => call("previewCandidates", { ids, decisions }),
+    placeholderData: keepPreviousData,
   });
   const accept = useMutation({
     mutationFn: () => call("acceptCandidates", { ids, decisions }),
@@ -1561,7 +1565,7 @@ function ReviewDialog({
     >
       <DialogContent className="w-[920px]">
         <DialogHeader>接受候选 · {ids.length} 位</DialogHeader>
-        <DialogBody className="space-y-4">
+        <DialogBody className={`space-y-4 ${preview.isPlaceholderData ? "pointer-events-none opacity-50" : ""}`}>
           <p className="text-sm text-muted-foreground">
             只补充资料，空项不会清除本地内容。资料不同的默认保留本地，缺邮箱也可接受。
           </p>
@@ -1592,7 +1596,10 @@ function ReviewDialog({
           </Button>
           <Button
             disabled={
-              !preview.data || preview.isFetching || accept.isPending || ids.length === preview.data.errors.length
+              !preview.data ||
+              preview.isPlaceholderData ||
+              accept.isPending ||
+              ids.length === preview.data.errors.length
             }
             onClick={() => accept.mutate()}
           >

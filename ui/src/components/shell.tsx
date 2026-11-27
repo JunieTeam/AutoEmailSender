@@ -27,7 +27,6 @@ import { refreshTodos } from "@/components/todos";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
-import { showsFeedbackLog } from "@/components/feedback";
 import { AgentRequests } from "@/components/agent-requests";
 import { TermsUpdate, useAccount } from "@/components/account";
 import { UpdateEntry } from "@/components/update";
@@ -35,6 +34,7 @@ import { LayerSteps, openSection } from "@/back";
 import { desktop, dragsWindow, titleBar } from "@/host";
 import { useBackground } from "@/pages/background";
 import { findSearch, refreshCrawls } from "@/pages/find";
+import { refreshChanged } from "@/query-client";
 
 const NAV = [
   { to: "/mentors", label: "导师", icon: Users },
@@ -169,9 +169,9 @@ export function Shell() {
     });
     return () => void stop.then((unlisten) => unlisten());
   }, [queryClient]);
-  // What an Agent or a phone did may touch anything on screen, but for the feedback dialog's log,
-  // which stays the one it will send. An Agent often calls many operations in a row, so refresh at
-  // most twice a second while it works.
+  // What an Agent or a phone did may touch anything on screen, but for what is kept while its dialog
+  // is open. An Agent often calls many operations in a row, so refresh at most twice a second while
+  // it works.
   useEffect(() => {
     let waiting = false;
     const stop = listen("called-elsewhere", () => {
@@ -179,11 +179,11 @@ export function Shell() {
       waiting = true;
       setTimeout(() => {
         waiting = false;
-        void queryClient.invalidateQueries({ predicate: (query) => !showsFeedbackLog(query) });
+        void refreshChanged();
       }, 500);
     });
     return () => void stop.then((unlisten) => unlisten());
-  }, [queryClient]);
+  }, []);
   // docs/ui.md#动效: another page fades in.
   const page = useRouterState({ select: (s) => s.matches[1]?.routeId });
   const toSection = useOpenSection();

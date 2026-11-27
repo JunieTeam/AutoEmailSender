@@ -390,7 +390,7 @@ function TaskSteps({
               </div>
             </>
           )}
-          {plan.isFetching && <p className="text-muted-foreground">正在计算预计用量…</p>}
+          {plan.isLoading && <p className="text-muted-foreground">正在计算预计用量…</p>}
           {(plan.error ?? create.error) && (
             <FailureNote className="text-destructive" role="alert" failure={failureOf(plan.error ?? create.error)} />
           )}
@@ -400,7 +400,7 @@ function TaskSteps({
             {step === 0 ? "取消" : "上一步"}
           </Button>
           {step < 2 ? (
-            <Button disabled={!valid || plan.isFetching} onClick={() => setStep(step + 1)}>
+            <Button disabled={!valid} onClick={() => setStep(step + 1)}>
               下一步
             </Button>
           ) : form.writer === "ai" ? (

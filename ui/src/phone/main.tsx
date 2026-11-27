@@ -10,7 +10,7 @@ import appIcon from "../../../docs/icon.svg";
 import { UiError } from "@/api/call";
 import { App } from "@/app";
 import { Button } from "@/components/ui/button";
-import { queryClient } from "@/query-client";
+import { refreshChanged } from "@/query-client";
 import { listenForUiErrors } from "@/ui-errors";
 import "@/index.css";
 import { followTheme } from "@/theme";
@@ -98,7 +98,7 @@ class Link {
       const again = this.view.kind === "ready";
       this.set({ kind: "ready", connected: true });
       // Things may have changed meanwhile.
-      if (again) void queryClient.invalidateQueries();
+      if (again) void refreshChanged();
       // The browser's storage last, here and below, so that a browser refusing it holds up nothing
       // on screen.
       named(room, status.welcome.computer);

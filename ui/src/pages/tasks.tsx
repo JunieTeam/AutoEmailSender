@@ -893,6 +893,8 @@ function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => voi
     queryKey: ["prepareTaskApproval", task.id],
     queryFn: () => call("prepareTaskApproval", { id: task.id }),
     staleTime: Infinity,
+    gcTime: 0,
+    meta: { kept: true },
   });
   const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
   const chosen = drafts.data?.filter((d) => !skip || d.problems === 0) ?? [];
