@@ -211,7 +211,7 @@ function Crawls() {
   });
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 phone:px-4">
-      <section className="mb-6 max-w-3xl space-y-3 rounded-lg bg-muted p-4">
+      <section className="mb-6 space-y-3 rounded-lg bg-muted p-4">
         <div className="flex items-center gap-1">
           <label className="font-medium" htmlFor="crawl-urls">
             学院官网或教师名单网址
@@ -255,7 +255,7 @@ function Crawls() {
       <ErrorText error={records.error} />
       {records.isPending && <Loading />}
       {records.data?.total === 0 && <p className="text-muted-foreground">尚无整理记录，从上方填写网址开始</p>}
-      <div className="max-w-3xl">
+      <div className="flex flex-col gap-[3px]">
         {records.data?.crawls.map((c) => (
           <CrawlRow key={c.id} crawl={c} />
         ))}
@@ -291,7 +291,7 @@ function CrawlRow({ crawl: c }: { crawl: CrawlSummary }) {
   const navigate = useNavigate({ from: "/find" });
   const summary = found(c);
   return (
-    <div className="mb-[3px] flex animate-fade-in items-center gap-2 rounded-md hover:bg-muted phone:flex-wrap">
+    <div className="flex animate-fade-in items-center gap-2 rounded-md hover:bg-muted phone:flex-wrap">
       <button
         className="min-w-0 grow px-4 py-3 text-left"
         // The address says whose details are open; as any dialog, they are a step of their own.

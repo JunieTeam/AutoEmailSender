@@ -8,7 +8,7 @@ import { FailureNote } from "@/components/failure";
 import type { LibraryAddPreview, LibraryAdded, LibraryMentor, LibraryOrg } from "@/api/types";
 import { AccountDialog, type AccountMode, AgreeTermsButton, useAccount } from "@/components/account";
 import { addedMessage, LibraryAddDialog, needsChoices, refreshLibrary } from "@/components/library";
-import { ExternalLink, Missing, placeOf } from "@/components/mentor";
+import { Missing, placeOf } from "@/components/mentor";
 import { Pager, useLastPage } from "@/components/mentor-table";
 import { Notice } from "@/components/notice";
 import { SearchBox } from "@/components/search-box";
@@ -128,7 +128,7 @@ function Library() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`flex w-64 shrink-0 flex-col gap-2 overflow-y-auto px-4 pb-6 compact:w-full [&>*]:shrink-0 ${picking ? "" : "compact:hidden"}`}
+          className={`flex w-64 shrink-0 flex-col gap-2 overflow-y-auto pr-2 pb-6 pl-6 compact:w-full compact:px-6 phone:px-4 [&>*]:shrink-0 ${picking ? "" : "compact:hidden"}`}
         >
           {orgs.error ? (
             <Retry error={orgs.error} onRetry={() => void orgs.refetch()} />
@@ -169,16 +169,6 @@ function Library() {
               </p>
             )}
             {list.error && <Retry error={list.error} onRetry={() => void list.refetch()} />}
-            {selectable.length > 0 && (
-              <label className="flex min-h-10 items-center gap-3 px-3 text-sm">
-                <Checkbox
-                  disabled={waiting}
-                  checked={selectable.every((m) => selected.has(m.id))}
-                  onCheckedChange={(checked) => tick(selectable, checked)}
-                />
-                选择本页
-              </label>
-            )}
             {list.isPending && <Loading />}
             {list.data?.total === 0 && (
               <div className="py-6">
@@ -189,24 +179,43 @@ function Library() {
                 )}
               </div>
             )}
-            {items.map((m) => (
-              <Fragment key={m.id}>
-                <Row
-                  mentor={m}
-                  university={path[0]?.name}
-                  selected={selected.has(m.id)}
-                  disabled={waiting || (selected.size >= LIMIT && !selected.has(m.id))}
-                  expanded={expanded === m.id}
-                  onTick={(on) => tick([m], on)}
-                  onExpand={() => setExpanded(expanded === m.id ? null : m.id)}
-                />
-                <Collapsible open={expanded === m.id}>
-                  <CollapsibleContent>
-                    <Preview id={m.id} />
-                  </CollapsibleContent>
-                </Collapsible>
-              </Fragment>
-            ))}
+            {items.length > 0 && (
+              <div className="@container">
+                <div className={`${COLUMNS} px-3 pb-1 text-sm text-muted-foreground @max-[560px]:flex`}>
+                  <label className="flex items-center gap-3">
+                    <Checkbox
+                      aria-label="选择本页"
+                      disabled={waiting || selectable.length === 0}
+                      checked={selectable.length > 0 && selectable.every((m) => selected.has(m.id))}
+                      indeterminate={
+                        selectable.some((m) => selected.has(m.id)) && !selectable.every((m) => selected.has(m.id))
+                      }
+                      onCheckedChange={(checked) => tick(selectable, checked)}
+                    />
+                    <span className="hidden @max-[560px]:inline">选择本页</span>
+                  </label>
+                  {["导师", "学校和学院", "研究方向"].map((h) => (
+                    <span key={h} className="@max-[560px]:hidden">
+                      {h}
+                    </span>
+                  ))}
+                </div>
+                <ul className="flex flex-col gap-[3px]">
+                  {items.map((m) => (
+                    <Row
+                      key={m.id}
+                      mentor={m}
+                      university={path[0]?.name}
+                      selected={selected.has(m.id)}
+                      disabled={waiting || (selected.size >= LIMIT && !selected.has(m.id))}
+                      expanded={expanded === m.id}
+                      onTick={(on) => tick([m], on)}
+                      onExpand={() => setExpanded(expanded === m.id ? null : m.id)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
             {list.data && (
               <div className="mt-3 flex justify-end empty:hidden">
                 <Pager
@@ -280,7 +289,11 @@ function pathOf(id: string, byId: ReadonlyMap<string, LibraryOrg>): LibraryOrg[]
   return path;
 }
 
-const DEPTH = ["pl-2", "pl-6", "pl-10"];
+const DEPTH = ["pl-3.5", "pl-7.5", "pl-11.5"];
+
+function orgRow(current: boolean) {
+  return `relative flex items-center rounded-md pr-1 text-sm outline-ring has-focus-visible:outline-2 ${current ? "bg-selected" : "hover:bg-muted"}`;
+}
 
 function Orgs({
   orgs,
@@ -300,20 +313,49 @@ function Orgs({
       byParent.set(o.parentId, [...(byParent.get(o.parentId) ?? []), o]);
     return byParent;
   }, [orgs]);
-  // The selected org's parents stay open, and so does the org itself to show what is under it.
-  const open = new Set(selected ? pathOf(selected, byId).map((o) => o.id) : []);
+  // Each school opens and closes on its own; the chosen one and its parents open to show where it is.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [shown, setShown] = useState<string>();
+  if (selected !== shown) {
+    setShown(selected);
+    if (selected) setOpen((old) => new Set([...old, ...pathOf(selected, byId).map((o) => o.id)]));
+  }
+  const toggle = (id: string) =>
+    setOpen((old) => {
+      const next = new Set(old);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const keyword = filter.trim().toLowerCase();
-  const row = (o: LibraryOrg, depth: number, label = o.name) => (
-    <button
-      key={o.id}
-      aria-current={o.id === selected || undefined}
-      onClick={() => onSelect(o.id)}
-      className={`flex w-full items-baseline gap-2 rounded-md py-1.5 pr-2 text-left text-sm hover:bg-muted aria-current:bg-selected ${DEPTH[depth]}`}
-    >
-      <span className="min-w-0 grow break-words">{label}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{o.count}</span>
-    </button>
-  );
+  const row = (o: LibraryOrg, depth: number, label = o.name) => {
+    const branch = !keyword && children.has(o.id);
+    return (
+      <div key={o.id} className={`${orgRow(o.id === selected)} ${DEPTH[depth]}`}>
+        <button
+          aria-current={o.id === selected || undefined}
+          // Choosing the school already chosen opens or closes it, as its chevron does.
+          onClick={() => (o.id === selected && branch ? toggle(o.id) : onSelect(o.id))}
+          className="flex min-w-0 grow items-baseline gap-2 py-1.5 pr-1 text-left outline-none after:absolute after:inset-0"
+        >
+          <span className="min-w-0 grow break-words">{label}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{o.count}</span>
+        </button>
+        {!keyword &&
+          (branch ? (
+            <button
+              aria-label={`${open.has(o.id) ? "收起" : "展开"}${o.name}`}
+              aria-expanded={open.has(o.id)}
+              onClick={() => toggle(o.id)}
+              className="relative z-10 grid size-7 shrink-0 place-items-center rounded-md outline-none hover:bg-press focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <ExpandChevron />
+            </button>
+          ) : (
+            <span className="size-7 shrink-0" />
+          ))}
+      </div>
+    );
+  };
   const tree = (parent: string | null, depth: number): ReactNode =>
     children.get(parent)?.map((o) => (
       <Fragment key={o.id}>
@@ -329,7 +371,7 @@ function Orgs({
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
-      <nav aria-label="学校和学院">
+      <nav aria-label="学校和学院" className="flex flex-col gap-[3px]">
         {keyword ? (
           orgs
             .filter((o) => o.name.toLowerCase().includes(keyword))
@@ -345,13 +387,15 @@ function Orgs({
             )
         ) : (
           <>
-            <button
-              aria-current={selected === undefined || undefined}
-              onClick={() => onSelect(undefined)}
-              className="w-full rounded-md py-1.5 pr-2 pl-2 text-left text-sm hover:bg-muted aria-current:bg-selected"
-            >
-              全部学校
-            </button>
+            <div className={`${orgRow(selected === undefined)} ${DEPTH[0]}`}>
+              <button
+                aria-current={selected === undefined || undefined}
+                onClick={() => onSelect(undefined)}
+                className="grow py-1.5 text-left outline-none after:absolute after:inset-0"
+              >
+                全部学校
+              </button>
+            </div>
             {tree(null, 0)}
           </>
         )}
@@ -359,6 +403,10 @@ function Orgs({
     </>
   );
 }
+
+// docs/ui.md#布局: the columns of the mentor table, on rows that turn into cards where they do not fit.
+const COLUMNS =
+  "grid grid-cols-[16px_minmax(140px,1fr)_minmax(160px,1.2fr)_minmax(180px,1.6fr)] items-center gap-3 @max-[560px]:grid-cols-[16px_minmax(0,1fr)] @max-[560px]:gap-y-0.5";
 
 function Row({
   mentor: m,
@@ -381,37 +429,51 @@ function Row({
   const local = m.local;
   const blocked = local?.kind === "added" || local?.kind === "trashed";
   return (
-    <div
-      data-selected={selected || undefined}
-      className="flex animate-fade-in items-start gap-1 rounded-md px-1 hover:bg-muted data-selected:bg-selected"
+    <li
+      className={`animate-fade-in rounded-md outline-ring has-focus-visible:outline-2 ${selected ? "bg-selected" : expanded ? "bg-muted" : "hover:bg-muted"}`}
     >
-      <label className="flex min-h-10 min-w-10 cursor-pointer items-center justify-center pt-1">
-        <Checkbox
-          aria-label={`选择${m.name}`}
-          checked={selected}
-          disabled={blocked || disabled}
-          onCheckedChange={onTick}
-        />
-      </label>
-      <button className="min-w-0 flex-1 py-2.5 pr-2 text-left" aria-expanded={expanded} onClick={onExpand}>
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          <strong className="font-medium">{m.name}</strong>
-          <ExpandChevron className="self-center" />
+      {/* The name's button stretches over the row, so the whole row opens the preview. */}
+      <div className={`${COLUMNS} relative min-h-[62px] px-3 py-2.5`}>
+        <div className="relative z-10 flex @max-[560px]:row-span-3 @max-[560px]:self-start @max-[560px]:pt-0.5">
+          <Checkbox
+            aria-label={`选择${m.name}`}
+            checked={selected}
+            disabled={blocked || disabled}
+            onCheckedChange={onTick}
+            className="relative after:absolute after:-inset-3"
+          />
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <button
+            className="flex min-w-0 items-center gap-1.5 text-left outline-none after:absolute after:inset-0"
+            aria-expanded={expanded}
+            onClick={onExpand}
+          >
+            <span className="truncate font-medium">{m.name}</span>
+            {m.title && <span className="shrink-0 text-sm text-muted-foreground">{m.title}</span>}
+            <ExpandChevron />
+          </button>
           {local?.kind === "added" && <span className="text-xs text-muted-foreground">已添加</span>}
           {local?.kind === "trashed" && <span className="text-xs text-muted-foreground">在回收站</span>}
           {local?.kind === "maybeExisting" && (
             <Tooltip content={`导师列表里有同名、同校的${local.name}`}>
-              <span className="text-xs text-warning">可能已有</span>
+              <span className="relative z-10 text-xs text-warning">可能已有</span>
             </Tooltip>
           )}
           {m.emailCount === 0 && <span className="text-xs text-warning">无邮箱</span>}
-        </span>
-        <span className="mt-0.5 block truncate text-sm text-muted-foreground">
-          {[m.university !== university && m.university, m.school, m.department, m.title].filter(Boolean).join(" · ")}
-        </span>
-        {m.research && <span className="mt-0.5 block truncate text-sm text-muted-foreground">{m.research}</span>}
-      </button>
-    </div>
+        </div>
+        <div className="min-w-0 text-sm @max-[560px]:col-start-2 @max-[560px]:flex @max-[560px]:gap-1.5">
+          {m.university !== university && <div className="truncate @max-[560px]:shrink-0">{m.university}</div>}
+          <div className="truncate text-muted-foreground">{[m.school, m.department].filter(Boolean).join(" ")}</div>
+        </div>
+        <div className="truncate text-sm text-muted-foreground @max-[560px]:col-start-2">{m.research}</div>
+      </div>
+      <Collapsible open={expanded}>
+        <CollapsibleContent>
+          <Preview id={m.id} />
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
   );
 }
 
@@ -420,11 +482,16 @@ function Preview({ id }: { id: string }) {
     queryKey: ["previewLibraryMentor", id],
     queryFn: () => call("previewLibraryMentor", { id }),
   });
-  if (preview.error) return <Retry error={preview.error} onRetry={() => void preview.refetch()} />;
+  if (preview.error)
+    return (
+      <div className="pr-3 pb-2 pl-10">
+        <Retry error={preview.error} onRetry={() => void preview.refetch()} />
+      </div>
+    );
   const p = preview.data;
   if (!p) return null;
   return (
-    <dl className="mb-2 ml-11 grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-lg bg-muted p-4 text-sm [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+    <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-2 pt-1 pr-3 pb-4 pl-10 text-sm [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
       {p.aliases.length > 0 && (
         <>
           <dt>别名</dt>
@@ -451,26 +518,6 @@ function Preview({ id }: { id: string }) {
                 <li key={paper}>{paper}</li>
               ))}
             </ol>
-          </dd>
-        </>
-      )}
-      {p.homepages.length > 0 && (
-        <>
-          <dt>主页</dt>
-          <dd>
-            {p.homepages.map((url) => (
-              <div key={url}>
-                <ExternalLink url={url} />
-              </div>
-            ))}
-          </dd>
-        </>
-      )}
-      {p.sourceUrl && (
-        <>
-          <dt>来源</dt>
-          <dd>
-            <ExternalLink url={p.sourceUrl} />
           </dd>
         </>
       )}
