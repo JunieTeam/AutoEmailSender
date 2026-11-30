@@ -545,6 +545,18 @@ async fn emails_wait_for_the_account_that_handed_them_over(db: SqlitePool) {
     setup
         .server()
         .finish(&cloud_id, Outcome::Sent { at: NOW + DAY });
+    let withdrawn = || async {
+        cloud_send::withdraw(&setup.ctx, Withdraw::Email(id), NOW)
+            .await
+            .err()
+            .unwrap()
+            .message
+    };
+    sqlx::query("DELETE FROM account")
+        .execute(&setup.ctx.db)
+        .await
+        .unwrap();
+    assert!(withdrawn().await.contains("student@example.invalid"));
     setup.log_in("other@example.invalid", 2).await;
     assert!(!setup.sync().await);
     assert_eq!(setup.email(id).await.0, "cloud");
@@ -569,11 +581,7 @@ async fn emails_wait_for_the_account_that_handed_them_over(db: SqlitePool) {
         unfit,
         [(mine, Reason::OtherAccount), (any, Reason::NoMailbox)]
     );
-    assert!(
-        cloud_send::withdraw(&setup.ctx, Withdraw::Email(id), NOW)
-            .await
-            .is_err()
-    );
+    assert!(withdrawn().await.contains("student@example.invalid"));
 
     setup.log_in("student@example.invalid", 1).await;
     assert!(setup.sync().await);

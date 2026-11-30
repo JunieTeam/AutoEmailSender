@@ -984,6 +984,12 @@ async fn upload_email(
     }
 }
 
+fn log_in_as(account: &str) -> CallError {
+    CallError::invalid(format!(
+        "有邮件是账号 {account} 交给云端的，登录这个账号后才能撤回"
+    ))
+}
+
 /// What to take back from the official server.
 #[derive(Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -1024,17 +1030,17 @@ pub async fn withdraw(ctx: &Context, input: Withdraw, now: i64) -> Result<Withdr
     if emails.is_empty() {
         return Ok(result);
     }
-    let login = account::saved_login(&ctx.db).await?;
+    let login = match account::saved_login(&ctx.db).await {
+        Err(account::Error::SignedOut) => return Err(log_in_as(&emails[0].account)),
+        login => login?,
+    };
     let left = settle_left(ctx, &login, now).await?;
     let emails: Vec<_> = emails
         .into_iter()
         .filter(|e| !left.contains(&e.cloud_id))
         .collect();
     if let Some(other) = emails.iter().find(|e| e.account != login.email) {
-        return Err(CallError::invalid(format!(
-            "有邮件是账号 {} 交给云端的，登录这个账号后才能撤回",
-            other.account
-        )));
+        return Err(log_in_as(&other.account));
     }
     let mut taken = Ok(());
     for e in &emails {
