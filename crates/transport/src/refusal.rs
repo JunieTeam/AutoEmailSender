@@ -17,6 +17,7 @@ pub enum Refusal {
     Rejected,
 }
 
+// Words as mail servers write them in their replies, not the app's own wording.
 const KINDS: [(Refusal, &[&str]); 7] = [
     (
         Refusal::Sender,
@@ -61,7 +62,7 @@ const KINDS: [(Refusal, &[&str]); 7] = [
             "账号已停用",
             "账号已冻结",
             "账号被锁定",
-            "无发信权限",
+            "没有发信权限",
         ],
     ),
     (
@@ -209,6 +210,8 @@ mod tests {
                 Some(Refusal::Sender),
             ),
             ("550 User has no permission", Some(Refusal::Account)),
+            ("550 没有发信权限", Some(Refusal::Account)),
+            ("550 5.7.1 没有发信权限", Some(Refusal::Account)),
             ("552 5.2.2 Mailbox full", Some(Refusal::MailboxFull)),
             (
                 "552 5.3.4 Message size exceeds fixed maximum message size",
