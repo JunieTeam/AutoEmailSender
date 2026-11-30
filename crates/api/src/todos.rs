@@ -102,10 +102,13 @@ pub async fn set_todo_done(ctx: &Context, input: TodoDone) -> Result<(), CallErr
 }
 
 pub async fn delete_todo(ctx: &Context, input: TodoId) -> Result<(), CallError> {
-    require_applied(
-        email::todos::delete(&ctx.db, input.id).await?,
-        "这条待办已删除或导师已在回收站里，请刷新后重试",
-    )?;
+    let extracted = email::todos::delete(&ctx.db, input.id)
+        .await?
+        .ok_or_else(|| CallError::not_found("这条待办已删除或导师已在回收站里，请刷新后重试"))?;
+    if extracted {
+        ctx.telemetry
+            .count(::telemetry::Name::new(&["ai_todo_deleted"]), 1);
+    }
     ctx.todo_reminders.wake();
     Ok(())
 }

@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { fileSize, sentence } from "@/format";
 import { FailureDetails, FailureNote } from "@/components/failure";
+import { countTelemetry } from "@/telemetry";
 
 // docs/ui.md#任务: handing scheduled first emails to the official server, which sends them while the
 // computer is off.
@@ -168,7 +169,7 @@ function Choices({
     return (
       <p>
         {BLOCKED[preview.blocked]}
-        <Link to="/settings/account" className="ml-2 text-brand-text">
+        <Link to="/settings/account" className="ml-2 text-brand-text" onClick={() => countTelemetry("plus.cloud_send")}>
           账号和 Plus
         </Link>
       </p>

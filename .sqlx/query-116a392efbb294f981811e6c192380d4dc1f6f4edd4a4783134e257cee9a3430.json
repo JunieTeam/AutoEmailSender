@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO telemetry_report (day, body) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "116a392efbb294f981811e6c192380d4dc1f6f4edd4a4783134e257cee9a3430"
+}

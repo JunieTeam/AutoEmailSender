@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE\n        FROM todo\n        WHERE id = ? AND mentor_id IN (SELECT id FROM mentor WHERE trashed_at IS NULL)\n        RETURNING message_id IS NOT NULL AS \"extracted!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "extracted!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "25b738be738cb9029fee28aab5db6b0ea08497786b471f0ab507f4bca25cdb4f"
+}

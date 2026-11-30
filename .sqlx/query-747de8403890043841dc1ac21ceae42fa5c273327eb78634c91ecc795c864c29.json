@@ -1,0 +1,66 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.purpose AS \"purpose: Purpose\", c.provider AS \"provider?\",\n          count(*) AS \"n!: i64\",\n          coalesce(sum(u.input_tokens), 0) AS \"input!: i64\",\n          coalesce(sum(u.cached_tokens), 0) AS \"cached!: i64\",\n          coalesce(sum(u.output_tokens), 0) AS \"output!: i64\"\n        FROM usage u LEFT JOIN model_config c ON c.id = u.model_config_id\n        WHERE u.error IS NULL AND u.at + u.took_ms >= ?1 AND u.at + u.took_ms < ?2\n        GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "purpose: Purpose",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usage",
+            "name": "purpose"
+          }
+        }
+      },
+      {
+        "name": "provider?",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_config",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "input!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "cached!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "output!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "747de8403890043841dc1ac21ceae42fa5c273327eb78634c91ecc795c864c29"
+}

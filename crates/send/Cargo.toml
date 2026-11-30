@@ -27,6 +27,7 @@ tokio = { workspace = true, features = ["fs", "macros", "sync", "time"] }
 tracing.workspace = true
 ts-rs.workspace = true
 uuid = { version = "1", features = ["v4"] }
+telemetry.workspace = true
 
 [dev-dependencies]
 cloud-api.workspace = true

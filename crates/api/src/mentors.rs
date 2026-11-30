@@ -128,6 +128,8 @@ pub async fn set_mentor_note(
 pub async fn add_mentor(ctx: &Context, form: mentor::MentorForm) -> Result<MentorId, CallError> {
     let fields = form.check().map_err(CallError::invalid)?;
     let id = mentor::create(&ctx.db, &fields, now()).await?;
+    ctx.telemetry
+        .count(::telemetry::Name::new(&["mentor_add", "manual"]), 1);
     look_up(ctx, id).await?;
     Ok(MentorId { id })
 }
@@ -350,6 +352,10 @@ pub async fn import_mentors(
         created = result.created,
         updated = result.updated,
         "imported mentors"
+    );
+    ctx.telemetry.count(
+        ::telemetry::Name::new(&["mentor_add", "sheet"]),
+        result.created,
     );
     Ok(result)
 }

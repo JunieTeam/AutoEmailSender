@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n          (SELECT count(*) FROM message WHERE kind = 'reply' AND received_at >= ?1 AND received_at < ?2)\n            AS \"replies!: i64\",\n          (SELECT count(*) FROM message\n            WHERE kind = 'auto_reply' AND received_at >= ?1 AND received_at < ?2) AS \"auto_replies!: i64\",\n          (SELECT count(*) FROM message m JOIN email e ON e.message_id = m.in_reply_to\n            WHERE m.kind = 'reply' AND e.kind = 'follow_up' AND m.received_at >= ?1 AND m.received_at < ?2)\n            AS \"follow_up_replies!: i64\",\n          (SELECT count(*) FROM email WHERE tracked_at >= ?1 AND tracked_at < ?2)\n            AS \"tracked!: i64\",\n          (SELECT count(*) FROM todo WHERE message_id IS NOT NULL AND done_at >= ?1 AND done_at < ?2)\n            AS \"ai_todos_done!: i64\",\n          (SELECT count(*) FROM candidate c\n            JOIN crawl_page p ON p.id = coalesce(c.profile_page_id, c.list_page_id)\n            WHERE p.fetched_at >= ?1 AND p.fetched_at < ?2) AS \"candidates!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "replies!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "auto_replies!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "follow_up_replies!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "tracked!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "ai_todos_done!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "candidates!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "234b46f2f2efcc3050bf90d34f26b8ccc263f65e254821fbd8d54136c677b27d"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,\n                message_id, in_reply_to, sent_at, from_address, from_name, subject,\n                refs, body_text, truncated, received_at)\n            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n            ON CONFLICT DO NOTHING\n            RETURNING id AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4092518e7b648d085a489a91413c560d38528a6b6433759bdc24205a18c4453e"
+}

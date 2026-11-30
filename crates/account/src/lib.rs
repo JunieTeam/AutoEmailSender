@@ -204,6 +204,16 @@ impl Client {
         Ok(())
     }
 
+    /// Sends a day's usage statistics, which need no login and carry no token.
+    pub async fn report(&self, report: &cloud_api::telemetry::Report) -> Result<(), Error> {
+        response::<Empty>(
+            self.request(Method::POST, cloud_api::telemetry::PATH)
+                .json(report),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// With `restore`, logging in to an account in its cooling-off period cancels its deletion;
     /// without, it fails with `Error::Deleting`.
     pub async fn login(

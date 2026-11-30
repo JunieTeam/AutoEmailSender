@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO telemetry_day (day) VALUES (date(? / 1000, 'unixepoch', 'localtime'))\n            ON CONFLICT (day) DO UPDATE SET reported = 0\n            WHERE NOT EXISTS (SELECT 1 FROM telemetry_day WHERE day > excluded.day)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "bae4e61569acc9deeea90445eae9813cc4585d485161dff22c615dbc5c34dd5d"
+}

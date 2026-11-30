@@ -788,7 +788,11 @@ pub(crate) async fn hand_off_to_cloud(
     ctx: &Context,
     input: HandOff,
 ) -> Result<HandedOff, CallError> {
-    hand_off(ctx, input, crate::now()).await
+    let result = hand_off(ctx, input, crate::now()).await?;
+    let handed = u32::try_from(result.handed.len()).unwrap_or(u32::MAX);
+    ctx.telemetry
+        .count(crate::telemetry::Name::new(&["cloud_handoff"]), handed);
+    Ok(result)
 }
 
 pub async fn hand_off(ctx: &Context, input: HandOff, now: i64) -> Result<HandedOff, CallError> {

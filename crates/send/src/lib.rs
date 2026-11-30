@@ -477,7 +477,11 @@ async fn send<T: chrono::TimeZone>(
             };
             writes
                 .retry("pause mailbox", || async {
-                    apply_for_account(&mut *db.acquire().await?, mailbox_id, &account, &pause).await
+                    let mut tx = db.begin().await?;
+                    apply_for_account(&mut tx, mailbox_id, &account, &pause).await?;
+                    telemetry::count_mail(&mut tx, "mailbox_paused", mailbox_id, err.kind())
+                        .await?;
+                    tx.commit().await
                 })
                 .await;
             return Ok(());
@@ -529,11 +533,14 @@ async fn send<T: chrono::TimeZone>(
                 "email {id} from mailbox {mailbox_id}: {err}"
             );
             match effect {
-                Effect::Pause(kind) => Outcome::Paused(Pause {
-                    until: kind.until(now(), zone),
-                    reason: err.failure(),
-                }),
-                Effect::Email => Outcome::Failed(err.failure()),
+                Effect::Pause(kind) => Outcome::Paused(
+                    Pause {
+                        until: kind.until(now(), zone),
+                        reason: err.failure(),
+                    },
+                    err.kind(),
+                ),
+                Effect::Email => Outcome::Failed(err.failure(), err.kind()),
                 Effect::MaybeSent => Outcome::MaybeSent(err.failure()),
             }
         }
@@ -804,11 +811,12 @@ async fn mark_sending(
 }
 
 /// How SMTP answered.
+/// What came of handing an email over; a failure with its kind, for the usage statistics.
 enum Outcome {
     Sent,
     MaybeSent(Failure),
-    Failed(Failure),
-    Paused(pause::Pause),
+    Failed(Failure, &'static str),
+    Paused(pause::Pause, &'static str),
 }
 
 async fn record(
@@ -824,13 +832,15 @@ async fn record(
     match outcome {
         Outcome::Sent => email::sent(&mut tx, id, now).await?,
         Outcome::MaybeSent(error) => email::maybe_sent(&mut tx, id, error, now).await?,
-        Outcome::Paused(pause) => {
+        Outcome::Paused(pause, kind) => {
             apply_for_account(&mut tx, mailbox_id, account, pause).await?;
             marked.before.restore(&mut tx, id).await?;
+            telemetry::count_mail(&mut tx, "mailbox_paused", mailbox_id, kind).await?;
             return tx.commit().await;
         }
-        Outcome::Failed(error) => {
+        Outcome::Failed(error, kind) => {
             marked.before.failed(&mut tx, id, error, now).await?;
+            telemetry::count_mail(&mut tx, "send_failed", mailbox_id, kind).await?;
             return tx.commit().await;
         }
     }

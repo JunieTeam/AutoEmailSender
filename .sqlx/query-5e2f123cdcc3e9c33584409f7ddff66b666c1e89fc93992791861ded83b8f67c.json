@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT date(? / 1000, 'unixepoch', 'localtime') AS \"day!: String\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "day!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5e2f123cdcc3e9c33584409f7ddff66b666c1e89fc93992791861ded83b8f67c"
+}

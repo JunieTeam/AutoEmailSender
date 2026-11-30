@@ -1439,6 +1439,26 @@ export type TaskWork = { id: number, name: string, state: TaskState, pauseReason
  */
 modelConfigId: number | null, };
 
+export type TelemetryCount = {
+/**
+ * Such as `page.mentors`, `help.cloud-send` or `plus.tracking`.
+ */
+name: string, };
+
+export type TelemetrySent = { day: string, sentAt: number,
+/**
+ * The report as sent, laid out to read.
+ */
+body: string, };
+
+export type TelemetryStatus = { enabled: boolean, last: TelemetrySent | null,
+/**
+ * What would be sent of today were it over now; None while statistics are off.
+ */
+next: string | null, };
+
+export type TelemetrySwitch = { enabled: boolean, };
+
 export type Template = { id: number, name: string, subject: string, bodyMd: string, };
 
 export type TemplateEdit = { id: number, name: string, subject: string, bodyMd: string, };
@@ -1827,6 +1847,9 @@ export interface Operations {
   listProviderModels: { input: ModelSource; output: Array<ListedModel> };
   testModel: { input: ModelTest; output: null };
   logUiError: { input: UiErrorReport; output: null };
+  getTelemetry: { input: Nothing; output: TelemetryStatus };
+  setTelemetry: { input: TelemetrySwitch; output: null };
+  countTelemetry: { input: TelemetryCount; output: null };
   previewFeedback: { input: Nothing; output: FeedbackPreview };
   getFeedbackLog: { input: Nothing; output: string };
   submitFeedback: { input: FeedbackInput; output: null };

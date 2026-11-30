@@ -15,6 +15,7 @@ failure = { workspace = true, features = ["ts-rs"] }
 fastrand = "2.5.0"
 serde.workspace = true
 sqlx.workspace = true
+telemetry.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]

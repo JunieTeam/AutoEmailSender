@@ -666,8 +666,8 @@ impl Session<'_> {
         let inserted = sqlx::query_scalar!(
             r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
                 message_id, in_reply_to, sent_at, from_address, from_name, subject,
-                refs, body_text, truncated)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                refs, body_text, truncated, received_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT DO NOTHING
             RETURNING id AS "id!""#,
             self.mailbox_id,
@@ -684,6 +684,8 @@ impl Session<'_> {
             headers.references,
             message.text,
             message.truncated,
+            // Not the round's start: a round may run past midnight, when the day is reported.
+            now(),
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -757,7 +759,7 @@ impl Session<'_> {
         };
         let mut conn = self.durable().await?;
         let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
-        let mut marked = false;
+        let mut marked = 0;
         // The app sends each email to one address: the first failure naming it, or naming no one,
         // says why it came back.
         for undelivered in &bounce.failures {
@@ -767,7 +769,7 @@ impl Session<'_> {
             else {
                 continue;
             };
-            marked = true;
+            marked += 1;
             tracing::info!(email = bounced.id, words = undelivered.words, "bounced");
             let Some(mailbox) = bounced.mailbox_id else {
                 continue;
@@ -788,7 +790,7 @@ impl Session<'_> {
         for undelivered in &bounce.failures {
             // Mail sent elsewhere to several mentors bounces for those the bounce names, or for
             // all when it does not say who.
-            marked |= sqlx::query!(
+            marked += sqlx::query!(
                 "UPDATE message_mentor SET bounce_reason = ?1
                  WHERE bounce_reason IS NULL
                    AND message_id = (SELECT id FROM message WHERE message_id = ?2 AND kind = 'sent')
@@ -801,10 +803,12 @@ impl Session<'_> {
             )
             .execute(&mut *tx)
             .await?
-            .rows_affected()
-                > 0;
+            .rows_affected();
         }
-        if marked {
+        // As it comes back, which may be days after the mail went.
+        let bounces = u32::try_from(marked).unwrap_or(u32::MAX);
+        telemetry::count(&mut tx, &telemetry::Name::new(&["bounce"]), bounces).await?;
+        if marked > 0 {
             let mentors = sqlx::query_scalar!(
                 r#"SELECT mentor_id
                 FROM email
@@ -832,7 +836,7 @@ impl Session<'_> {
             }
         }
         tx.commit().await?;
-        self.round.changed |= marked;
+        self.round.changed |= marked > 0;
         Ok(())
     }
 }

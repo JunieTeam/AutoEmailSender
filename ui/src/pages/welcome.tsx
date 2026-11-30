@@ -176,6 +176,11 @@ export function WelcomePage() {
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               完成下面几项后即可开始联系导师。每一步都可先跳过，之后在设置里修改。
+              {"应用会发送匿名的使用统计，帮助改进 Auto Email Sender，可以在"}
+              <Link to="/settings/about" className="text-brand-text">
+                设置中关闭
+              </Link>
+              {"。"}
               {askFirst && "结束引导时会请求系统通知权限，用于提醒回信、待办和完成的工作。"}
             </p>
           </div>

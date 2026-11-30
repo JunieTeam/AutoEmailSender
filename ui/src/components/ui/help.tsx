@@ -1,14 +1,15 @@
 import { CircleQuestionMark } from "lucide-react";
 import type { ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { countTelemetry } from "@/telemetry";
 
 /**
  * docs/ui.md#控件: the "?" after a title, whose details show while the pointer rests on it or after a
- * click; the line under the title says what the thing is.
+ * click; the line under the title says what the thing is. `name` tells it apart in the usage statistics.
  */
-export function Help({ label, children }: { label: string; children: ReactNode }) {
+export function Help({ name, label, children }: { name: string; label: string; children: ReactNode }) {
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => open && countTelemetry(`help.${name}`)}>
       <PopoverTrigger
         openOnHover
         aria-label={`“${label}”的说明`}

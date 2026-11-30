@@ -1,0 +1,42 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT min(day) AS \"first!: String\", count(*) AS \"used!: i64\",\n          NOT EXISTS (\n            SELECT 1 FROM telemetry_day\n            WHERE day >= date(?1, 'weekday 0', '-6 days') AND day < ?1\n          ) AS \"first_in_week!: bool\",\n          NOT EXISTS (\n            SELECT 1 FROM telemetry_day WHERE day >= date(?1, 'start of month') AND day < ?1\n          ) AS \"first_in_month!: bool\"\n        FROM (SELECT day FROM telemetry_day WHERE day < ?1 UNION SELECT ?1 AS day)",
+  "describe": {
+    "columns": [
+      {
+        "name": "first!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "used!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first_in_week!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first_in_month!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3e6790ae1e505fbe3d421cfba4e2715ea8ee3187af34da7d76d915c21a7c5bd3"
+}

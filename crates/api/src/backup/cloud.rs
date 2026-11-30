@@ -421,6 +421,10 @@ pub async fn back_up(ctx: &Context, now: i64) -> Result<()> {
             })
             .await;
     }
+    if result.is_ok() {
+        ctx.telemetry
+            .count(crate::telemetry::Name::new(&["backup", "cloud"]), 1);
+    }
     result
 }
 

@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT outcome AS \"outcome!\", count(*) AS \"n!: i64\" FROM message\n        WHERE outcome IS NOT NULL GROUP BY outcome",
+  "describe": {
+    "columns": [
+      {
+        "name": "outcome!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "5379e284f742fc6aabf4c7c37c6bdc1d3da08a9a3b7b9312ee6f5f7c07a5fd4f"
+}

@@ -10,6 +10,7 @@ pub mod feedback;
 pub mod library;
 pub mod plus;
 pub mod relay;
+pub mod telemetry;
 pub mod tracking;
 
 pub mod path {

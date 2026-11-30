@@ -461,6 +461,7 @@ async fn costs_take_cache_prices_and_off_peak_hours_and_keep_currencies_apart(db
     ] {
         let call = model::usage::Outcome::Answered {
             at: at(time),
+            took_ms: 1,
             usage: Some(usage),
         };
         model::usage::record(&db, chosen, purpose, About::default(), call)
@@ -607,6 +608,7 @@ async fn every_call_is_listed_and_the_totals_take_those_with_tokens(db: SqlitePo
     };
     let answered = |minutes: i64, usage| Outcome::Answered {
         at: now - minutes * 60_000,
+        took_ms: 1,
         usage,
     };
     let tokens = Usage {
@@ -623,6 +625,7 @@ async fn every_call_is_listed_and_the_totals_take_those_with_tokens(db: SqlitePo
             Outcome::Failed {
                 at: now - 3 * 60_000,
                 failure: failure::Failure::new("连不上服务商"),
+                kind: "unreachable",
             },
         ),
         // The provider did not say what it took.
@@ -726,7 +729,11 @@ async fn a_call_is_for_its_mentor_or_the_one_kept_if_merged_meanwhile(db: Sqlite
         .await
         .unwrap();
     let m = chosen(&db, "m").await;
-    let call = || Outcome::Answered { at: 1, usage: None };
+    let call = || Outcome::Answered {
+        at: 1,
+        took_ms: 1,
+        usage: None,
+    };
     let w = Window::new(Range::All, "Asia/Shanghai", 2, Some(0)).unwrap();
     let mentor_of_latest = async || {
         let page = stats::calls(&db, &w, None, None, NonZeroU32::MIN)

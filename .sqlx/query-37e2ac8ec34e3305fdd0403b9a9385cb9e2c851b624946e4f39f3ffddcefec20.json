@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT day,\n              day >= date(?1 / 1000, 'unixepoch', 'localtime', '-30 days') AS \"recent!: bool\"\n            FROM telemetry_day\n            WHERE reported = 0 AND day < date(?1 / 1000, 'unixepoch', 'localtime')\n            ORDER BY day LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "day",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "telemetry_day",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "name": "recent!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "37e2ac8ec34e3305fdd0403b9a9385cb9e2c851b624946e4f39f3ffddcefec20"
+}

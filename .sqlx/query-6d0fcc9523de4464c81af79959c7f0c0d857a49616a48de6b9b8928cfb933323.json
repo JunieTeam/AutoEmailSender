@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.kind, e.task_id IS NOT NULL AS \"task!: bool\", count(*) AS \"n!: i64\"\n        FROM usage u JOIN email e ON e.id = u.email_id\n        WHERE u.purpose = 'draft' AND u.error IS NULL AND u.at + u.took_ms >= ?1 AND u.at + u.took_ms < ?2\n        GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "task!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "6d0fcc9523de4464c81af79959c7f0c0d857a49616a48de6b9b8928cfb933323"
+}

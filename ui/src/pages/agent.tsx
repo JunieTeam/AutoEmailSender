@@ -43,16 +43,22 @@ function AgentRows() {
         <SwitchRow
           label="允许 Agent 连接"
           summary="让你自己的 Agent 通过 MCP 或命令行使用这个应用"
-          help={
-            <>
-              <p>
-                Agent 指 Claude、Cursor 这类聊天和编程助手，或你写的脚本。界面上能做的它都能做，包括替你填写邮箱授权码和
-                API Key，但看不到已保存的。
-              </p>
-              <p>发信给导师、永久删除、同意把数据发给模型服务商之前，应用会弹出“Agent 请求”，你点“允许”后才会执行。</p>
-              <p>Agent 读到的导师资料、邮件和材料文字，会交给它所用的模型服务商。应用开着时 Agent 才能连上。</p>
-            </>
-          }
+          help={{
+            name: "agent",
+            body: (
+              <>
+                <p>
+                  Agent 指 Claude、Cursor
+                  这类聊天和编程助手，或你写的脚本。界面上能做的它都能做，包括替你填写邮箱授权码和 API
+                  Key，但看不到已保存的。
+                </p>
+                <p>
+                  发信给导师、永久删除、同意把数据发给模型服务商之前，应用会弹出“Agent 请求”，你点“允许”后才会执行。
+                </p>
+                <p>Agent 读到的导师资料、邮件和材料文字，会交给它所用的模型服务商。应用开着时 Agent 才能连上。</p>
+              </>
+            ),
+          }}
           control={
             <SwitchButton
               label="允许 Agent 连接"

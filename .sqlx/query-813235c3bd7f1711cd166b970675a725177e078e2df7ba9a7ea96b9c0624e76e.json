@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT provider, daily_limit, min_interval_s FROM mailbox",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailbox",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "daily_limit",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailbox",
+            "name": "daily_limit"
+          }
+        }
+      },
+      {
+        "name": "min_interval_s",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mailbox",
+            "name": "min_interval_s"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "813235c3bd7f1711cd166b970675a725177e078e2df7ba9a7ea96b9c0624e76e"
+}

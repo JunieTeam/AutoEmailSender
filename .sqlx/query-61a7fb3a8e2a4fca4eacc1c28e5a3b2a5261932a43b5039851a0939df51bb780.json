@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT NOT EXISTS (\n            SELECT 1 FROM telemetry_count\n            WHERE day = date(? / 1000, 'unixepoch', 'localtime') AND name = 'launch'\n        ) AS \"first!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "first!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "61a7fb3a8e2a4fca4eacc1c28e5a3b2a5261932a43b5039851a0939df51bb780"
+}

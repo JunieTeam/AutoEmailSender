@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { fileSize } from "@/format";
 import { uploadMaterial } from "@/material";
+import { countProblems } from "@/telemetry";
 
 /** Saves outlive the composer and run in order; approval shares their scope and waits for them. */
 export function useDraftSave<Edit, Saved>(
@@ -180,7 +181,10 @@ export function LetterSend({
           trigger={button}
           message={`还有 ${problems.length} 个问题，仍要${verb}？`}
           action={`仍要${verb}`}
-          onConfirm={onSend}
+          onConfirm={() => {
+            countProblems(problems);
+            onSend();
+          }}
         />
       ) : (
         button

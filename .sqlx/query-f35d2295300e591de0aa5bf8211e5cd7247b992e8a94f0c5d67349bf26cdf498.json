@@ -1,0 +1,185 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.onboarded AS \"onboarded: bool\", p.rotation,\n          p.email_tracking AS \"tracking: bool\", p.cloud_backup AS \"cloud_backup: bool\",\n          p.phone_access AS \"phone: bool\", p.agent_access AS \"agent: bool\",\n          p.ai_fact_check AS \"fact_check: bool\", p.ai_reply_outcome AS \"reply_outcome: bool\",\n          p.ai_reply_todos AS \"reply_todos: bool\",\n          p.name IS NOT NULL AS \"named!: bool\",\n          EXISTS (SELECT 1 FROM material) AS \"material!: bool\",\n          EXISTS (SELECT 1 FROM template) AS \"template!: bool\",\n          EXISTS (SELECT 1 FROM task) AS \"task!: bool\",\n          EXISTS (SELECT 1 FROM account WHERE token IS NOT NULL) AS \"signed_in!: bool\",\n          coalesce((SELECT tracking_until FROM account), 0) > ?1 AS \"plus!: bool\",\n          (SELECT count(*) FROM mentor WHERE trashed_at IS NULL) AS \"mentors!: i64\",\n          (SELECT count(*) FROM email WHERE state IN ('maybe_sent', 'sent', 'bounced'))\n            AS \"sent!: i64\",\n          (SELECT count(*) FROM message WHERE kind = 'reply') AS \"replies!: i64\"\n        FROM profile p",
+  "describe": {
+    "columns": [
+      {
+        "name": "onboarded: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "onboarded"
+          }
+        }
+      },
+      {
+        "name": "rotation",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "rotation"
+          }
+        }
+      },
+      {
+        "name": "tracking: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "email_tracking"
+          }
+        }
+      },
+      {
+        "name": "cloud_backup: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "cloud_backup"
+          }
+        }
+      },
+      {
+        "name": "phone: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "phone_access"
+          }
+        }
+      },
+      {
+        "name": "agent: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "agent_access"
+          }
+        }
+      },
+      {
+        "name": "fact_check: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "ai_fact_check"
+          }
+        }
+      },
+      {
+        "name": "reply_outcome: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "ai_reply_outcome"
+          }
+        }
+      },
+      {
+        "name": "reply_todos: bool",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "ai_reply_todos"
+          }
+        }
+      },
+      {
+        "name": "named!: bool",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "material!: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "template!: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "task!: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "signed_in!: bool",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "plus!: bool",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "mentors!: i64",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "sent!: i64",
+        "ordinal": 16,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "replies!: i64",
+        "ordinal": 17,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f35d2295300e591de0aa5bf8211e5cd7247b992e8a94f0c5d67349bf26cdf498"
+}

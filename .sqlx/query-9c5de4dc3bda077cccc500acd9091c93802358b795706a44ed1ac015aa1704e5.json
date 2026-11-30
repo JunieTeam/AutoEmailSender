@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM telemetry_report WHERE sent_at IS NOT NULL AND day < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "9c5de4dc3bda077cccc500acd9091c93802358b795706a44ed1ac015aa1704e5"
+}

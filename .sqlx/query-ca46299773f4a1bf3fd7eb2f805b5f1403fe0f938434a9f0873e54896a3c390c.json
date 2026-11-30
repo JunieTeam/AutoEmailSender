@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT day, body, sent_at AS \"sent_at!\" FROM telemetry_report\n        WHERE sent_at IS NOT NULL ORDER BY day DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "day",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "telemetry_report",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "telemetry_report",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "sent_at!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "telemetry_report",
+            "name": "sent_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ca46299773f4a1bf3fd7eb2f805b5f1403fe0f938434a9f0873e54896a3c390c"
+}

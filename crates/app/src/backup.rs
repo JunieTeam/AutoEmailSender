@@ -53,6 +53,7 @@ pub async fn export_backup(
         let target = target.into_path().map_err(CallError::internal)?;
         tauri::async_runtime::block_on(api::backup::export(&db, &dir, &target, now))?;
         tracing::info!("exported a backup");
+        crate::count(app, &["backup", "local"]);
         Ok(true)
     })
     .await

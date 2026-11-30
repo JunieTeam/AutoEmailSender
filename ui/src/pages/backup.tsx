@@ -15,6 +15,7 @@ import { day, fileSize } from "@/format";
 import { useNow } from "@/now";
 import { desktop } from "@/host";
 import { Row, Section, SwitchButton } from "./settings";
+import { countTelemetry } from "@/telemetry";
 
 /** Settings › 应用 › 备份 (docs/ui.md#交互). */
 export function BackupSection() {
@@ -32,7 +33,10 @@ function LocalBackup() {
   return (
     <Row
       label="本地备份"
-      help={<p>备份里不含邮箱授权码、API Key、整理时保存的网页和日志，恢复后要重新填授权码和 API Key。</p>}
+      help={{
+        name: "local-backup",
+        body: <p>备份里不含邮箱授权码、API Key、整理时保存的网页和日志，恢复后要重新填授权码和 API Key。</p>,
+      }}
     >
       <p className="text-sm text-muted-foreground">把全部数据导出成一个文件，换电脑或数据丢失时用它恢复</p>
       <div className="mt-1.5 flex flex-wrap gap-2">
@@ -176,7 +180,11 @@ function CloudBackup({ email }: { email: string }) {
               ? `Plus 已到期，云端备份已停止。现有的备份仍可恢复${deleteAt == null ? "" : `，将于${day(deleteAt)}删除`}。`
               : "云端备份是 Plus 专享：每天自动备份，换电脑时登录即可恢复"}
           </p>
-          <Link to="/settings/account" className={buttonVariants({ variant: "quiet", size: "sm" })}>
+          <Link
+            to="/settings/account"
+            className={buttonVariants({ variant: "quiet", size: "sm" })}
+            onClick={() => countTelemetry("plus.cloud_backup")}
+          >
             {backup ? "续 Plus" : "开通 Plus"}
           </Link>
         </div>

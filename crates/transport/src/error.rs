@@ -2,7 +2,7 @@ use std::io;
 
 use failure::Failure;
 
-use crate::pause::throttled;
+use crate::pause::{Throttle, throttled};
 use crate::refusal::Refusal;
 
 /// Why talking to a mail server failed. Displays in English for the log, without the server's
@@ -211,6 +211,31 @@ impl MailError {
             MailError::Recipient(address) => Failure::new(format!(
                 "收件地址 {address} 无法使用。请检查导师的邮箱是否填错。"
             )),
+        }
+    }
+
+    /// Which kind of failure it is, for the usage statistics: the app's own word, never the
+    /// server's.
+    pub fn kind(&self) -> &'static str {
+        match throttled(self) {
+            Some(Throttle::Hour) => return "throttled_hour",
+            Some(Throttle::Daily) => return "throttled_daily",
+            None => {}
+        }
+        match self {
+            MailError::Resolve { .. } => "resolve",
+            MailError::Connect { .. } => "connect",
+            MailError::ProxyDown { .. } => "proxy_down",
+            MailError::ProxyFailed { .. } => "proxy_failed",
+            MailError::TimedOut { .. } => "timed_out",
+            MailError::Tls { source, .. } if net::untrusted(source) => "tls_untrusted",
+            MailError::Tls { .. } => "tls",
+            MailError::Handshake { .. } => "handshake",
+            MailError::Login { .. } => "login",
+            MailError::Refused { reply, .. } => Refusal::of(reply).map_or("refused", Refusal::kind),
+            MailError::Broken(_) => "broken",
+            MailError::Unreadable => "unreadable",
+            MailError::Recipient(_) => "recipient",
         }
     }
 

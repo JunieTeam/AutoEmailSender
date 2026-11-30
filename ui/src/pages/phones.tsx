@@ -73,7 +73,10 @@ function Phones() {
       <SwitchRow
         label="允许手机连接"
         summary="用手机浏览器远程使用这台电脑上的应用"
-        help={<p>手机经官方中继连到这台电脑，内容端到端加密，中继看不到。这台电脑上的应用开着时才能用。</p>}
+        help={{
+          name: "phone",
+          body: <p>手机经官方中继连到这台电脑，内容端到端加密，中继看不到。这台电脑上的应用开着时才能用。</p>,
+        }}
         control={
           <SwitchButton
             label="允许手机连接"

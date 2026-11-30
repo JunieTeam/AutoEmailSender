@@ -52,10 +52,19 @@ pub struct About {
 /// What came of a call, as `ask` came back from it.
 #[derive(Debug, Clone)]
 pub enum Outcome {
-    /// When the request was sent, and what it took if the provider said.
-    Answered { at: i64, usage: Option<Usage> },
-    /// When it failed, and why.
-    Failed { at: i64, failure: Failure },
+    /// When the request was sent, how long the answer took in milliseconds, and the tokens it
+    /// took if the provider said.
+    Answered {
+        at: i64,
+        took_ms: i64,
+        usage: Option<Usage>,
+    },
+    /// When it failed, why, and which kind of failure it is for the usage statistics.
+    Failed {
+        at: i64,
+        failure: Failure,
+        kind: &'static str,
+    },
 }
 
 impl Outcome {
@@ -63,11 +72,13 @@ impl Outcome {
         match result {
             Ok(answer) => Outcome::Answered {
                 at: answer.sent_at,
+                took_ms: i64::try_from(answer.took.as_millis()).unwrap_or(i64::MAX),
                 usage: answer.usage,
             },
             Err(e) => Outcome::Failed {
                 at: crate::client::now(),
                 failure: e.failure(),
+                kind: e.kind(),
             },
         }
     }
@@ -84,18 +95,18 @@ pub async fn record(
     about: About,
     outcome: Outcome,
 ) -> Result<(), sqlx::Error> {
-    let (at, usage, failure) = match outcome {
-        Outcome::Answered { at, usage } => (at, usage, None),
-        Outcome::Failed { at, failure } => (at, None, Some(Json(failure))),
+    let (at, took_ms, usage, failure, kind) = match outcome {
+        Outcome::Answered { at, took_ms, usage } => (at, Some(took_ms), usage, None, None),
+        Outcome::Failed { at, failure, kind } => (at, None, None, Some(Json(failure)), Some(kind)),
     };
     let off_peak = off_peak(chosen, at);
     sqlx::query!(
         "INSERT INTO usage (at, model_config_id, model, purpose, crawl_id, mentor_id, email_id,
-           input_tokens, cached_tokens, output_tokens, off_peak, error)
+           input_tokens, cached_tokens, output_tokens, off_peak, error, took_ms, failure_kind)
          VALUES (?1, (SELECT id FROM model_config WHERE id = ?2), ?3, ?4,
            (SELECT id FROM crawl WHERE id = ?5),
            coalesce((SELECT id FROM mentor WHERE id = ?6), (SELECT mentor_id FROM email WHERE id = ?7)),
-           (SELECT id FROM email WHERE id = ?7), ?8, ?9, ?10, ?11, ?12)",
+           (SELECT id FROM email WHERE id = ?7), ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         at,
         chosen.id,
         chosen.model,
@@ -108,6 +119,8 @@ pub async fn record(
         usage.map(|u| u.output),
         off_peak,
         failure,
+        took_ms,
+        kind,
     )
     .execute(db)
     .await?;

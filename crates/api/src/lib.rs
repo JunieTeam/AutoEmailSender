@@ -46,12 +46,16 @@ pub mod startup;
 mod statistics;
 mod tags;
 mod tasks;
+pub mod telemetry;
 mod templates;
 mod todos;
 pub mod tracking;
 mod ui_errors;
 pub mod updater;
 mod writing_turns;
+use crate::telemetry::{
+    TelemetryCount, TelemetrySwitch, count_telemetry, get_telemetry, set_telemetry,
+};
 use correspondence::*;
 use crawling::*;
 use first_emails::*;
@@ -104,6 +108,7 @@ pub struct Context {
     pub mail_domains: MailDomains,
     pub cloud_backup: backup::cloud::CloudBackup,
     pub tracking: tracking::Tracker,
+    pub telemetry: crate::telemetry::Telemetry,
     pub cloud_send: cloud_send::CloudSend,
     /// Where material files are kept.
     pub materials: std::path::PathBuf,
@@ -128,6 +133,7 @@ impl Context {
             net,
             cloud_backup: backup::cloud::CloudBackup::new(data),
             tracking: Default::default(),
+            telemetry: Default::default(),
             cloud_send: Default::default(),
             materials: data.join("materials"),
             logs: data.join("logs"),
@@ -156,6 +162,10 @@ pub struct CallError {
     #[serde(skip)]
     #[ts(skip)]
     log: Option<String>,
+    /// Where in the code a defect of the app's own showed; only an internal error has it.
+    #[serde(skip)]
+    #[ts(skip)]
+    at: Option<&'static std::panic::Location<'static>>,
 }
 
 /// Who called an operation, for the log.
@@ -194,6 +204,7 @@ impl CallError {
             message: message.into(),
             details: None,
             log: None,
+            at: None,
         }
     }
 
@@ -210,9 +221,14 @@ impl CallError {
         Self::new(ErrorCode::NotFound, message)
     }
 
-    /// A defect of the app's own, `e` saying what went wrong; the user is told to try again.
+    /// A defect of the app's own, `e` saying what went wrong, where it is made; the user is told
+    /// to try again.
+    #[track_caller]
     pub fn internal(e: impl std::fmt::Display) -> Self {
-        Self::new(ErrorCode::Internal, DEFECT).logging(e)
+        CallError {
+            at: Some(std::panic::Location::caller()),
+            ..Self::new(ErrorCode::Internal, DEFECT).logging(e)
+        }
     }
 
     /// Something outside the app, a server or the system, did not do what was asked.
@@ -246,6 +262,7 @@ impl CallError {
                     ?code,
                     message = self.message,
                     log,
+                    at = self.at.map(|at| at.to_string()),
                     "call failed"
                 )
             }
@@ -312,9 +329,32 @@ pub(crate) fn window_only(op: &str) -> bool {
 }
 
 /// Operations only the app's UI calls, on the computer or a phone: an Agent leaves out the request
-/// that `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs.
+/// that `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs or whose use
+/// `countTelemetry` counts.
 fn ui_only(op: &str) -> bool {
-    window_only(op) || matches!(op, "cancelWriting" | "logUiError")
+    window_only(op) || matches!(op, "cancelWriting" | "logUiError" | "countTelemetry")
+}
+
+/// Runs one operation for the window, a phone or an Agent; a defect it shows is counted for the
+/// usage statistics.
+pub async fn call(
+    ctx: &Context,
+    op: &str,
+    input: serde_json::Value,
+) -> Result<serde_json::Value, CallError> {
+    let result = dispatch(ctx, op, input).await;
+    if let Err(CallError { at: Some(at), .. }) = &result {
+        ctx.telemetry.count(::telemetry::Name::bug(at), 1);
+    }
+    result
+}
+
+/// Counts an Agent's call, by the operation's name, for the usage statistics.
+fn count_agent_call(ctx: &Context, op: &str) {
+    if let Some(op) = operation(op) {
+        ctx.telemetry
+            .count(::telemetry::Name::new(&["agent", op]), 1);
+    }
 }
 
 /// A change that found nothing to change, as when the thing is gone, as an error saying so.
@@ -369,7 +409,7 @@ macro_rules! operations {
                 => $handler:ident($input:ty) -> $output:ty;
         )*
     })*) => {
-        pub async fn call(
+        async fn dispatch(
             ctx: &Context,
             op: &str,
             input: serde_json::Value,
@@ -377,6 +417,14 @@ macro_rules! operations {
             match op {
                 $($($op => run::<$input, _, _>(ctx, input, $handler).await,)*)*
                 _ => Err(CallError::bad_input(format!("不存在操作 {op}"))),
+            }
+        }
+
+        /// The operation's name as the catalog has it.
+        fn operation(op: &str) -> Option<&'static str> {
+            match op {
+                $($($op => Some($op),)*)*
+                _ => None,
             }
         }
 
@@ -485,6 +533,7 @@ pub async fn call_agent(
     cancelled: impl std::future::Future<Output = ()>,
 ) -> Result<serde_json::Value, CallError> {
     let mut log = AgentCallLog { op, success: false };
+    count_agent_call(ctx, op);
     let result = match op {
         // An agent does not decide whether agents may connect.
         op if ui_only(op) => Err(CallError::invalid("这个操作只供应用界面使用".into())),
@@ -1157,6 +1206,14 @@ operations! {
     "界面" {
         /// 把界面自身的错误记进日志。
         "logUiError" [none] => log_ui_error(UiErrorReport) -> ();
+    }
+    "使用统计" {
+        /// 读取匿名使用统计的开关、上一份发出的统计和今天到现在的统计（开着时），都是发出的原文。
+        "getTelemetry" [none] => get_telemetry(Nothing) -> ::telemetry::Status;
+        /// 打开或关闭匿名使用统计；关闭时删掉没发出的统计。
+        "setTelemetry" [none] => set_telemetry(TelemetrySwitch) -> ();
+        /// 记一次界面上的使用：打开的页面和设置的一节、点开的说明、出现的错误、要 Plus 的功能、窗口的样子。
+        "countTelemetry" [none] => count_telemetry(TelemetryCount) -> ();
     }
     "问题反馈" {
         /// 打开反馈弹窗时读取要附上的日志：大小和起止日期。上次提交没确认成功的，沿用那次的日志。

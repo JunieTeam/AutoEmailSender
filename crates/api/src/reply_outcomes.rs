@@ -29,10 +29,18 @@ pub async fn set_ai_reply_outcome(ctx: &Context, input: AiReplyOutcome) -> Resul
     Ok(())
 }
 pub async fn set_reply_outcome(ctx: &Context, input: ReplyOutcomeEdit) -> Result<(), CallError> {
-    if !email::outcome::set(&ctx.db, input.message_id, input.outcome).await? {
-        return Err(CallError::invalid(
-            "只能标记导师的回信，请重新选择回信".into(),
-        ));
+    match email::outcome::set(&ctx.db, input.message_id, input.outcome).await? {
+        email::outcome::Set::NotReply => {
+            return Err(CallError::invalid(
+                "只能标记导师的回信，请重新选择回信".into(),
+            ));
+        }
+        email::outcome::Set::Set { replaced } => {
+            if replaced {
+                ctx.telemetry
+                    .count(::telemetry::Name::new(&["reply_outcome_changed"]), 1);
+            }
+        }
     }
     ctx.reply_processor.wake();
     Ok(())

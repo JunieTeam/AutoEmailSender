@@ -225,6 +225,9 @@ async fn scrub(conn: &mut SqliteConnection) -> Result<()> {
         UPDATE profile SET phone_access = 0, phone_room = NULL, phone_room_account = NULL;
         UPDATE crawl_page
         SET text = CASE WHEN status = 'success' THEN '' END, given_links = NULL;
+        DELETE FROM telemetry_count;
+        DELETE FROM telemetry_report;
+        UPDATE telemetry_day SET reported = 1;
         VACUUM;"#,
     )
     .execute(conn)

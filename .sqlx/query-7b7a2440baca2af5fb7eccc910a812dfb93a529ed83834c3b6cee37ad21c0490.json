@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM telemetry_count WHERE day = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "7b7a2440baca2af5fb7eccc910a812dfb93a529ed83834c3b6cee37ad21c0490"
+}

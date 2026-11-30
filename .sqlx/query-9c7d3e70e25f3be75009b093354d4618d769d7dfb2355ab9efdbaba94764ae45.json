@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT outcome AS \"outcome: ReplyOutcome\" FROM message WHERE id = ? AND kind = 'reply'",
+  "describe": {
+    "columns": [
+      {
+        "name": "outcome: ReplyOutcome",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "outcome"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9c7d3e70e25f3be75009b093354d4618d769d7dfb2355ab9efdbaba94764ae45"
+}

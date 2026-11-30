@@ -225,6 +225,14 @@ impl SendError {
         }
     }
 
+    /// Which kind of failure it is, for the usage statistics.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            SendError::NotSent(e) => e.kind(),
+            SendError::Unknown(_) => "unknown",
+        }
+    }
+
     /// The server's words, for the log.
     pub fn diagnostic(&self) -> Option<String> {
         match self {

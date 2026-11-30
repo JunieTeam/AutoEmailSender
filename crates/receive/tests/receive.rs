@@ -161,6 +161,12 @@ async fn throttled_bounces_pause_the_original_sender_once(db: SqlitePool) {
         &report.replace("<first@", "<duplicate@"),
     );
     round(&db, &net, T + 2 * MINUTE).await;
+    let bounces: i64 =
+        sqlx::query_scalar("SELECT sum(n) FROM telemetry_count WHERE name = 'bounce'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(bounces, 1);
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT paused_until FROM mailbox WHERE id = ?")
             .bind(sender)

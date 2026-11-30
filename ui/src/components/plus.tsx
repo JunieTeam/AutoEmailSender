@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { day } from "@/format";
 import { LegalLink, SUPPORT_ADDRESS } from "@/legal";
+import { countTelemetry } from "@/telemetry";
 
 // Plus and tracking packs are paid for in the browser through the payment service (docs/design.md#Plus).
 
@@ -62,6 +63,7 @@ const WAIT = 15 * 60_000;
 
 /** Agreeing to the Plus terms and paying in the browser; the order is applied once the payment arrives. */
 export function PayDialog({ email, purchase, onClose }: { email: string; purchase: Purchase; onClose: () => void }) {
+  useEffect(() => countTelemetry("pay_dialog"), []);
   const [agreed, setAgreed] = useState(false);
   const order = useMutation({
     mutationFn: (method: Method) =>

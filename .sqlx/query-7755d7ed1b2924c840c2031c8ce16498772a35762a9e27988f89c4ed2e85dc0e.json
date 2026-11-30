@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT match_score / 20 AS \"band!: i64\", count(*) AS \"n!: i64\" FROM mentor\n        WHERE matched_at >= ?1 AND matched_at < ?2 GROUP BY 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "band!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "7755d7ed1b2924c840c2031c8ce16498772a35762a9e27988f89c4ed2e85dc0e"
+}

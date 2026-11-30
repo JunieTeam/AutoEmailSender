@@ -207,6 +207,10 @@ pub async fn remove_task_email(ctx: &Context, key: task::TaskEmail) -> Result<()
 }
 pub async fn regenerate_task_email(ctx: &Context, key: task::TaskEmail) -> Result<u64, CallError> {
     let n = task::regenerate(&ctx.db, key.task_id, Some(key.id), false, now()).await?;
+    ctx.telemetry.count(
+        crate::telemetry::Name::new(&["draft_regenerated"]),
+        u32::try_from(n).unwrap_or(u32::MAX),
+    );
     ctx.generator.wake();
     Ok(n)
 }

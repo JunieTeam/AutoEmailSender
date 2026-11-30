@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO telemetry_ever (name) VALUES (?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f43f0c1b4fe3fefc870795cf1d4fc05b4dc9cefc1e5dde615fe41d1839680caa"
+}

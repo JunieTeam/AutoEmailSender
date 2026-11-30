@@ -12,6 +12,7 @@ import { day, sentence } from "@/format";
 import { useNow } from "@/now";
 import { Help } from "@/components/ui/help";
 import { Section, SwitchButton, SwitchRow } from "./settings";
+import { countTelemetry } from "@/telemetry";
 
 /**
  * Settings › 邮件 › 邮件追踪 (docs/ui.md#交互). The quota lives on the server and packs are paid for
@@ -45,18 +46,21 @@ export function TrackingSection() {
       <SwitchRow
         label="邮件追踪"
         summary="在首封和追问里放一张看不见的小图片，看导师是否打开了邮件"
-        help={
-          <>
-            <p>
-              导师打开邮件、加载图片时记一次，往来里能看到打开了几次、每次是什么时候。回复导师的邮件不放这张图片：导师已回过信，无需再追踪。
-            </p>
-            <p>
-              官方服务器能看到每封邮件的随机编号、打开时间、打开者的 IP 和设备信息，只保存编号、打开次数、第一次和最近
-              50 次打开的时间，看不到收件人和邮件内容。
-            </p>
-            <p>{TRACKING_CAVEAT}</p>
-          </>
-        }
+        help={{
+          name: "tracking",
+          body: (
+            <>
+              <p>
+                导师打开邮件、加载图片时记一次，往来里能看到打开了几次、每次是什么时候。回复导师的邮件不放这张图片：导师已回过信，无需再追踪。
+              </p>
+              <p>
+                官方服务器能看到每封邮件的随机编号、打开时间、打开者的 IP 和设备信息，只保存编号、打开次数、第一次和最近
+                50 次打开的时间，看不到收件人和邮件内容。
+              </p>
+              <p>{TRACKING_CAVEAT}</p>
+            </>
+          ),
+        }}
         control={
           <SwitchButton
             label="邮件追踪"
@@ -110,7 +114,11 @@ function Prompt({ text, action }: { text: string; action: string }) {
   return (
     <div className="flex items-center justify-between gap-4">
       <p className="text-sm text-muted-foreground">{text}</p>
-      <Link to="/settings/account" className={buttonVariants({ variant: "quiet", size: "sm" })}>
+      <Link
+        to="/settings/account"
+        className={buttonVariants({ variant: "quiet", size: "sm" })}
+        onClick={() => countTelemetry("plus.tracking")}
+      >
         {action}
       </Link>
     </div>
@@ -124,7 +132,7 @@ function Quota({ email, plusUntil, quota }: { email: string; plusUntil: number; 
     <div className="flex flex-col gap-1.5">
       <p className="flex items-center gap-1 font-medium">
         最近 30 天已用 {quota.used} / {quota.limit} 封
-        <Help label="额度">
+        <Help name="tracking-quota" label="额度">
           <p>一封邮件算 1 封，打开多少次都不再计。</p>
           <p>每 30 天 {quota.limit} 封，按最近 30 天计算，用完后使用额度包，先用快到期的。</p>
           <p>额度包自开通起 365 天内有效，Plus 有效时方可使用，Plus 到期期间照常计时。</p>

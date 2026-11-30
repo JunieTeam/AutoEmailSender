@@ -61,9 +61,13 @@ async fn readonly(path: &Path) -> SqliteConnection {
 async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start(db: SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     fixture(&db, dir.path()).await;
-    sqlx::query(
+    sqlx::raw_sql(
         r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'private-account-token')"#,
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'private-account-token');
+        INSERT INTO telemetry_day (day) VALUES ('2026-11-01'), ('2026-11-02');
+        INSERT INTO telemetry_count (day, name, n) VALUES ('2026-11-02', 'window.open', 3);
+        INSERT INTO telemetry_ever (name) VALUES ('ever.sent');
+        INSERT INTO telemetry_report (day, body) VALUES ('2026-11-01', '{}');"#,
     )
     .execute(&db)
     .await
@@ -126,6 +130,18 @@ async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start
         .unwrap();
     assert_eq!(account.0, "student@example.invalid");
     assert!(account.1.is_none());
+    // The days and what was ever done go on; counts and reports stay with this computer.
+    assert_eq!(
+        sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
+            r#"SELECT (SELECT count(*) FROM telemetry_day), (SELECT sum(reported) FROM telemetry_day),
+              (SELECT count(*) FROM telemetry_count), (SELECT count(*) FROM telemetry_ever),
+              (SELECT count(*) FROM telemetry_report)"#
+        )
+        .fetch_one(&mut conn)
+        .await
+        .unwrap(),
+        (2, 2, 0, 1, 0)
+    );
     assert_eq!(
         sqlx::query_as::<_, (String, Option<String>)>("SELECT text, given_links FROM crawl_page")
             .fetch_one(&mut conn)

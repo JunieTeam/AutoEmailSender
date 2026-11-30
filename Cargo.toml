@@ -31,6 +31,7 @@ receive = { path = "crates/receive" }
 send = { path = "crates/send" }
 stats = { path = "crates/stats" }
 task = { path = "crates/task" }
+telemetry = { path = "crates/telemetry" }
 template = { path = "crates/template" }
 transport = { path = "crates/transport" }
 writing = { path = "crates/writing" }

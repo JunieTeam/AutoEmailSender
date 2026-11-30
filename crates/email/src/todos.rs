@@ -252,17 +252,17 @@ pub async fn set_done(db: &SqlitePool, id: i64, done: bool, now: i64) -> Result<
     Ok(changed.rows_affected() > 0)
 }
 
-pub async fn delete(db: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query!(
+/// None when there was no such to-do; else whether the AI took it from a reply.
+pub async fn delete(db: &SqlitePool, id: i64) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar!(
         r#"DELETE
         FROM todo
-        WHERE id = ? AND mentor_id IN (SELECT id FROM mentor WHERE trashed_at IS NULL)"#,
+        WHERE id = ? AND mentor_id IN (SELECT id FROM mentor WHERE trashed_at IS NULL)
+        RETURNING message_id IS NOT NULL AS "extracted!: bool""#,
         id
     )
-    .execute(db)
-    .await?
-    .rows_affected()
-        > 0)
+    .fetch_optional(db)
+    .await
 }
 
 pub async fn for_mentor<'a>(

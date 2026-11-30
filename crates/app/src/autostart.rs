@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use api::CallError;
 use failure::Failure;
 use tauri::AppHandle;
-#[cfg(target_os = "macos")]
 use tauri::Manager;
 use tauri_plugin_autostart::ManagerExt;
 
@@ -24,7 +23,13 @@ pub async fn autostart_enabled(app: AppHandle) -> std::result::Result<bool, Call
 
 #[tauri::command]
 pub async fn set_autostart(app: AppHandle, enabled: bool) -> std::result::Result<(), CallError> {
-    crate::logged("set_autostart", set(&app, enabled))
+    let result = crate::logged("set_autostart", set(&app, enabled));
+    if result.is_ok()
+        && let Some(ctx) = app.try_state::<std::sync::Arc<api::Context>>()
+    {
+        ctx.telemetry.set_autostart(enabled);
+    }
+    result
 }
 
 fn set(app: &AppHandle, enabled: bool) -> std::result::Result<(), CallError> {

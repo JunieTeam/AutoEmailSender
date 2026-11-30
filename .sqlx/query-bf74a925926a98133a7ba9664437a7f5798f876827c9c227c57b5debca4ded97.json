@@ -1,0 +1,57 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.provider AS \"provider?\", e.kind, e.state, count(*) AS \"n!: i64\"\n        FROM email e LEFT JOIN mailbox m ON m.id = e.mailbox_id\n        WHERE e.state IN ('maybe_sent', 'sent', 'bounced') AND e.by_cloud = 0\n          AND e.sent_at >= ?1 AND e.sent_at < ?2\n        GROUP BY 1, 2, 3",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider?",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailbox",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bf74a925926a98133a7ba9664437a7f5798f876827c9c227c57b5debca4ded97"
+}

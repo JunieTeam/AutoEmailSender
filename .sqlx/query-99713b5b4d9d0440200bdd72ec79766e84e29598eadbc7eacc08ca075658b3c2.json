@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO telemetry_day (day)\n        SELECT date(? / 1000, 'unixepoch', 'localtime') FROM profile WHERE telemetry = 1\n        ON CONFLICT (day) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "99713b5b4d9d0440200bdd72ec79766e84e29598eadbc7eacc08ca075658b3c2"
+}

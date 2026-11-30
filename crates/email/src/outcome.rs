@@ -87,19 +87,29 @@ pub async fn set_enabled(db: &SqlitePool, enabled: bool) -> Result<(), sqlx::Err
     tx.commit().await
 }
 
-/// False for anything other than an existing mentor reply.
-pub async fn set(db: &SqlitePool, id: i64, outcome: ReplyOutcome) -> Result<bool, sqlx::Error> {
-    let mut tx = db.begin().await?;
-    let updated = sqlx::query!(
-        "UPDATE message SET outcome = ? WHERE id = ? AND kind = 'reply'",
-        outcome,
+/// What setting a reply's outcome found.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Set {
+    /// Not an existing mentor reply.
+    NotReply,
+    /// Set; `replaced` when it had another outcome, mostly one the AI gave.
+    Set { replaced: bool },
+}
+
+pub async fn set(db: &SqlitePool, id: i64, outcome: ReplyOutcome) -> Result<Set, sqlx::Error> {
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    let Some(before) = sqlx::query_scalar!(
+        r#"SELECT outcome AS "outcome: ReplyOutcome" FROM message WHERE id = ? AND kind = 'reply'"#,
         id
     )
-    .execute(&mut *tx)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Ok(false);
-    }
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Set::NotReply);
+    };
+    sqlx::query!("UPDATE message SET outcome = ? WHERE id = ?", outcome, id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query!(
         "DELETE FROM reply_processing WHERE message_id = ? AND action = 'outcome'",
         id
@@ -107,7 +117,9 @@ pub async fn set(db: &SqlitePool, id: i64, outcome: ReplyOutcome) -> Result<bool
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(true)
+    Ok(Set::Set {
+        replaced: before.is_some_and(|before| before != outcome),
+    })
 }
 
 pub async fn retry(db: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {

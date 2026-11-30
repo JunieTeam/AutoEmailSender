@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO telemetry_count (day, name, n)\n        SELECT date(?1 / 1000, 'unixepoch', 'localtime'), ?2, ?3 FROM profile\n        WHERE telemetry = 1 AND ?3 > 0 AND NOT EXISTS (\n          SELECT 1 FROM telemetry_day\n          WHERE day = date(?1 / 1000, 'unixepoch', 'localtime') AND reported = 1\n        )\n        ON CONFLICT (day, name) DO UPDATE SET n = min(n + excluded.n, ?4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e8f87c2d2433e9d0cf07e220ac17724740f3c862e379b88229f838e8bb934f0c"
+}

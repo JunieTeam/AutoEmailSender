@@ -42,10 +42,15 @@ pub async fn library_add(
     ctx: &Context,
     input: library::add::Selection,
 ) -> Result<library::add::Added, CallError> {
-    Ok(ctx
+    let added = ctx
         .library
         .add(&ctx.account, &ctx.db, &input, crate::now())
-        .await?)
+        .await?;
+    ctx.telemetry.count(
+        crate::telemetry::Name::new(&["mentor_add", "library"]),
+        added.created,
+    );
+    Ok(added)
 }
 pub async fn library_updates(
     ctx: &Context,
@@ -98,6 +103,10 @@ pub(crate) async fn library_add_agent(
         (fetched, guard)
     };
     let result = library::add::write(&ctx.db, &input, &fetched, crate::now()).await?;
+    ctx.telemetry.count(
+        crate::telemetry::Name::new(&["mentor_add", "library"]),
+        result.created,
+    );
     serde_json::to_value(result).map_err(CallError::internal)
 }
 pub async fn library_apply(

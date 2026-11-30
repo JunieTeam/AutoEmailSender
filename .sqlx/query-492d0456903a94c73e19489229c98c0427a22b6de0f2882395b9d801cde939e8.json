@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT 'start' AS \"what!: String\", kind AS \"value!\", count(*) AS \"n!: i64\" FROM crawl\n        WHERE created_at >= ?1 AND created_at < ?2 GROUP BY kind\n        UNION ALL\n        SELECT 'end', state, count(*) FROM crawl\n        WHERE finished_at >= ?1 AND finished_at < ?2 GROUP BY state\n        UNION ALL\n        SELECT 'page', status, count(*) FROM crawl_page\n        WHERE fetched_at >= ?1 AND fetched_at < ?2 GROUP BY status\n        UNION ALL\n        SELECT 'task', writer || '_' || kind, count(*) FROM task\n        WHERE created_at >= ?1 AND created_at < ?2 GROUP BY writer, kind",
+  "describe": {
+    "columns": [
+      {
+        "name": "what!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "value!",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "crawl",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "492d0456903a94c73e19489229c98c0427a22b6de0f2882395b9d801cde939e8"
+}

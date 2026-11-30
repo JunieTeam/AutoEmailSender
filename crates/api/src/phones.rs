@@ -755,6 +755,9 @@ impl Phone {
             .online
             .entry(phone.clone())
             .or_default() += 1;
+        self.ctx
+            .telemetry
+            .count(::telemetry::Name::new(&["phone", "connected"]), 1);
         seen(&self.ctx, &phone).await;
         self.ctx.phones.emit(Event::Changed);
         *device = Some(phone.clone());

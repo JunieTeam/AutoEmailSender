@@ -16,7 +16,9 @@ pub struct UiErrorReport {
     pub route: String,
 }
 
-pub async fn log_ui_error(_: &Context, input: UiErrorReport) -> Result<(), CallError> {
+pub async fn log_ui_error(ctx: &Context, input: UiErrorReport) -> Result<(), CallError> {
+    ctx.telemetry
+        .count(crate::telemetry::Name::new(&["ui_defect"]), 1);
     tracing::error!(
         route = cut(&input.route),
         stack = input.stack.as_deref().map(cut),

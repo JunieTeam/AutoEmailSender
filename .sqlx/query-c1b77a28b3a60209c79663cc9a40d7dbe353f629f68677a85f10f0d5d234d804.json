@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CAST(strftime('%s', ?1, 'utc') AS INTEGER) * 1000 AS \"start!: i64\",\n          CAST(strftime('%s', date(?1, '+1 day'), 'utc') AS INTEGER) * 1000 AS \"end!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "start!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "end!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "c1b77a28b3a60209c79663cc9a40d7dbe353f629f68677a85f10f0d5d234d804"
+}

@@ -331,6 +331,19 @@ async fn what_became_of_the_emails_comes_back_once(db: SqlitePool) {
     assert!(!setup.server().emails.contains_key(&sent_id));
     assert!(!setup.server().emails.contains_key(&failed_id));
     assert!(!setup.sync().await);
+    // Counted for usage statistics once each, as they came back.
+    let counts: Vec<(String, i64)> =
+        sqlx::query_as("SELECT name, n FROM telemetry_count WHERE name LIKE 'sen%' ORDER BY name")
+            .fetch_all(&setup.ctx.db)
+            .await
+            .unwrap();
+    let names = [
+        "send_failed.qq.cloud",
+        "sent.qq",
+        "sent_cloud",
+        "sent_kind.first",
+    ];
+    assert_eq!(counts, names.map(|name| (name.to_string(), 1)));
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

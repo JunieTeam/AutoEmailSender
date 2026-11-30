@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.provider AS \"provider?\", u.failure_kind, count(*) AS \"n!: i64\"\n        FROM usage u LEFT JOIN model_config c ON c.id = u.model_config_id\n        WHERE u.error IS NOT NULL AND u.at >= ?1 AND u.at < ?2\n        GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider?",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_config",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "failure_kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usage",
+            "name": "failure_kind"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "f5c0da36e4976139349c28f671cc8a67ab2cda16dd066a00a3cfb7f0bc85adbe"
+}

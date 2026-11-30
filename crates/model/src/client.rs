@@ -110,6 +110,8 @@ pub struct Answer {
     /// When the request it answers was sent, in UTC milliseconds: a provider charging by the hour
     /// charges by this time, not by when the answer ended.
     pub sent_at: i64,
+    /// From sending the request to the answer's end; `ask` measures it.
+    pub took: std::time::Duration,
 }
 
 /// Why a model stopped, as OpenAI-compatible APIs say. A reason of a provider's own is `Other`: its
@@ -279,12 +281,17 @@ async fn call(
         .post(format!("{}/{path}", access.base_url))
         .bearer_auth(access.api_key.as_deref().ok_or(ModelError::MissingKey)?)
         .json(&body);
+    let started = std::time::Instant::now();
     let sent_at = now();
     let response = send(request, access).await?;
-    match api {
+    let answer = match api {
         Api::Chat => chat(response, access, sent_at).await,
         Api::Responses => responses(response, access, sent_at).await,
-    }
+    }?;
+    Ok(Answer {
+        took: started.elapsed(),
+        ..answer
+    })
 }
 
 #[derive(Deserialize)]
@@ -370,6 +377,7 @@ async fn chat(
         finish_reason,
         usage,
         sent_at,
+        took: std::time::Duration::ZERO,
     })
 }
 
@@ -424,6 +432,7 @@ async fn responses(
         finish_reason: None,
         usage: None,
         sent_at,
+        took: std::time::Duration::ZERO,
     };
     let mut end = |ended: Ended, finish_reason: Finish| {
         answer.finish_reason = Some(finish_reason);

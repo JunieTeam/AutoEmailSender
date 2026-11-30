@@ -1,0 +1,126 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT\n          EXISTS (SELECT 1 FROM mailbox) AS \"mailbox!: bool\",\n          EXISTS (SELECT 1 FROM model_config) AS \"model!: bool\",\n          EXISTS (SELECT 1 FROM mentor_library) AS \"library!: bool\",\n          EXISTS (SELECT 1 FROM candidate WHERE review IN ('accepted', 'merged'))\n            AS \"crawled_mentor!: bool\",\n          EXISTS (SELECT 1 FROM task) AS \"task!: bool\",\n          EXISTS (SELECT 1 FROM email WHERE state IN ('maybe_sent', 'sent', 'bounced'))\n            AS \"sent!: bool\",\n          EXISTS (SELECT 1 FROM message WHERE kind = 'reply') AS \"reply!: bool\",\n          EXISTS (SELECT 1 FROM message WHERE outcome = 'interested') AS \"interested!: bool\",\n          EXISTS (SELECT 1 FROM usage WHERE purpose = 'match') AS \"match_analysis!: bool\",\n          EXISTS (SELECT 1 FROM usage WHERE purpose IN ('draft', 'rewrite')) AS \"ai_writing!: bool\",\n          EXISTS (SELECT 1 FROM usage WHERE purpose = 'fact_check') AS \"fact_check!: bool\",\n          EXISTS (SELECT 1 FROM crawl WHERE kind = 'site') AS \"crawl!: bool\",\n          EXISTS (SELECT 1 FROM email WHERE by_cloud = 1 OR state = 'cloud') AS \"cloud_send!: bool\",\n          EXISTS (SELECT 1 FROM email WHERE tracking_id IS NOT NULL) AS \"tracking!: bool\",\n          EXISTS (SELECT 1 FROM profile WHERE last_backup_at IS NOT NULL) AS \"cloud_backup!: bool\",\n          EXISTS (SELECT 1 FROM phone) AS \"phone!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "mailbox!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "model!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "library!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "crawled_mentor!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "task!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "sent!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reply!: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "interested!: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "match_analysis!: bool",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "ai_writing!: bool",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "fact_check!: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "crawl!: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "cloud_send!: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "tracking!: bool",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "cloud_backup!: bool",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "phone!: bool",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "98e824ba8a55f1f59acfe703e078de2e46166fd5e4de56c44887f1c95aa87d98"
+}

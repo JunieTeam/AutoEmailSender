@@ -60,6 +60,27 @@ impl std::fmt::Display for ModelError {
 
 impl Error for ModelError {}
 
+/// Every kind `ModelError::kind` gives.
+pub const FAILURE_KINDS: &[&str] = &[
+    "missing_key",
+    "tls_untrusted",
+    "unreachable",
+    "timed_out",
+    "too_long",
+    "no_balance",
+    "quota",
+    "no_model",
+    "not_ordered",
+    "bad_key",
+    "not_found",
+    "rate_limited",
+    "server_error",
+    "refused",
+    "failed",
+    "no_answer",
+    "broken",
+];
+
 impl ModelError {
     /// What happened and what to do about it; the provider's words only when no case fits them.
     pub fn failure(&self) -> Failure {
@@ -105,6 +126,29 @@ impl ModelError {
         }
     }
 
+    /// Which kind of failure it is, for the usage statistics: the app's own word, never the
+    /// provider's.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            ModelError::MissingKey => "missing_key",
+            ModelError::Unreachable { source, .. } if net::untrusted(source) => "tls_untrusted",
+            ModelError::Unreachable { .. } => "unreachable",
+            ModelError::TimedOut { .. } => "timed_out",
+            ModelError::Refused {
+                status,
+                reply,
+                code,
+                ..
+            } => Cause::of(*status, code.as_deref(), reply).kind(),
+            ModelError::Failed(reply) => match Cause::of(0, None, reply) {
+                Cause::Other => "failed",
+                cause => cause.kind(),
+            },
+            ModelError::NoAnswer { .. } => "no_answer",
+            ModelError::Broken(_) => "broken",
+        }
+    }
+
     /// The provider's words, for the log.
     pub fn diagnostic(&self) -> Option<String> {
         match self {
@@ -144,6 +188,21 @@ pub(crate) enum Cause {
 }
 
 impl Cause {
+    fn kind(self) -> &'static str {
+        match self {
+            Cause::TooLong => "too_long",
+            Cause::NoBalance => "no_balance",
+            Cause::Quota => "quota",
+            Cause::NoModel => "no_model",
+            Cause::NotOrdered => "not_ordered",
+            Cause::BadKey => "bad_key",
+            Cause::NotFound => "not_found",
+            Cause::RateLimited => "rate_limited",
+            Cause::ServerError => "server_error",
+            Cause::Other => "refused",
+        }
+    }
+
     /// A failure partway through an answer has no status: 0.
     pub(crate) fn of(status: u16, code: Option<&str>, reply: &str) -> Cause {
         let reply = format!("{} {reply}", code.unwrap_or_default()).to_lowercase();

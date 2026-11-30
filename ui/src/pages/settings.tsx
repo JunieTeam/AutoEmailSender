@@ -15,6 +15,7 @@ import {
   setAutostart,
 } from "@/api/app";
 import { call, failureOf } from "@/api/call";
+import type { TelemetryStatus } from "@/api/types";
 import { ChangelogDialog } from "@/components/changelog";
 import { FailureNote } from "@/components/failure";
 import { FeedbackDialog } from "@/components/feedback";
@@ -22,6 +23,7 @@ import { ModelAction } from "@/components/ai-writing";
 import { refreshReplyOutcomes } from "@/components/mentor";
 import { UpdateDialog, useUpdate } from "@/components/update";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { Help } from "@/components/ui/help";
 import { Segments } from "@/components/ui/segments";
 import { desktop } from "@/host";
@@ -29,6 +31,7 @@ import { BackButton } from "@/back";
 import { COMPACT, useCompact } from "@/layout";
 import { LegalLink } from "@/legal";
 import { savedTheme, setTheme } from "@/theme";
+import { time } from "@/format";
 
 // docs/ui.md#页面: sections in groups; only the ones that exist so far.
 const GROUPS = [
@@ -150,12 +153,19 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** A part of a section under its name, with details behind a "?" (docs/ui.md#控件 说明). */
-export function Row({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
+/** A "?" explanation: its name for the usage statistics, and what it says. */
+export type Explanation = { name: string; body: ReactNode };
+
+export function Row({ label, help, children }: { label: string; help?: Explanation; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <h2 className="flex items-center gap-1 font-medium">
         {label}
-        {help && <Help label={label}>{help}</Help>}
+        {help && (
+          <Help name={help.name} label={label}>
+            {help.body}
+          </Help>
+        )}
       </h2>
       {children}
     </div>
@@ -174,7 +184,7 @@ export function SwitchRow({
   children,
 }: {
   label: string;
-  help?: ReactNode;
+  help?: Explanation;
   summary?: ReactNode;
   control: ReactNode;
   children?: ReactNode;
@@ -184,7 +194,11 @@ export function SwitchRow({
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-1">
           {label}
-          {help && <Help label={label}>{help}</Help>}
+          {help && (
+            <Help name={help.name} label={label}>
+              {help.body}
+            </Help>
+          )}
         </div>
         {control}
       </div>
@@ -256,6 +270,7 @@ function ComputerSide() {
           {open.isError && <FailureNote className="text-sm text-destructive" failure={failureOf(open.error)} />}
         </div>
       </Row>
+      <TelemetryRow />
       <Row label="日志">
         <p className="text-sm text-muted-foreground">日志记下应用做过的事，用来查明问题，不含邮件正文、密码和密钥</p>
         <div className="flex items-center gap-3">
@@ -270,6 +285,97 @@ function ComputerSide() {
         </div>
       </Row>
     </>
+  );
+}
+
+const TELEMETRY = "发送匿名使用统计";
+
+/** The switch for the anonymous usage statistics, and what they send (docs/ui.md#设置). */
+function TelemetryRow() {
+  const queryClient = useQueryClient();
+  const status = useQuery({ queryKey: ["getTelemetry"], queryFn: () => call("getTelemetry", {}) });
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => call("setTelemetry", { enabled }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["getTelemetry"] }),
+  });
+  const [open, setOpen] = useState(false);
+  return (
+    <SwitchRow
+      label={TELEMETRY}
+      summary="每天一次，只有使用次数、版本和系统等，不含导师、邮件、材料、邮箱地址和账号，用于改进 Auto Email Sender。"
+      control={
+        <SwitchButton
+          label={TELEMETRY}
+          checked={status.data?.enabled ?? false}
+          disabled={status.data === undefined || save.isPending}
+          onClick={() => status.data && save.mutate(!status.data.enabled)}
+        />
+      }
+    >
+      <div>
+        <Button variant="quiet" onClick={() => setOpen(true)}>
+          查看发送的内容
+        </Button>
+      </div>
+      {open && <TelemetryDialog onClose={() => setOpen(false)} />}
+      {status.error && (
+        <FailureNote className="text-sm text-destructive" lead="设置未能加载：" failure={failureOf(status.error)} />
+      )}
+      {save.error && (
+        <FailureNote className="text-sm text-destructive" lead="设置未能保存：" failure={failureOf(save.error)} />
+      )}
+    </SwitchRow>
+  );
+}
+
+/** "11月26日", of a date or a day as YYYY-MM-DD. */
+function monthDay(day: string | Date): string {
+  const [month, date] =
+    typeof day === "string" ? day.split("-").slice(1).map(Number) : [day.getMonth() + 1, day.getDate()];
+  return `${month}月${date}日`;
+}
+
+function TelemetryDialog({ onClose }: { onClose: () => void }) {
+  const status = useQuery({ queryKey: ["getTelemetry"], queryFn: () => call("getTelemetry", {}) });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[560px]">
+        <DialogHeader>发送的内容</DialogHeader>
+        <DialogBody className="flex flex-col gap-4 pb-5 text-sm">
+          {status.error && <FailureNote className="text-destructive" failure={failureOf(status.error)} />}
+          {status.data && <TelemetryReports {...status.data} />}
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TelemetryReports({ last, next }: TelemetryStatus) {
+  return (
+    <>
+      <section className="flex flex-col gap-1.5">
+        <h3 className="font-medium">
+          {last
+            ? `${monthDay(last.day)}的统计，${monthDay(new Date(last.sentAt))} ${time(last.sentAt)} 发出`
+            : "上一份"}
+        </h3>
+        {last ? <TelemetryReport body={last.body} /> : <p className="text-muted-foreground">尚未发送过</p>}
+      </section>
+      {next !== null && (
+        <section className="flex flex-col gap-1.5">
+          <h3 className="font-medium">今天的统计，明天发出</h3>
+          <TelemetryReport body={next} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function TelemetryReport({ body }: { body: string }) {
+  return (
+    <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere select-text">
+      {body}
+    </pre>
   );
 }
 
@@ -397,12 +503,15 @@ export function ChecksSection() {
         set="setAiFactCheck"
         label="AI 核对"
         summary="用过 AI 起草或改写的信，由 AI 找出其中缺少依据的经历、成果和数字"
-        help={
-          <>
-            <p>依据是个人资料和写信参考材料，找到的问题列在正文下方。</p>
-            <p>核对时会把信、个人资料里的姓名和意向研究方向、写信参考材料发给模型服务商，每封多调用一次模型。</p>
-          </>
-        }
+        help={{
+          name: "fact-check",
+          body: (
+            <>
+              <p>依据是个人资料和写信参考材料，找到的问题列在正文下方。</p>
+              <p>核对时会把信、个人资料里的姓名和意向研究方向、写信参考材料发给模型服务商，每封多调用一次模型。</p>
+            </>
+          ),
+        }}
       />
     </Section>
   );
@@ -419,7 +528,7 @@ function Toggle({
   set: "setReplyNotifications" | "setBackgroundNotifications" | "setTodoReminders" | "setAiFactCheck";
   label: string;
   summary: string;
-  help?: ReactNode;
+  help?: Explanation;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: [get], queryFn: () => call(get, {}) });
@@ -489,24 +598,30 @@ export function ReplyProcessingSection() {
         set="setAiReplyOutcome"
         label="AI 标记回信结果"
         summary="AI 把导师的回信标为有意向、无名额、拒绝或无法判断"
-        help={
-          <>
-            <p>开启后，导师的回信（包括已经收到的）会发给回信处理所用模型的服务商。</p>
-            <p>不开启也可以在往来里手动标记。</p>
-          </>
-        }
+        help={{
+          name: "reply-outcome",
+          body: (
+            <>
+              <p>开启后，导师的回信（包括已经收到的）会发给回信处理所用模型的服务商。</p>
+              <p>不开启也可以在往来里手动标记。</p>
+            </>
+          ),
+        }}
       />
       <AiSwitch
         get="getAiReplyTodos"
         set="setAiReplyTodos"
         label="回信待办"
         summary="AI 从导师的回信里找出要你做的事和截止时间，列进待办"
-        help={
-          <>
-            <p>开启后，导师的回信会发给回信处理所用模型的服务商；已经收到的只提取最近 14 天的。</p>
-            <p>不开启也可以在往来里手动添加待办。</p>
-          </>
-        }
+        help={{
+          name: "reply-todos",
+          body: (
+            <>
+              <p>开启后，导师的回信会发给回信处理所用模型的服务商；已经收到的只提取最近 14 天的。</p>
+              <p>不开启也可以在往来里手动添加待办。</p>
+            </>
+          ),
+        }}
       />
     </Section>
   );
@@ -523,7 +638,7 @@ function AiSwitch({
   set: "setAiReplyOutcome" | "setAiReplyTodos";
   label: string;
   summary: string;
-  help: ReactNode;
+  help: Explanation;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: [get], queryFn: () => call(get, {}) });

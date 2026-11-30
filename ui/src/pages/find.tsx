@@ -216,7 +216,7 @@ function Crawls() {
           <label className="font-medium" htmlFor="crawl-urls">
             学院官网或教师名单网址
           </label>
-          <Help label="智能整理">
+          <Help name="crawl" label="智能整理">
             <p>自动寻找名单和分类，读取个人页后进入候选审核。</p>
             <p>一位导师约 {PAGE_TOKENS} Token，实际用量随人数和网页长度变化，另计寻找名单的用量。</p>
             <p>网页标题、文字、链接文字和公开的导师资料会发给模型服务商。</p>

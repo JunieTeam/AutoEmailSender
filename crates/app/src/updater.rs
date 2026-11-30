@@ -204,12 +204,19 @@ async fn check(app: &AppHandle) -> Result<UpdateStatus, CallError> {
         return Ok(state.status());
     }
     let result = match check_at(app, GITHUB_MANIFEST).await {
-        Ok(result) => result,
+        Ok(result) => {
+            crate::count(app, &["update_check", "github"]);
+            result
+        }
         // Not left to the plugin's list of endpoints: it gives up on the rest when one answers
         // with something other than a manifest, such as a network's sign-in page.
         Err(e) => {
             tracing::info!("update check falls back to the mirror: {e}");
-            check_at(app, &mirror_manifest()).await?
+            let result = check_at(app, &mirror_manifest())
+                .await
+                .inspect_err(|_| crate::count(app, &["update_check", "failed"]))?;
+            crate::count(app, &["update_check", "mirror"]);
+            result
         }
     };
     if let Some(update) = &result {

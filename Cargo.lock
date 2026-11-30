@@ -215,6 +215,7 @@ dependencies = [
  "sqlx",
  "stats",
  "task",
+ "telemetry",
  "tempfile",
  "template",
  "test-fixtures",
@@ -1825,6 +1826,7 @@ dependencies = [
  "mentor",
  "serde",
  "sqlx",
+ "telemetry",
  "tokio",
  "ts-rs",
 ]
@@ -5077,6 +5079,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "telemetry",
  "test-fixtures",
  "tokio",
  "tracing",
@@ -5714,6 +5717,7 @@ dependencies = [
  "serde",
  "sqlx",
  "task",
+ "telemetry",
  "tempfile",
  "test-fixtures",
  "tokio",
@@ -7064,6 +7068,25 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "windows-version",
+]
+
+[[package]]
+name = "telemetry"
+version = "3.0.0-alpha.0"
+dependencies = [
+ "cloud-api",
+ "db",
+ "mailbox",
+ "model",
+ "os_info",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "test-fixtures",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]

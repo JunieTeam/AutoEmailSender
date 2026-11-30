@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name, n FROM telemetry_count WHERE day = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "telemetry_count",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "n",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "telemetry_count",
+            "name": "n"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "37c820d211e6edb1558df91d8b766ccf3cebe97ff11b40f8f9a085915e87654b"
+}

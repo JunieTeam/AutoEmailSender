@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE telemetry_day SET reported = 1 WHERE day = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "15b60d0d91c7b87f28101cbedb52709fc7280ce7beb84b30cee5345a350cab3f"
+}

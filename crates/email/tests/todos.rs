@@ -93,8 +93,8 @@ async fn manual_edits_completion_merge_and_permanent_deletion(db: SqlitePool) {
     assert!(todos::for_mentor(&db, keep).await.unwrap().is_empty());
     let m = mentor(&db, "赵老师").await;
     let id = add(&db, m, "可删", None, None, 8).await;
-    assert!(todos::delete(&db, id).await.unwrap());
-    assert!(!todos::delete(&db, id).await.unwrap());
+    assert_eq!(todos::delete(&db, id).await.unwrap(), Some(false));
+    assert_eq!(todos::delete(&db, id).await.unwrap(), None);
 }
 
 #[test]

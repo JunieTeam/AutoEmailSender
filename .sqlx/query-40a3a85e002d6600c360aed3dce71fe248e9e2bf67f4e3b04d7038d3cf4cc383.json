@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.provider AS \"provider?\", u.took_ms AS \"took_ms!\", count(*) AS \"n!: i64\"\n        FROM usage u LEFT JOIN model_config c ON c.id = u.model_config_id\n        WHERE u.took_ms IS NOT NULL AND u.at + u.took_ms >= ?1 AND u.at + u.took_ms < ?2\n        GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider?",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_config",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "took_ms!",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "usage",
+            "name": "took_ms"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "40a3a85e002d6600c360aed3dce71fe248e9e2bf67f4e3b04d7038d3cf4cc383"
+}

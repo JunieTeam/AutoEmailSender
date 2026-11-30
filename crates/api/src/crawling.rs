@@ -297,7 +297,12 @@ pub(super) async fn accept_candidates(
     ctx: &Context,
     input: review::ReviewInput,
 ) -> Result<review::Reviewed, CallError> {
-    Ok(review::accept(&ctx.db, &input, now()).await?)
+    let reviewed = review::accept(&ctx.db, &input, now()).await?;
+    ctx.telemetry.count(
+        crate::telemetry::Name::new(&["candidate_accepted"]),
+        reviewed.accepted,
+    );
+    Ok(reviewed)
 }
 pub(super) async fn reject_candidates(
     ctx: &Context,

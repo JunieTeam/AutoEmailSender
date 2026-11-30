@@ -160,6 +160,19 @@ impl Refusal {
             .any(|(kind, markers)| *kind == self && markers.iter().any(|m| words.contains(m)))
     }
 
+    /// Its name for the usage statistics.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Refusal::Sender => "sender",
+            Refusal::Relay => "relay",
+            Refusal::Account => "account",
+            Refusal::MailboxFull => "mailbox_full",
+            Refusal::TooLarge => "too_large",
+            Refusal::NoSuchRecipient => "no_such_recipient",
+            Refusal::Rejected => "rejected",
+        }
+    }
+
     pub fn message(self) -> &'static str {
         match self {
             Refusal::Sender => {

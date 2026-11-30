@@ -166,7 +166,10 @@ async fn switches_backfill_deduplicate_and_invalidate_deleted_claim_generations(
             .await
             .unwrap()
     );
-    assert!(queue::set(&db, first, R::NoSlot).await.unwrap());
+    assert!(matches!(
+        queue::set(&db, first, R::NoSlot).await.unwrap(),
+        queue::Set::Set { .. }
+    ));
     assert!(!queue::complete(&db, new, R::Interested).await.unwrap());
     assert_eq!(outcome(&db, first).await.as_deref(), Some("no_slot"));
     queue::set_enabled(&db, true).await.unwrap();

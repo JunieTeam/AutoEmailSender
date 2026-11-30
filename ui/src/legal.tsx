@@ -26,7 +26,7 @@ export type Legal = keyof typeof LEGAL;
  * accounts that agreed to that one (docs/development.md#条款). Rewrite it with each new version.
  */
 export const TERMS_CHANGES =
-  "《用户服务协议》更新：写明云端备份丢失、Agent 代为操作、邮箱被服务商限制和云端定时发送推迟时的责任，并约定运营者的赔偿上限。";
+  "《用户服务协议》更新：写明云端备份丢失、Agent 代为操作、邮箱被服务商限制和云端定时发送推迟时的责任，并约定运营者的赔偿上限。《隐私政策》更新：写明匿名使用统计的内容和保存期限，访问日志不记录使用统计的请求，并说明运营者会把账号数据汇总成注册、邀请和购买 Plus 的人数。";
 
 // The texts are the app's own, with headings and tables a letter never has, so not the letters' parser.
 const parser = new Marked(cjkFriendly());

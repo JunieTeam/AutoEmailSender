@@ -1,0 +1,26 @@
+[package]
+name = "telemetry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cloud-api.workspace = true
+mailbox.workspace = true
+model.workspace = true
+os_info = { version = "3", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tracing.workspace = true
+ts-rs.workspace = true
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+db = { workspace = true, features = ["testing"] }
+test-fixtures = { path = "../test-fixtures" }
+tokio = { workspace = true, features = ["macros", "rt"] }

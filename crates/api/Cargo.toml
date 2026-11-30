@@ -55,6 +55,7 @@ whoami = "2.1"
 remote.workspace = true
 qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 os_info = { version = "3", default-features = false }
+telemetry.workspace = true
 
 [dev-dependencies]
 db = { workspace = true, features = ["testing"] }

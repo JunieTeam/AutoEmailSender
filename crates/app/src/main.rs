@@ -31,6 +31,7 @@ use api::startup::StartupFailure;
 use chrono::DateTime;
 use failure::Failure;
 use tauri::{AppHandle, Emitter, Listener, Manager};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -46,6 +47,7 @@ fn file_failed(what: &str, e: std::io::Error) -> CallError {
 }
 
 fn main() -> tauri::Result<()> {
+    let started = std::time::Instant::now();
     let context = tauri::generate_context!();
     let app = tauri::Builder::default()
         // First, so that launching the app again only brings the running one forward.
@@ -62,11 +64,15 @@ fn main() -> tauri::Result<()> {
         )
         .manage(backup::Commands::default())
         .manage(updater::Updater::default())
-        .setup(|app| {
+        .setup(move |app| {
             background::init(app.handle())?;
             // A login launch stays in the tray unless there is something the user must see.
             let must_show = match tauri::async_runtime::block_on(start(app.handle())) {
                 Ok((ctx, restored)) => {
+                    tauri::async_runtime::spawn(api::telemetry::launched(
+                        ctx.clone(),
+                        started.elapsed(),
+                    ));
                     app.manage(ctx);
                     updater::start(app.handle());
                     restored
@@ -129,6 +135,9 @@ fn main() -> tauri::Result<()> {
 
 fn before_exit(app: &AppHandle) {
     browser::close_all(app);
+    if let Some(ctx) = app.try_state::<Arc<api::Context>>() {
+        tauri::async_runtime::block_on(api::telemetry::flush(&ctx));
+    }
 }
 
 /// Opens the data directory, the logs and the database.
@@ -220,6 +229,15 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         refresh(&ui, "sending-changed")
     }));
     let ui = app.clone();
+    if restored {
+        ctx.telemetry
+            .count(api::telemetry::Name::new(&["restore"]), 1);
+    }
+    match app.autolaunch().is_enabled() {
+        Ok(enabled) => ctx.telemetry.set_autostart(enabled),
+        Err(e) => tracing::warn!("read autostart for usage statistics: {e}"),
+    }
+    tauri::async_runtime::spawn(api::telemetry::run(ctx.clone()));
     tauri::async_runtime::spawn(api::tracking::run(ctx.clone(), move || {
         refresh(&ui, "tracking-changed")
     }));
@@ -359,6 +377,13 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         },
     ));
     Ok((ctx, restored))
+}
+
+/// Counts `name` once for the usage statistics, once the core is running.
+fn count(app: &AppHandle, name: &[&'static str]) {
+    if let Some(ctx) = app.try_state::<Arc<api::Context>>() {
+        ctx.telemetry.count(api::telemetry::Name::new(name), 1);
+    }
 }
 
 /// Tells the window to read again what `event` names.
@@ -509,6 +534,7 @@ fn show(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    count(app, &["window", "open"]);
     if let Err(e) = window
         .unminimize()
         .and_then(|()| window.show())

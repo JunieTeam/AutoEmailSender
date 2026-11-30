@@ -379,15 +379,18 @@ pub async fn finished(
              by_cloud = 1, cloud_id = NULL, cloud_account = NULL, cloud_account_id = NULL,
              cloud_at = NULL, cloud_uploading = 0, updated_at = ?4
            WHERE cloud_id = ?5
-           RETURNING mentor_id, mailbox_id"#,
+           RETURNING id AS "id!", mentor_id, mailbox_id"#,
         state,
         error,
         at,
         now,
         cloud_id,
     )
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    if let Some(row) = &row {
+        telemetry::count_from_cloud(conn, row.id).await?;
+    }
     Ok(row.filter(|_| state != "failed").map(|r| Handed {
         mentor_id: r.mentor_id,
         mailbox_id: r.mailbox_id,

@@ -7,4 +7,5 @@ pub mod http;
 pub mod mail;
 pub mod provider;
 pub mod relay;
+pub mod telemetry;
 pub mod tracking;

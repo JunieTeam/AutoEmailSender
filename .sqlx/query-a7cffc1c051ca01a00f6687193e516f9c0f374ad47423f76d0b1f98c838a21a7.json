@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO usage (at, model_config_id, model, purpose, crawl_id, mentor_id, email_id,\n           input_tokens, cached_tokens, output_tokens, off_peak, error, took_ms, failure_kind)\n         VALUES (?1, (SELECT id FROM model_config WHERE id = ?2), ?3, ?4,\n           (SELECT id FROM crawl WHERE id = ?5),\n           coalesce((SELECT id FROM mentor WHERE id = ?6), (SELECT mentor_id FROM email WHERE id = ?7)),\n           (SELECT id FROM email WHERE id = ?7), ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": []
+  },
+  "hash": "a7cffc1c051ca01a00f6687193e516f9c0f374ad47423f76d0b1f98c838a21a7"
+}

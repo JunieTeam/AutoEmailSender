@@ -72,7 +72,10 @@ function RotationRow() {
   const saving = useMutationState({ filters: { mutationKey: ["setRotation"], status: "pending" } }).length > 0;
   const error = query.error ?? save.error;
   return (
-    <Row label="轮转" help="在导师资料里指定了发件邮箱的，总是从指定的邮箱发出，不参与轮转。">
+    <Row
+      label="轮转"
+      help={{ name: "rotation", body: "在导师资料里指定了发件邮箱的，总是从指定的邮箱发出，不参与轮转。" }}
+    >
       {query.data && (
         <>
           <Segments

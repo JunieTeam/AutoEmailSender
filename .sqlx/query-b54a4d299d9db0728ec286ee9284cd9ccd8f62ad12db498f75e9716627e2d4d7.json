@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (m.sent_at - min(e.sent_at)) / 86400000 AS \"days!: i64\"\n        FROM message m\n        JOIN message_mentor mm ON mm.message_id = m.id\n        JOIN email e ON e.mentor_id = mm.mentor_id AND e.kind = 'first'\n          AND e.state IN ('maybe_sent', 'sent', 'bounced') AND e.sent_at <= m.sent_at\n        WHERE m.kind = 'reply' AND m.received_at >= ?1 AND m.received_at < ?2\n          AND NOT EXISTS (\n            SELECT 1 FROM message earlier\n            JOIN message_mentor em ON em.message_id = earlier.id\n            WHERE em.mentor_id = mm.mentor_id AND earlier.kind = 'reply'\n              AND earlier.sent_at < m.sent_at\n          )\n        GROUP BY m.id, mm.mentor_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "days!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "b54a4d299d9db0728ec286ee9284cd9ccd8f62ad12db498f75e9716627e2d4d7"
+}
