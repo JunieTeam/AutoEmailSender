@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use cloud_api::{
-    Account, Empty,
+    Account, Empty, Session,
     cloud_send::{
         EMAILS, EmailUpload, Finished, Ids, MAILBOXES, Mailbox, MailboxSaved, MailboxUpload,
         Mailboxes, Outcome, RESULTS, RESULTS_ACK, Results, Withdrawal,
     },
+    path,
     tracking::Quota,
 };
 use transport::pause::Pause;
@@ -117,6 +118,21 @@ impl Server {
     }
 }
 
+fn account(state: &State) -> Account {
+    Account {
+        id: 1,
+        email: state.email.clone(),
+        plus_until: state.plus_until,
+        tracking: Quota {
+            used: 0,
+            limit: 0,
+            pack_left: 0,
+            pack_expires_at: None,
+        },
+        terms: Some("9999-12-31".into()),
+    }
+}
+
 #[expect(
     clippy::unwrap_used,
     reason = "test fixture request failures must panic at their source"
@@ -124,17 +140,10 @@ impl Server {
 fn respond(state: &mut State, method: &str, path: &str, body: Vec<u8>) -> Reply {
     let id = path.strip_prefix(EMAILS).and_then(|p| p.strip_prefix('/'));
     match (method, path, id) {
-        ("GET", "/v1/account", _) => ok(serde_json::to_value(Account {
-            id: 1,
-            email: state.email.clone(),
-            plus_until: state.plus_until,
-            tracking: Quota {
-                used: 0,
-                limit: 0,
-                pack_left: 0,
-                pack_expires_at: None,
-            },
-            terms: Some("9999-12-31".into()),
+        ("GET", path::ACCOUNT, _) => ok(serde_json::to_value(account(state)).unwrap()),
+        ("POST", path::LOGIN, _) => ok(serde_json::to_value(Session {
+            token: format!("{}-token", state.email),
+            account: account(state),
         })
         .unwrap()),
         ("GET", MAILBOXES, _) => ok(serde_json::to_value(Mailboxes {

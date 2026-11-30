@@ -39,15 +39,17 @@ impl CloudSend {
     }
 }
 
-/// Syncs at startup, when woken and every few minutes, calling `notify` when what the UI shows
-/// may differ.
+/// Syncs at startup, when woken, when who is logged in changes and every few minutes, calling
+/// `notify` when what the UI shows may differ.
 pub async fn run(ctx: Arc<Context>, notify: impl Fn()) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut account = ctx.account.subscribe();
     loop {
         tokio::select! {
             _ = ticks.tick() => {}
             () = ctx.cloud_send.wake.notified() => {}
+            Ok(()) = account.changed() => {}
         }
         let _busy = ctx.cloud_send.busy.lock().await;
         let ctx = &ctx;

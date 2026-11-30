@@ -35,14 +35,17 @@ impl Tracker {
     }
 }
 
-/// Keeps tracking in step with the server, calling `changed` when what the UI shows may differ.
+/// Keeps tracking in step with the server, at once when who is logged in changes, calling
+/// `changed` when what the UI shows may differ.
 pub async fn run(ctx: std::sync::Arc<Context>, changed: impl Fn()) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut account = ctx.account.subscribe();
     loop {
         let full = tokio::select! {
             _ = ticks.tick() => true,
             () = ctx.tracking.started.notified() => true,
+            Ok(()) = account.changed() => true,
             () = ctx.tracking.sent.notified() => {
                 tokio::time::sleep(GATHER).await;
                 false

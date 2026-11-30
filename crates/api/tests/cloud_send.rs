@@ -589,6 +589,49 @@ async fn emails_wait_for_the_account_that_handed_them_over(db: SqlitePool) {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn logging_in_again_brings_back_what_became_of_them_at_once(db: SqlitePool) {
+    let setup = Setup::new(db).await;
+    let id = setup.scheduled("王伟", NOW + DAY).await;
+    setup.hand_off().await;
+    let cloud_id = setup.cloud_id(id).await;
+    setup
+        .server()
+        .finish(&cloud_id, Outcome::Sent { at: NOW + DAY });
+    sqlx::query("DELETE FROM account")
+        .execute(&setup.ctx.db)
+        .await
+        .unwrap();
+    let ctx = std::sync::Arc::new(setup.ctx);
+    let running = tokio::spawn(cloud_send::run(ctx.clone(), || {}));
+    ctx.account
+        .login(
+            &ctx.db,
+            "student@example.invalid",
+            "a password".into(),
+            false,
+        )
+        .await
+        .unwrap();
+    // Far sooner than the next round every few minutes.
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            let state: String = sqlx::query_scalar("SELECT state FROM email WHERE id = ?")
+                .bind(id)
+                .fetch_one(&ctx.db)
+                .await
+                .unwrap();
+            if state == "sent" {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("logging in did not bring the result back");
+    running.abort();
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn a_changed_secret_goes_up_while_emails_wait(db: SqlitePool) {
     let setup = Setup::new(db).await;
     setup.scheduled("王伟", NOW + DAY).await;
