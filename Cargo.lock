@@ -547,6 +547,7 @@ dependencies = [
  "profile",
  "receive",
  "send",
+ "serde",
  "serde_json",
  "sqlx",
  "task",

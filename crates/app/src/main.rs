@@ -209,13 +209,6 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         let ctx = ctx.clone();
         app.listen_any(event.name(), move |e| ctx.phones.push(event, e.payload()));
     }
-    tauri::async_runtime::spawn(api::libraries::run(ctx.clone()));
-    tauri::async_runtime::spawn(api::backup::cloud::run(ctx.clone()));
-    let ui = app.clone();
-    tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone(), move || {
-        refresh(&ui, UiEvent::SendingChanged)
-    }));
-    let ui = app.clone();
     if restored {
         ctx.telemetry
             .count(api::telemetry::Name::new(&["restore"]), 1);
@@ -224,7 +217,20 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         Ok(enabled) => ctx.telemetry.set_autostart(enabled),
         Err(e) => tracing::warn!("read autostart for usage statistics: {e}"),
     }
+    run_in_background(app, &ctx);
+    Ok((ctx, restored))
+}
+
+/// The jobs that run as long as the app does, each telling the window what it changed.
+fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
+    tauri::async_runtime::spawn(api::libraries::run(ctx.clone()));
+    tauri::async_runtime::spawn(api::backup::cloud::run(ctx.clone()));
+    let ui = app.clone();
+    tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone(), move || {
+        refresh(&ui, UiEvent::SendingChanged)
+    }));
     tauri::async_runtime::spawn(api::telemetry::run(ctx.clone()));
+    let ui = app.clone();
     tauri::async_runtime::spawn(api::tracking::run(ctx.clone(), move || {
         refresh(&ui, UiEvent::TrackingChanged)
     }));
@@ -242,7 +248,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         generator,
         turns,
         ..
-    } = &*ctx;
+    } = &**ctx;
     let ui = app.clone();
     let tracking = ctx.clone();
     tauri::async_runtime::spawn(send::run(
@@ -309,8 +315,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
             }
         },
     ));
-    let (ui, done_ui) = (app.clone(), app.clone());
-    let matching_notifications_db = db.clone();
+    let ui = app.clone();
     tauri::async_runtime::spawn(matching::run(
         db.clone(),
         writes.clone(),
@@ -318,18 +323,21 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         matcher.clone(),
         turns.clone(),
         move || refresh(&ui, UiEvent::MatchingChanged),
-        move |result| {
-            let app = done_ui.clone();
-            let db = matching_notifications_db.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = finish_matching(&app, &db, result).await {
-                    tracing::warn!("match completion notification: {e}");
-                }
-            });
-        },
+        finished(
+            app,
+            db,
+            UiEvent::MatchingFinished,
+            |r: &matching::MatchFinished| {
+                let failed = if r.failed > 0 {
+                    format!("，失败 {} 位", r.failed)
+                } else {
+                    String::new()
+                };
+                Some(format!("匹配度分析完成：分析了 {} 位{failed}", r.analyzed))
+            },
+        ),
     ));
-    let (ui, done_ui) = (app.clone(), app.clone());
-    let drafts_db = db.clone();
+    let ui = app.clone();
     tauri::async_runtime::spawn(task::generation::run(
         db.clone(),
         writes.clone(),
@@ -337,16 +345,19 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         generator.clone(),
         turns.clone(),
         move || refresh(&ui, UiEvent::TasksChanged),
-        move |result| {
-            let (app, db) = (done_ui.clone(), drafts_db.clone());
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = finish_drafts(&app, &db, result).await {
-                    tracing::warn!("draft completion notification: {e}");
-                }
-            });
-        },
+        finished(
+            app,
+            db,
+            UiEvent::DraftsFinished,
+            |r: &task::generation::DraftsFinished| {
+                Some(format!(
+                    "任务“{}”的草稿已生成：{} 封，失败 {} 封",
+                    r.name, r.generated, r.failed
+                ))
+            },
+        ),
     ));
-    let (ui, done_ui, crawl_db) = (app.clone(), app.clone(), db.clone());
+    let ui = app.clone();
     tauri::async_runtime::spawn(crawl::runner::run(
         db.clone(),
         net.clone(),
@@ -354,16 +365,13 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         turns.clone(),
         Some(std::sync::Arc::new(browser::Browser::new(app.clone()))),
         move || refresh(&ui, UiEvent::CrawlChanged),
-        move |result| {
-            let (app, db) = (done_ui.clone(), crawl_db.clone());
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = finish_crawl(&app, &db, result).await {
-                    tracing::warn!("crawl completion notification: {e}");
-                }
-            });
-        },
+        finished(
+            app,
+            db,
+            UiEvent::CrawlFinished,
+            |r: &crawl::runner::CrawlFinished| (!r.message.is_empty()).then(|| r.message.clone()),
+        ),
     ));
-    Ok((ctx, restored))
 }
 
 /// Counts `name` once for the usage statistics, once the core is running.
@@ -380,68 +388,53 @@ fn refresh(ui: &AppHandle, event: UiEvent) {
     }
 }
 
-async fn finish_crawl(
+/// What to do as a background job finishes: tell the window when it is in front, and otherwise
+/// notify the system with the title `title` gives, if the user wants that. A result without a
+/// title tells nothing.
+fn finished<T>(
     app: &AppHandle,
     db: &sqlx::SqlitePool,
-    result: crawl::runner::CrawlFinished,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    if result.message.is_empty() {
-        return Ok(());
+    event: UiEvent,
+    title: fn(&T) -> Option<String>,
+) -> impl Fn(T) + Send + 'static
+where
+    T: serde::Serialize + Clone + Send + 'static,
+{
+    let (app, db) = (app.clone(), db.clone());
+    move |result| {
+        let (app, db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = tell_finished(&app, &db, event, result, title).await {
+                tracing::warn!(event = event.name(), "completion notification: {e}");
+            }
+        });
     }
-    if let Some(window) = app.get_webview_window("main")
-        && window.is_focused()?
-    {
-        app.emit(UiEvent::CrawlFinished.name(), result)?;
-    } else if profile::background_notifications(db).await? {
-        app.notification().builder().title(&result.message).show()?;
-    }
-    Ok(())
 }
-async fn finish_drafts(
+
+async fn tell_finished<T: serde::Serialize + Clone>(
     app: &AppHandle,
     db: &sqlx::SqlitePool,
-    result: task::generation::DraftsFinished,
+    event: UiEvent,
+    result: T,
+    title: fn(&T) -> Option<String>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    if let Some(window) = app.get_webview_window("main")
-        && window.is_focused()?
-    {
-        app.emit(UiEvent::DraftsFinished.name(), result)?;
+    let Some(title) = title(&result) else {
+        return Ok(());
+    };
+    if in_front(app)? {
+        app.emit(event.name(), result)?;
     } else if profile::background_notifications(db).await? {
-        app.notification()
-            .builder()
-            .title(format!(
-                "任务“{}”的草稿已生成：{} 封，失败 {} 封",
-                result.name, result.generated, result.failed
-            ))
-            .show()?;
+        app.notification().builder().title(title).show()?;
     }
     Ok(())
 }
 
-async fn finish_matching(
-    app: &AppHandle,
-    db: &sqlx::SqlitePool,
-    result: matching::MatchFinished,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    if let Some(window) = app.get_webview_window("main")
-        && window.is_focused()?
-    {
-        app.emit(UiEvent::MatchingFinished.name(), result)?;
-    } else if profile::background_notifications(db).await? {
-        let failed = if result.failed > 0 {
-            format!("，失败 {} 位", result.failed)
-        } else {
-            String::new()
-        };
-        app.notification()
-            .builder()
-            .title(format!(
-                "匹配度分析完成：分析了 {} 位{failed}",
-                result.analyzed
-            ))
-            .show()?;
+/// Whether the main window is open and in front.
+fn in_front(app: &AppHandle) -> tauri::Result<bool> {
+    match app.get_webview_window("main") {
+        Some(window) => window.is_focused(),
+        None => Ok(false),
     }
-    Ok(())
 }
 
 async fn notify_replies(
@@ -452,9 +445,7 @@ async fn notify_replies(
     if !profile::reply_notifications(db).await? {
         return Ok(());
     }
-    if let Some(window) = app.get_webview_window("main")
-        && window.is_focused()?
-    {
+    if in_front(app)? {
         return Ok(());
     }
     let (title, body) = if replies.len() == 1 && replies[0].mentors.len() == 1 {
