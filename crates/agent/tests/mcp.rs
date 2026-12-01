@@ -159,7 +159,7 @@ async fn mcp_and_help_use_the_running_app_through_real_stdio_and_local_channels(
     assert_eq!(submitted["added"], 1);
     assert_eq!(submitted["total"], 1);
 
-    api::call(&ctx, "setAiFactCheck", json!({"on":true}))
+    api::call(&ctx, "setAiFactCheck", json!({"enabled":true}))
         .await
         .map_err(|e| e.message)?;
     send(
@@ -167,7 +167,7 @@ async fn mcp_and_help_use_the_running_app_through_real_stdio_and_local_channels(
         tool(
             6,
             "call_operation",
-            json!({"name":"setAiFactCheck", "input":{"on":false}}),
+            json!({"name":"setAiFactCheck", "input":{"enabled":false}}),
         ),
     )
     .await?;

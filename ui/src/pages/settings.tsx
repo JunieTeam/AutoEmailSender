@@ -554,10 +554,10 @@ function Toggle({
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: [get], queryFn: () => call(get, {}) });
   const save = useMutation({
-    mutationFn: (on: boolean) => call(set, { on }),
-    onSuccess: async (_, on) => {
+    mutationFn: (enabled: boolean) => call(set, { enabled }),
+    onSuccess: async (_, enabled) => {
       await queryClient.cancelQueries({ queryKey: [get] });
-      queryClient.setQueryData([get], on);
+      queryClient.setQueryData([get], enabled);
     },
   });
   return (

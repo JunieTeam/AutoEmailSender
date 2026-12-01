@@ -4,8 +4,8 @@ use email::fact_check::FactCheck;
 pub async fn get_ai_fact_check(ctx: &Context, _: Nothing) -> Result<bool, CallError> {
     Ok(profile::ai_fact_check(&ctx.db).await?)
 }
-pub async fn set_ai_fact_check(ctx: &Context, input: NotificationSetting) -> Result<(), CallError> {
-    Ok(profile::set_ai_fact_check(&ctx.db, input.on).await?)
+pub async fn set_ai_fact_check(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
+    Ok(profile::set_ai_fact_check(&ctx.db, input.enabled).await?)
 }
 
 pub async fn fact_check_email(

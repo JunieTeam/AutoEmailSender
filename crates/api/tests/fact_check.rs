@@ -84,14 +84,14 @@ async fn check_errors_are_saved_and_retry_replaces_them(db: SqlitePool) {
     let ctx = context(db);
     let id = draft(&ctx.db).await;
     assert_eq!(call(&ctx, "getAiFactCheck", json!({})).await.unwrap(), true);
-    call(&ctx, "setAiFactCheck", json!({"on":false}))
+    call(&ctx, "setAiFactCheck", json!({"enabled":false}))
         .await
         .unwrap();
     assert_eq!(
         call(&ctx, "getAiFactCheck", json!({})).await.unwrap(),
         false
     );
-    call(&ctx, "setAiFactCheck", json!({"on":true}))
+    call(&ctx, "setAiFactCheck", json!({"enabled":true}))
         .await
         .unwrap();
     let missing = call(&ctx, "factCheckEmail", json!({"id":id}))

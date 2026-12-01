@@ -3,11 +3,6 @@
 use crate::*;
 
 #[derive(Debug, Deserialize, TS)]
-pub struct AiReplyTodos {
-    pub enabled: bool,
-}
-
-#[derive(Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTodo {
     pub mentor_id: i64,
@@ -37,7 +32,7 @@ pub async fn get_ai_reply_todos(ctx: &Context, _: Nothing) -> Result<bool, CallE
     Ok(email::todos::enabled(&ctx.db).await?)
 }
 
-pub async fn set_ai_reply_todos(ctx: &Context, input: AiReplyTodos) -> Result<(), CallError> {
+pub async fn set_ai_reply_todos(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     if input.enabled {
         let chosen = model::chosen(&ctx.db, model::Feature::Reply)
             .await?
@@ -58,11 +53,8 @@ pub async fn get_todo_reminders(ctx: &Context, _: Nothing) -> Result<bool, CallE
     Ok(profile::todo_reminders(&ctx.db).await?)
 }
 
-pub async fn set_todo_reminders(
-    ctx: &Context,
-    input: NotificationSetting,
-) -> Result<(), CallError> {
-    profile::set_todo_reminders(&ctx.db, input.on).await?;
+pub async fn set_todo_reminders(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
+    profile::set_todo_reminders(&ctx.db, input.enabled).await?;
     ctx.todo_reminders.wake();
     Ok(())
 }

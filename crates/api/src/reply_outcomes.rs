@@ -3,11 +3,6 @@
 use crate::*;
 
 #[derive(Debug, Deserialize, TS)]
-pub struct AiReplyOutcome {
-    pub enabled: bool,
-}
-
-#[derive(Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplyMessage {
     pub message_id: i64,
@@ -23,7 +18,7 @@ pub struct ReplyOutcomeEdit {
 pub async fn get_ai_reply_outcome(ctx: &Context, _: Nothing) -> Result<bool, CallError> {
     Ok(email::outcome::enabled(&ctx.db).await?)
 }
-pub async fn set_ai_reply_outcome(ctx: &Context, input: AiReplyOutcome) -> Result<(), CallError> {
+pub async fn set_ai_reply_outcome(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     email::outcome::set_enabled(&ctx.db, input.enabled).await?;
     ctx.reply_processor.restart();
     Ok(())

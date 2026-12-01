@@ -32,8 +32,6 @@ export type AffiliationAddition = { before: Affiliation | null, added: Affiliati
 
 export type AffiliationField = "university" | "school" | "department" | "title";
 
-export type AgentAccess = { enabled: boolean, };
-
 export type AgentAnswer = { id: number, allow: boolean, rendered?: Array<RenderedLetter>, };
 
 export type AgentCli = { state: AgentCliState, command: string,
@@ -49,10 +47,6 @@ location: string, };
 export type AgentCliState = { "kind": "notInstalled" } | { "kind": "installed" } | { "kind": "oldLocation", target: string, } | { "kind": "occupied" };
 
 export type AgentRequest = { id: number, op: string, description: Description, createdAt: number, };
-
-export type AiReplyOutcome = { enabled: boolean, };
-
-export type AiReplyTodos = { enabled: boolean, };
 
 export type ApprovalCandidate = { problems: number, factCheck: FactCheck | null, id: number, mentorId: number, subject: string, bodyMd: string, attachments: Array<number>, state: DraftState, error: Failure | null, cancelReason: string | null, plannedAt: number | null, latestAt: number | null, previous: PreviousPreview | null, };
 
@@ -1105,8 +1099,6 @@ export type Nothing = Record<symbol, never>;
 
 export type NotificationPermission = "unsupported" | "not_asked" | "allowed" | "denied";
 
-export type NotificationSetting = { on: boolean, };
-
 export type OpenTodo = { mentorId: number, mentorName: string, id: number, text: string, dueDate: string | null, dueTime: string | null, done: boolean, messageId: number | null, createdAt: number, };
 
 export type OperationConfirmation = { "kind": "none" } | { "kind": "always" } | { "kind": "conditional", "condition": string };
@@ -1153,8 +1145,6 @@ zone: string,
 weekdays: Array<[number, number]>, };
 
 export type PhoneAccess = { enabled: boolean, status: RelayStatus, };
-
-export type PhoneAccessEdit = { enabled: boolean, };
 
 export type PhoneCode = { url: string, svg: string, expiresAt: number, };
 
@@ -1393,6 +1383,8 @@ export type Submitted = { crawlId: number, added: number, merged: number, total:
 
 export type SubmittedCandidate = { name: string, aliases?: Array<string>, emails?: Array<string>, affiliations?: Array<Affiliation>, homepages?: Array<string>, profileUrl?: string, sourceUrl: string, research?: string, papers?: Array<string>, note?: string, };
 
+export type Switch = { enabled: boolean, };
+
 export type SyncFailure = { since: number, message: string, };
 
 export type TableFormat = "xlsx" | "csv";
@@ -1471,8 +1463,6 @@ export type TelemetryStatus = { enabled: boolean, last: TelemetrySent | null,
  */
 next: string | null, };
 
-export type TelemetrySwitch = { enabled: boolean, };
-
 export type Template = { id: number, name: string, subject: string, bodyMd: string, };
 
 export type TemplateEdit = { id: number, name: string, subject: string, bodyMd: string, };
@@ -1546,8 +1536,6 @@ failure: string | null,
  * The account's Plus and quota on the server; None while logged out.
  */
 account: TrackingAccount | null, };
-
-export type TrackingSwitch = { enabled: boolean, };
 
 export type TrashQuery = {
 /**
@@ -1634,7 +1622,7 @@ export interface Operations {
   backUpToCloud: { input: Nothing; output: null };
   deleteCloudBackup: { input: Nothing; output: null };
   getTracking: { input: Nothing; output: TrackingStatus };
-  setTracking: { input: TrackingSwitch; output: null };
+  setTracking: { input: Switch; output: null };
   getLibraryOrgs: { input: Nothing; output: LibraryOrgs };
   listLibraryMentors: { input: LibraryListRequest; output: LibraryMentors };
   previewLibraryMentor: { input: LibraryId; output: LibraryMentorPreview };
@@ -1653,13 +1641,13 @@ export interface Operations {
   writeMcpConfig: { input: McpConfigQuery; output: null };
   mcpConfigText: { input: Nothing; output: string };
   getAgentAccess: { input: Nothing; output: boolean };
-  setAgentAccess: { input: AgentAccess; output: null };
+  setAgentAccess: { input: Switch; output: null };
   listAgentRequests: { input: Nothing; output: Array<AgentRequest> };
   answerAgentRequest: { input: AgentAnswer; output: null };
   listOperations: { input: Nothing; output: Array<OperationSummary> };
   describeOperation: { input: OperationName; output: OperationDescription };
   getPhoneAccess: { input: Nothing; output: PhoneAccess };
-  setPhoneAccess: { input: PhoneAccessEdit; output: null };
+  setPhoneAccess: { input: Switch; output: null };
   addPhone: { input: Nothing; output: PhoneCode };
   answerPhonePairing: { input: PhonePairingAnswer; output: null };
   cancelPhonePairing: { input: Nothing; output: null };
@@ -1735,12 +1723,12 @@ export interface Operations {
   receiveNow: { input: Nothing; output: ReceiveStatus };
   receiveStatus: { input: Nothing; output: ReceiveStatus };
   getBackgroundNotifications: { input: Nothing; output: boolean };
-  setBackgroundNotifications: { input: NotificationSetting; output: null };
+  setBackgroundNotifications: { input: Switch; output: null };
   getAiFactCheck: { input: Nothing; output: boolean };
-  setAiFactCheck: { input: NotificationSetting; output: null };
+  setAiFactCheck: { input: Switch; output: null };
   factCheckEmail: { input: EmailId; output: FactCheck | null };
   getReplyNotifications: { input: Nothing; output: boolean };
-  setReplyNotifications: { input: NotificationSetting; output: null };
+  setReplyNotifications: { input: Switch; output: null };
   planMatching: { input: MatchBatch; output: MatchEstimate };
   startMatching: { input: MatchBatch; output: number };
   matchMentor: { input: MentorId; output: number };
@@ -1831,9 +1819,9 @@ export interface Operations {
   checkMailDomain: { input: MailAddress; output: Problem | null };
   approveFirstEmail: { input: FirstEmail; output: null };
   getAiReplyTodos: { input: Nothing; output: boolean };
-  setAiReplyTodos: { input: AiReplyTodos; output: null };
+  setAiReplyTodos: { input: Switch; output: null };
   getTodoReminders: { input: Nothing; output: boolean };
-  setTodoReminders: { input: NotificationSetting; output: null };
+  setTodoReminders: { input: Switch; output: null };
   addTodo: { input: NewTodo; output: number };
   updateTodo: { input: TodoEdit; output: null };
   setTodoDone: { input: TodoDone; output: null };
@@ -1841,7 +1829,7 @@ export interface Operations {
   listTodos: { input: TodoQuery; output: TodoPage };
   retryReplyTodos: { input: ReplyMessage; output: null };
   getAiReplyOutcome: { input: Nothing; output: boolean };
-  setAiReplyOutcome: { input: AiReplyOutcome; output: null };
+  setAiReplyOutcome: { input: Switch; output: null };
   setReplyOutcome: { input: ReplyOutcomeEdit; output: null };
   retryReplyOutcome: { input: ReplyMessage; output: null };
   replyProcessing: { input: Nothing; output: ReplyProcessing };
@@ -1866,7 +1854,7 @@ export interface Operations {
   getStarPrompt: { input: Nothing; output: StarPrompt | null };
   answerStarPrompt: { input: StarAnswerInput; output: null };
   getTelemetry: { input: Nothing; output: TelemetryStatus };
-  setTelemetry: { input: TelemetrySwitch; output: null };
+  setTelemetry: { input: Switch; output: null };
   countTelemetry: { input: TelemetryCount; output: null };
   previewFeedback: { input: Nothing; output: FeedbackPreview };
   getFeedbackLog: { input: Nothing; output: string };

@@ -259,11 +259,6 @@ pub async fn answer_agent_request(ctx: &Context, input: AgentAnswer) -> Result<(
     answered.map_err(|_| CallError::invalid("这个请求已经失效".into()))
 }
 
-#[derive(Debug, Deserialize, TS)]
-pub struct AgentAccess {
-    pub enabled: bool,
-}
-
 #[derive(Default)]
 pub struct Access {
     commands: OnceLock<mpsc::Sender<Change>>,
@@ -280,7 +275,7 @@ pub async fn get_agent_access(ctx: &Context, _: Nothing) -> Result<bool, CallErr
     Ok(profile::agent_access(&ctx.db).await?)
 }
 
-pub async fn set_agent_access(ctx: &Context, input: AgentAccess) -> Result<(), CallError> {
+pub async fn set_agent_access(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     let commands = ctx
         .agent_access
         .commands

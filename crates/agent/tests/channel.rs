@@ -119,7 +119,7 @@ async fn authentication_permissions_cli_and_switch_share_the_real_local_channel(
             format!(
                 "{}\r\n{}\r\n",
                 first.token,
-                json!({"op":"setAiFactCheck", "input":{"on":false}})
+                json!({"op":"setAiFactCheck", "input":{"enabled":false}})
             )
             .as_bytes(),
         )

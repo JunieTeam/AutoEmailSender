@@ -156,12 +156,7 @@ pub async fn get_telemetry(ctx: &Context, _: Nothing) -> Result<telemetry::Statu
     Ok(telemetry::status(&ctx.db, crate::now(), &ctx.telemetry.host()).await?)
 }
 
-#[derive(Deserialize, TS)]
-pub struct TelemetrySwitch {
-    pub enabled: bool,
-}
-
-pub async fn set_telemetry(ctx: &Context, input: TelemetrySwitch) -> Result<(), CallError> {
+pub async fn set_telemetry(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     telemetry::set_enabled(&ctx.db, input.enabled, crate::now()).await?;
     ctx.telemetry.off.store(!input.enabled, Ordering::Relaxed);
     // Turned off, not even those of the last minute are written down.
@@ -202,7 +197,7 @@ mod tests {
         // Counts are made now, so the days after are now's.
         let today = crate::now();
         let later = |days| today + days * DAY + telemetry::GRACE;
-        set_telemetry(&ctx, TelemetrySwitch { enabled: true })
+        set_telemetry(&ctx, crate::Switch { enabled: true })
             .await
             .unwrap();
         write(&ctx, today).await;
@@ -239,7 +234,7 @@ mod tests {
         let today = crate::now();
         write(&ctx, today).await;
         write(&ctx, today + DAY + telemetry::GRACE).await;
-        let switch = |enabled| TelemetrySwitch { enabled };
+        let switch = |enabled| crate::Switch { enabled };
         set_telemetry(&ctx, switch(false)).await.unwrap();
         ctx.telemetry.count(Name::new(&["window", "open"]), 1);
         set_telemetry(&ctx, switch(true)).await.unwrap();

@@ -56,9 +56,7 @@ pub mod tracking;
 mod ui_errors;
 pub mod updater;
 mod writing_turns;
-use crate::telemetry::{
-    TelemetryCount, TelemetrySwitch, count_telemetry, get_telemetry, set_telemetry,
-};
+use crate::telemetry::{TelemetryCount, count_telemetry, get_telemetry, set_telemetry};
 use correspondence::*;
 use crawling::*;
 use first_emails::*;
@@ -656,7 +654,7 @@ operations! {
         /// 读取开关、上次同步失败的原因和服务器上的 Plus 到期时间、追踪额度（读不到时带上原因）。
         "getTracking" [none] => get_tracking(Nothing) -> tracking::Status;
         /// 打开或关闭邮件追踪；打开要已登录、Plus 有效。
-        "setTracking" [none] => set_tracking(tracking::TrackingSwitch) -> ();
+        "setTracking" [none] => set_tracking(Switch) -> ();
     }
     "导师库" {
         /// 读取导师库的机构和人数。
@@ -700,7 +698,7 @@ operations! {
         /// 读取是否允许 Agent 连接。
         "getAgentAccess" [window] => get_agent_access(Nothing) -> bool;
         /// 设置是否允许 Agent 连接，enabled 为是否开启。
-        "setAgentAccess" [window] => set_agent_access(agent::AgentAccess) -> ();
+        "setAgentAccess" [window] => set_agent_access(Switch) -> ();
         /// 列出等待用户回答的 Agent 请求。
         "listAgentRequests" [window] => list_agent_requests(Nothing) -> Vec<agent::AgentRequest>;
         /// 回答指定 id 的 Agent 请求，allow 为是否允许。
@@ -715,7 +713,7 @@ operations! {
         /// 读取是否允许手机连接，以及和中继的连接状态。
         "getPhoneAccess" [window] => get_phone_access(Nothing) -> PhoneAccess;
         /// 设置是否允许手机连接，关掉时断开所有手机。
-        "setPhoneAccess" [window] => set_phone_access(PhoneAccessEdit) -> ();
+        "setPhoneAccess" [window] => set_phone_access(Switch) -> ();
         /// 生成配对用的二维码，5 分钟内有效、只能用一次，替换之前的。
         "addPhone" [window] => add_phone(Nothing) -> PhoneCode;
         /// 回答扫码的手机能不能配对，allow 为是否允许。
@@ -900,12 +898,12 @@ operations! {
         /// 读取后台工作通知开关。
         "getBackgroundNotifications" [none] => get_background_notifications(Nothing) -> bool;
         /// 设置后台工作通知，on 为是否开启。
-        "setBackgroundNotifications" [none] => set_background_notifications(NotificationSetting)
+        "setBackgroundNotifications" [none] => set_background_notifications(Switch)
             -> ();
         /// 读取 AI 邮件事实核对开关。
         "getAiFactCheck" [none] => get_ai_fact_check(Nothing) -> bool;
         /// 设置 AI 邮件事实核对，on 为是否开启。
-        "setAiFactCheck" [none] => set_ai_fact_check(NotificationSetting) -> ();
+        "setAiFactCheck" [none] => set_ai_fact_check(Switch) -> ();
         /// 用模型核对指定的待审核邮件并保存结果，核对开关关闭时返回 null。
         /// 会将邮件、个人资料和参考材料发给已同意的模型服务，并产生用量；读取已有结果请用草稿详情。
         "factCheckEmail" [none] => fact_check_email(EmailId)
@@ -913,7 +911,7 @@ operations! {
         /// 读取新回信通知开关。
         "getReplyNotifications" [none] => get_reply_notifications(Nothing) -> bool;
         /// 设置新回信通知，on 为是否开启。
-        "setReplyNotifications" [none] => set_reply_notifications(NotificationSetting) -> ();
+        "setReplyNotifications" [none] => set_reply_notifications(Switch) -> ();
     }
     "匹配" {
         /// 估算指定导师的匹配数量和模型用量，redo 表示是否重算已有结果。
@@ -1135,11 +1133,11 @@ operations! {
         /// 读取 AI 从回信提取待办的开关。
         "getAiReplyTodos" [none] => get_ai_reply_todos(Nothing) -> bool;
         /// 设置 AI 从回信提取待办的开关。
-        "setAiReplyTodos" [none] => set_ai_reply_todos(AiReplyTodos) -> ();
+        "setAiReplyTodos" [none] => set_ai_reply_todos(Switch) -> ();
         /// 读取待办提醒开关。
         "getTodoReminders" [none] => get_todo_reminders(Nothing) -> bool;
         /// 设置待办提醒，on 为是否开启。
-        "setTodoReminders" [none] => set_todo_reminders(NotificationSetting) -> ();
+        "setTodoReminders" [none] => set_todo_reminders(Switch) -> ();
         /// 为指定导师添加待办，返回待办 id。
         "addTodo" [none] => add_todo(NewTodo) -> i64;
         /// 更新指定待办的内容和时间。
@@ -1155,7 +1153,7 @@ operations! {
         /// 读取 AI 识别回信结果的开关。
         "getAiReplyOutcome" [none] => get_ai_reply_outcome(Nothing) -> bool;
         /// 设置 AI 识别回信结果的开关。
-        "setAiReplyOutcome" [none] => set_ai_reply_outcome(AiReplyOutcome) -> ();
+        "setAiReplyOutcome" [none] => set_ai_reply_outcome(Switch) -> ();
         /// 设置指定回信的联系结果。
         "setReplyOutcome" [none] => set_reply_outcome(ReplyOutcomeEdit) -> ();
         /// 安排使用模型重新识别指定回信的联系结果。
@@ -1216,7 +1214,7 @@ operations! {
         /// 读取匿名使用统计的开关、上一份发出的统计和今天到现在的统计（开着时），都是发出的原文。
         "getTelemetry" [none] => get_telemetry(Nothing) -> ::telemetry::Status;
         /// 打开或关闭匿名使用统计；关闭时删掉没发出的统计。
-        "setTelemetry" [none] => set_telemetry(TelemetrySwitch) -> ();
+        "setTelemetry" [none] => set_telemetry(Switch) -> ();
         /// 记一次界面上的使用：打开的页面和设置的一节、点开的说明、出现的错误、要 Plus 的功能、窗口的样子。
         "countTelemetry" [ui] => count_telemetry(TelemetryCount) -> ();
     }
@@ -1233,6 +1231,12 @@ operations! {
 /// The input of operations that need none.
 #[derive(Debug, Deserialize, TS)]
 pub struct Nothing {}
+
+/// Turns a setting on or off.
+#[derive(Debug, Deserialize, TS)]
+pub struct Switch {
+    pub enabled: bool,
+}
 
 /// Adds the declarations of `T` and every named type it refers to, keyed by name.
 fn collect<T: TS + 'static + ?Sized>(cfg: &Config, decls: &mut BTreeMap<String, String>) {

@@ -376,7 +376,7 @@ async fn tracking_is_not_turned_on_by_the_plus_of_the_login_before(db: SqlitePoo
             })))
             .unwrap();
     };
-    let switch = api::tracking::TrackingSwitch { enabled: true };
+    let switch = api::Switch { enabled: true };
     let (enabled, ()) = tokio::join!(api::tracking::set_tracking(&setup.ctx, switch), replies);
     assert_eq!(enabled.unwrap_err().message, "登录的账号已变更，请重试");
     let on: bool = sqlx::query_scalar("SELECT email_tracking FROM profile")

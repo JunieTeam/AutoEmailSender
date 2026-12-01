@@ -140,11 +140,6 @@ pub struct PhoneAccess {
     pub status: RelayStatus,
 }
 
-#[derive(Deserialize, TS)]
-pub struct PhoneAccessEdit {
-    pub enabled: bool,
-}
-
 pub async fn get_phone_access(ctx: &Context, _: Nothing) -> Result<PhoneAccess, CallError> {
     Ok(PhoneAccess {
         enabled: profile::phone_access(&ctx.db).await?,
@@ -152,7 +147,7 @@ pub async fn get_phone_access(ctx: &Context, _: Nothing) -> Result<PhoneAccess, 
     })
 }
 
-pub async fn set_phone_access(ctx: &Context, input: PhoneAccessEdit) -> Result<(), CallError> {
+pub async fn set_phone_access(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     profile::set_phone_access(&ctx.db, input.enabled).await?;
     if !input.enabled {
         ctx.phones.end_pairing();

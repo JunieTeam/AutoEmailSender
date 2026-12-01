@@ -34,7 +34,7 @@ async fn todo_operations_validate_inputs_return_fields_and_preserve_manual_contr
         true
     );
     for on in [false, true] {
-        call(&ctx, "setTodoReminders", json!({"on":on}))
+        call(&ctx, "setTodoReminders", json!({"enabled":on}))
             .await
             .unwrap();
         assert_eq!(call(&ctx, "getTodoReminders", json!({})).await.unwrap(), on);

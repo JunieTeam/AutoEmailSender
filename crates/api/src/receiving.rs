@@ -33,20 +33,12 @@ pub async fn receive_now(ctx: &Context, input: Nothing) -> Result<ReceiveStatus,
     receive_status(ctx, input).await
 }
 
-#[derive(Debug, Deserialize, TS)]
-pub struct NotificationSetting {
-    pub on: bool,
-}
-
 pub async fn get_reply_notifications(ctx: &Context, _: Nothing) -> Result<bool, CallError> {
     Ok(profile::reply_notifications(&ctx.db).await?)
 }
 
-pub async fn set_reply_notifications(
-    ctx: &Context,
-    input: NotificationSetting,
-) -> Result<(), CallError> {
-    Ok(profile::set_reply_notifications(&ctx.db, input.on).await?)
+pub async fn set_reply_notifications(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
+    Ok(profile::set_reply_notifications(&ctx.db, input.enabled).await?)
 }
 
 pub async fn get_background_notifications(ctx: &Context, _: Nothing) -> Result<bool, CallError> {
@@ -54,7 +46,7 @@ pub async fn get_background_notifications(ctx: &Context, _: Nothing) -> Result<b
 }
 pub async fn set_background_notifications(
     ctx: &Context,
-    input: NotificationSetting,
+    input: crate::Switch,
 ) -> Result<(), CallError> {
-    Ok(profile::set_background_notifications(&ctx.db, input.on).await?)
+    Ok(profile::set_background_notifications(&ctx.db, input.enabled).await?)
 }

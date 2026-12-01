@@ -10,7 +10,7 @@ use cloud_api::{
 };
 use email::tracking::Rejected;
 use reqwest::Method;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::sync::Notify;
 use ts_rs::TS;
 
@@ -377,12 +377,7 @@ pub(crate) async fn read(
     Ok(account)
 }
 
-#[derive(Deserialize, TS)]
-pub struct TrackingSwitch {
-    pub enabled: bool,
-}
-
-pub async fn set_tracking(ctx: &Context, input: TrackingSwitch) -> Result<(), CallError> {
+pub async fn set_tracking(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     if !input.enabled {
         sqlx::query!("UPDATE profile SET email_tracking = 0")
             .execute(&ctx.db)
