@@ -24,7 +24,7 @@ import { TagChip, TagPicker, TagSaveError } from "@/components/tags";
 import { LIBRARY_STATUS } from "@/components/library";
 import { AiIcon } from "@/components/ai-writing";
 import { MatchButton } from "@/components/matching";
-import { EnrichMentorsDialog } from "@/pages/find";
+import { EnrichMentorsDialog } from "@/pages/enrich";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";

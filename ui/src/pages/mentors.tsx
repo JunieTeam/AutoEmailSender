@@ -1,4 +1,4 @@
-import { findSearch } from "@/pages/find";
+import { findSearch } from "@/pages/find-search";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, MoreHorizontal, Plus, SearchX, Trash2, UsersRound } from "lucide-react";
@@ -18,7 +18,7 @@ import { AddTagButton, useAddTag } from "@/components/tags";
 import { CreateTaskDialog } from "@/components/create-task";
 import { MatchingDialog, MatchingProgress } from "@/components/matching";
 import { AiIcon } from "@/components/ai-writing";
-import { EnrichMentorsDialog } from "@/pages/find";
+import { EnrichMentorsDialog } from "@/pages/enrich";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NumberField } from "@/components/ui/number-field";
 import { PillSelect } from "@/components/ui/pill";

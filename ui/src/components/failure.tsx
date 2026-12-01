@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { failureOf } from "@/api/call";
 import type { Failure } from "@/api/types";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -48,4 +49,9 @@ export function FailureNote({
       <FailureDetails failure={failure} />
     </div>
   );
+}
+
+/** Why something failed, read out as it appears; nothing while nothing has failed. */
+export function ErrorAlert({ error, className = "text-sm text-destructive" }: { error: unknown; className?: string }) {
+  return error ? <FailureNote className={className} role="alert" failure={failureOf(error)} /> : null;
 }

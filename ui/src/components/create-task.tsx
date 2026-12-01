@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { cn } from "cn";
 import { call, failureOf } from "@/api/call";
-import { FailureNote } from "@/components/failure";
+import { ErrorAlert, FailureNote } from "@/components/failure";
 import type { Material, ModelEstimate, NewTask, TemplateSummary, Writer, Kind } from "@/api/types";
 import { AiIcon, ModelAction } from "@/components/ai-writing";
 import { featureModel } from "@/components/model-dialog";
@@ -391,9 +391,7 @@ function TaskSteps({
             </>
           )}
           {plan.isLoading && <p className="text-muted-foreground">正在计算预计用量…</p>}
-          {(plan.error ?? create.error) && (
-            <FailureNote className="text-destructive" role="alert" failure={failureOf(plan.error ?? create.error)} />
-          )}
+          <ErrorAlert className="text-destructive" error={plan.error ?? create.error} />
         </DialogBody>
         <DialogFooter className="justify-end">
           <Button variant="ghost" disabled={create.isPending} onClick={step === 0 ? onClose : () => setStep(step - 1)}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { call, failureOf } from "@/api/call";
-import { FailureNote } from "@/components/failure";
+import { ErrorAlert, FailureNote } from "@/components/failure";
 import type { Schedule, TaskSummary } from "@/api/types";
 import { Field, formClose } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -136,9 +136,7 @@ export function ScheduleFields({
             </p>
           )}
           {capacity.isFetching && !capacity.data && <p className="text-sm text-muted-foreground">正在计算可用容量…</p>}
-          {capacity.error && (
-            <FailureNote className="text-sm text-destructive" role="alert" failure={failureOf(capacity.error)} />
-          )}
+          <ErrorAlert error={capacity.error} />
           {!scheduleValid(value) && <p className="text-sm text-warning">请选择日期、有效时间窗口和每个窗口的数量</p>}
           {count !== undefined && capacity.data && scheduleValid(value) && capacity.data.emails < count && (
             <p role="alert" className="text-sm text-warning">

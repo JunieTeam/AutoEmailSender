@@ -35,7 +35,8 @@ import { UpdateEntry } from "@/components/update";
 import { LayerSteps, openSection } from "@/back";
 import { desktop, dragsWindow, titleBar } from "@/host";
 import { useBackground } from "@/pages/background";
-import { findSearch, refreshCrawls } from "@/pages/find";
+import { refreshCrawls } from "@/pages/crawls";
+import { findSearch } from "@/pages/find-search";
 import { refreshChanged } from "@/query-client";
 
 const NAV = [

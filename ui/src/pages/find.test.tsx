@@ -11,7 +11,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { CandidateDetail, CandidateRow, CrawlSummary, IntakePreview, ModelConfig } from "@/api/types";
-import { FindPage, findSearch, ResumeCrawl } from "./find";
+import { ResumeCrawl } from "./crawls";
+import { FindPage } from "./find";
+import { findSearch } from "./find-search";
 
 // What the candidates' list shows, 50 to a page: by default one candidate named after the keyword.
 // The list for `slow.keyword`, on `slow.page` if given, waits for `slow.release`, and `slow.served`

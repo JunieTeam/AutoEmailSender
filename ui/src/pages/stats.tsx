@@ -18,7 +18,8 @@ import type {
 } from "@/api/types";
 import { Legend, type Point, type Series, TrendChart } from "@/components/trend-chart";
 import { Pager, useLastPage } from "@/components/mentor-table";
-import { crawlName, findSearch } from "@/pages/find";
+import { crawlName } from "@/pages/crawls";
+import { findSearch } from "@/pages/find-search";
 import { isPurpose, PURPOSES } from "@/pages/stats-search";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PillSelect } from "@/components/ui/pill";

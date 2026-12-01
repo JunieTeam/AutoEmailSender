@@ -20,7 +20,7 @@ import { desktop } from "@/host";
 import { letterHtml, letterText } from "@/letter";
 import { uploadMaterial } from "@/material";
 import { JoinQqGroup, QQ_GROUP } from "@/components/qq-group";
-import { findSearch } from "./find";
+import { findSearch } from "./find-search";
 import { MaterialRow } from "./materials";
 import { ProfileFields } from "./profile";
 

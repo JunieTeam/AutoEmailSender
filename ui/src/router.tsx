@@ -1,4 +1,5 @@
-import { FindPage, findSearch } from "./pages/find";
+import { FindPage } from "./pages/find";
+import { findSearch } from "./pages/find-search";
 import {
   createHashHistory,
   createRootRoute,

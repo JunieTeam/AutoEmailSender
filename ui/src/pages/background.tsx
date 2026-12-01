@@ -14,7 +14,8 @@ import { scheduledAt } from "@/components/schedule";
 import { refreshTasks } from "@/components/task-cache";
 import { Button } from "@/components/ui/button";
 import { useReceive } from "@/pages/conversations";
-import { crawlName, findSearch, refreshCrawls, ResumeCrawl } from "@/pages/find";
+import { crawlName, refreshCrawls, ResumeCrawl } from "@/pages/crawls";
+import { findSearch } from "@/pages/find-search";
 import { useResume } from "@/pages/mailboxes";
 
 /** Today in the user's time zone, which the core cannot know. */
