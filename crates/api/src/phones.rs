@@ -1,6 +1,6 @@
 //! Using the app from a phone (docs/design.md#手机远程): pairing, the connection to the relay and
 //! each phone's session over it. A phone calls the same operations as the window, except those
-//! only the window may call (`crate::window_only`).
+//! only the window may call (`crate::Access::Window`).
 
 use crate::{CallError, Context, Nothing};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
@@ -978,7 +978,7 @@ async fn seen(ctx: &Context, device: &str) {
 
 /// A phone's call: what the window may do, except what only the window may.
 async fn call(ctx: &Context, op: &str, input: Value) -> Result<Value, CallError> {
-    let result = if crate::window_only(op) {
+    let result = if matches!(crate::access(op), Some(crate::Access::Window)) {
         Err(CallError::invalid("这个操作只能在电脑上完成".into()))
     } else {
         crate::call(ctx, op, input).await

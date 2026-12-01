@@ -302,47 +302,17 @@ impl From<sqlx::Error> for CallError {
     }
 }
 
-/// Operations only the app's window may call: neither an Agent nor a phone decides who may connect,
-/// answers an Agent's request or sends this computer's logs away.
-pub(crate) fn window_only(op: &str) -> bool {
-    matches!(
-        op,
-        "getAgentAccess"
-            | "setAgentAccess"
-            | "listAgentRequests"
-            | "answerAgentRequest"
-            | "getAgentCli"
-            | "installAgentCli"
-            | "uninstallAgentCli"
-            | "previewMcpConfig"
-            | "writeMcpConfig"
-            | "mcpConfigText"
-            | "getPhoneAccess"
-            | "setPhoneAccess"
-            | "addPhone"
-            | "answerPhonePairing"
-            | "cancelPhonePairing"
-            | "listPhones"
-            | "revokePhone"
-            | "previewFeedback"
-            | "getFeedbackLog"
-            | "submitFeedback"
-    )
-}
-
-/// Operations only the app's UI calls, on the computer or a phone: an Agent leaves out the request
-/// that `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs, whose use
-/// `countTelemetry` counts or that invites to star the project.
-fn ui_only(op: &str) -> bool {
-    window_only(op)
-        || matches!(
-            op,
-            "cancelWriting"
-                | "logUiError"
-                | "countTelemetry"
-                | "getStarPrompt"
-                | "answerStarPrompt"
-        )
+/// Who may call an operation, and what an Agent's call needs.
+pub(crate) enum Access {
+    /// Only the app's window: neither an Agent nor a phone decides who may connect, answers an
+    /// Agent's request or sends this computer's logs away.
+    Window,
+    /// The app's UI, on the computer or a phone: an Agent leaves out the request that
+    /// `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs, whose use
+    /// `countTelemetry` counts or that invites to star the project.
+    Ui,
+    /// The UI and an Agent, whose call is confirmed as this says.
+    Agent(agent::OperationConfirmation),
 }
 
 /// Runs one operation for the window, a phone or an Agent; a defect it shows is counted for the
@@ -357,6 +327,10 @@ pub async fn call(
         ctx.telemetry.count(::telemetry::Name::bug(at), 1);
     }
     result
+}
+
+fn ui_only() -> CallError {
+    CallError::invalid("这个操作只供应用界面使用".into())
 }
 
 /// Counts an Agent's call, by the operation's name, for the usage statistics.
@@ -397,15 +371,21 @@ where
     })
 }
 
-macro_rules! operation_confirmation {
+macro_rules! access {
+    (window) => {
+        Access::Window
+    };
+    (ui) => {
+        Access::Ui
+    };
     (none) => {
-        agent::OperationConfirmation::None
+        Access::Agent(agent::OperationConfirmation::None)
     };
     (confirm) => {
-        agent::OperationConfirmation::Always
+        Access::Agent(agent::OperationConfirmation::Always)
     };
     (confirm_if $condition:literal) => {
-        agent::OperationConfirmation::Conditional($condition.into())
+        Access::Agent(agent::OperationConfirmation::Conditional($condition.into()))
     };
 }
 
@@ -415,7 +395,7 @@ macro_rules! operations {
         $(
             #[doc = $summary:literal]
             $(#[doc = $details:expr])*
-            $op:literal [$confirmation:ident $($condition:literal)?]
+            $op:literal [$access:ident $($condition:literal)?]
                 => $handler:ident($input:ty) -> $output:ty;
         )*
     })*) => {
@@ -438,26 +418,34 @@ macro_rules! operations {
             }
         }
 
+        pub(crate) fn access(op: &str) -> Option<Access> {
+            match op {
+                $($($op => Some(access!($access $($condition)?)),)*)*
+                _ => None,
+            }
+        }
+
         fn operation_catalog() -> Vec<agent::OperationSummary> {
-            vec![$($(
-                agent::OperationSummary {
-                    name: $op.into(),
-                    summary: $summary.trim().into(),
-                    group: $group.into(),
-                    confirmation: operation_confirmation!($confirmation $($condition)?),
-                },
-            )*)*]
+            [$($(($op, $summary, $group, access!($access $($condition)?)),)*)*]
                 .into_iter()
-                .filter(|op| !ui_only(&op.name))
+                .filter_map(|(name, summary, group, access)| match access {
+                    Access::Agent(confirmation) => Some(agent::OperationSummary {
+                        name: name.into(),
+                        summary: summary.trim().into(),
+                        group: group.into(),
+                        confirmation,
+                    }),
+                    Access::Window | Access::Ui => None,
+                })
                 .collect()
         }
 
         fn operation_description(name: &str) -> Result<agent::OperationDescription, CallError> {
-            if ui_only(name) {
-                return Err(CallError::invalid("这个操作只供应用界面使用".into()));
-            }
             match name {
                 $($($op => {
+                    let Access::Agent(confirmation) = access!($access $($condition)?) else {
+                        return Err(ui_only());
+                    };
                     let cfg = Config::new().with_large_int("number");
                     let mut decls = BTreeMap::new();
                     collect::<$input>(&cfg, &mut decls);
@@ -479,7 +467,7 @@ macro_rules! operations {
                         } else {
                             Some(details.into())
                         },
-                        confirmation: operation_confirmation!($confirmation $($condition)?),
+                        confirmation,
                         typescript,
                     })
                 })*)*
@@ -546,7 +534,7 @@ pub async fn call_agent(
     count_agent_call(ctx, op);
     let result = match op {
         // An agent does not decide whether agents may connect.
-        op if ui_only(op) => Err(CallError::invalid("这个操作只供应用界面使用".into())),
+        op if matches!(access(op), Some(Access::Window | Access::Ui)) => Err(ui_only()),
         "addLibraryMentors" => libraries::library_add_agent(ctx, input, waiting, cancelled).await,
         _ => {
             tokio::pin!(cancelled);
@@ -695,25 +683,25 @@ operations! {
     }
     "Agent 连接" {
         /// 读取命令行工具的安装状态、命令名和绝对路径。
-        "getAgentCli" [none] => get_agent_cli(Nothing) -> AgentCli;
+        "getAgentCli" [window] => get_agent_cli(Nothing) -> AgentCli;
         /// 将 autoemail 安装到终端 PATH。
-        "installAgentCli" [none] => install_agent_cli(Nothing) -> AgentCli;
+        "installAgentCli" [window] => install_agent_cli(Nothing) -> AgentCli;
         /// 撤回应用添加的命令行链接或用户 PATH 项。
-        "uninstallAgentCli" [none] => uninstall_agent_cli(Nothing) -> AgentCli;
+        "uninstallAgentCli" [window] => uninstall_agent_cli(Nothing) -> AgentCli;
         /// 预览指定客户端的 MCP 配置路径、完整服务项及是否替换已有项。
-        "previewMcpConfig" [none] => preview_mcp_config(McpConfigQuery) -> McpConfigPreview;
+        "previewMcpConfig" [window] => preview_mcp_config(McpConfigQuery) -> McpConfigPreview;
         /// 确认后写入指定客户端最近预览的配置，原文件变化时需重新预览。
-        "writeMcpConfig" [none] => write_mcp_config(McpConfigQuery) -> ();
+        "writeMcpConfig" [window] => write_mcp_config(McpConfigQuery) -> ();
         /// 读取供其他 MCP 工具复制的 JSON 配置。
-        "mcpConfigText" [none] => mcp_config_text(Nothing) -> String;
+        "mcpConfigText" [window] => mcp_config_text(Nothing) -> String;
         /// 读取是否允许 Agent 连接。
-        "getAgentAccess" [none] => get_agent_access(Nothing) -> bool;
+        "getAgentAccess" [window] => get_agent_access(Nothing) -> bool;
         /// 设置是否允许 Agent 连接，enabled 为是否开启。
-        "setAgentAccess" [none] => set_agent_access(agent::AgentAccess) -> ();
+        "setAgentAccess" [window] => set_agent_access(agent::AgentAccess) -> ();
         /// 列出等待用户回答的 Agent 请求。
-        "listAgentRequests" [none] => list_agent_requests(Nothing) -> Vec<agent::AgentRequest>;
+        "listAgentRequests" [window] => list_agent_requests(Nothing) -> Vec<agent::AgentRequest>;
         /// 回答指定 id 的 Agent 请求，allow 为是否允许。
-        "answerAgentRequest" [none] => answer_agent_request(agent::AgentAnswer) -> ();
+        "answerAgentRequest" [window] => answer_agent_request(agent::AgentAnswer) -> ();
         /// 按组列出 Agent 可调用的操作、说明和确认方式。
         "listOperations" [none] => list_operations(Nothing) -> Vec<agent::OperationSummary>;
         /// 按 name 读取操作说明、确认方式及输入输出的 TypeScript 类型声明。
@@ -722,19 +710,19 @@ operations! {
     }
     "手机远程" {
         /// 读取是否允许手机连接，以及和中继的连接状态。
-        "getPhoneAccess" [none] => get_phone_access(Nothing) -> PhoneAccess;
+        "getPhoneAccess" [window] => get_phone_access(Nothing) -> PhoneAccess;
         /// 设置是否允许手机连接，关掉时断开所有手机。
-        "setPhoneAccess" [none] => set_phone_access(PhoneAccessEdit) -> ();
+        "setPhoneAccess" [window] => set_phone_access(PhoneAccessEdit) -> ();
         /// 生成配对用的二维码，5 分钟内有效、只能用一次，替换之前的。
-        "addPhone" [none] => add_phone(Nothing) -> PhoneCode;
+        "addPhone" [window] => add_phone(Nothing) -> PhoneCode;
         /// 回答扫码的手机能不能配对，allow 为是否允许。
-        "answerPhonePairing" [none] => answer_phone_pairing(PhonePairingAnswer) -> ();
+        "answerPhonePairing" [window] => answer_phone_pairing(PhonePairingAnswer) -> ();
         /// 作废正在显示的二维码。
-        "cancelPhonePairing" [none] => cancel_phone_pairing(Nothing) -> ();
+        "cancelPhonePairing" [window] => cancel_phone_pairing(Nothing) -> ();
         /// 列出已配对的手机和它们是否在线。
-        "listPhones" [none] => list_phones(Nothing) -> Vec<PairedPhone>;
+        "listPhones" [window] => list_phones(Nothing) -> Vec<PairedPhone>;
         /// 撤销一部手机的配对并断开它。
-        "revokePhone" [none] => revoke_phone(PhoneId) -> ();
+        "revokePhone" [window] => revoke_phone(PhoneId) -> ();
     }
     "概览" {
         /// 读取后台保存失败的提示，没有失败时返回 null。
@@ -1134,7 +1122,7 @@ operations! {
         /// 根据给定草稿使用模型撰写首封邮件。
         "writeLetter" [none] => write_letter(Writing<FirstDraftEdit>) -> writing::Letter;
         /// 撤回还在排队等模型的 AI 写信请求；已经发给模型的照常完成。
-        "cancelWriting" [none] => cancel_writing(WritingRequest) -> ();
+        "cancelWriting" [ui] => cancel_writing(WritingRequest) -> ();
         /// 查询邮箱域名的 DNS 记录，检查是否有邮件服务器，返回需要处理的问题。
         "checkMailDomain" [none] => check_mail_domain(MailAddress) -> Option<check::Problem>;
         /// 批准指定导师的首封草稿并安排发送。
@@ -1215,11 +1203,11 @@ operations! {
     }
     "界面" {
         /// 把界面自身的错误记进日志。
-        "logUiError" [none] => log_ui_error(UiErrorReport) -> ();
+        "logUiError" [ui] => log_ui_error(UiErrorReport) -> ();
         /// 发出的邮件满了该邀请点 Star 的封数时返回发出的封数，否则返回 null。
-        "getStarPrompt" [none] => get_star_prompt(Nothing) -> Option<StarPrompt>;
+        "getStarPrompt" [ui] => get_star_prompt(Nothing) -> Option<StarPrompt>;
         /// 记下对邀请点 Star 的回答：去点了、已经点过或下次再说。
-        "answerStarPrompt" [none] => answer_star_prompt(StarAnswerInput) -> ();
+        "answerStarPrompt" [ui] => answer_star_prompt(StarAnswerInput) -> ();
     }
     "使用统计" {
         /// 读取匿名使用统计的开关、上一份发出的统计和今天到现在的统计（开着时），都是发出的原文。
@@ -1227,15 +1215,15 @@ operations! {
         /// 打开或关闭匿名使用统计；关闭时删掉没发出的统计。
         "setTelemetry" [none] => set_telemetry(TelemetrySwitch) -> ();
         /// 记一次界面上的使用：打开的页面和设置的一节、点开的说明、出现的错误、要 Plus 的功能、窗口的样子。
-        "countTelemetry" [none] => count_telemetry(TelemetryCount) -> ();
+        "countTelemetry" [ui] => count_telemetry(TelemetryCount) -> ();
     }
     "问题反馈" {
         /// 打开反馈弹窗时读取要附上的日志：大小和起止日期。上次提交没确认成功的，沿用那次的日志。
-        "previewFeedback" [none] => preview_feedback(Nothing) -> FeedbackPreview;
+        "previewFeedback" [window] => preview_feedback(Nothing) -> FeedbackPreview;
         /// 读取预览的那份日志的全文，已打码，就是要发出的内容。
-        "getFeedbackLog" [none] => get_feedback_log(Nothing) -> String;
+        "getFeedbackLog" [window] => get_feedback_log(Nothing) -> String;
         /// 把问题说明和可选的日志经官方服务器发到客服邮箱；账号、说明和是否附日志都和上次没确认成功的相同时算重试。
-        "submitFeedback" [none] => submit_feedback(FeedbackInput) -> ();
+        "submitFeedback" [window] => submit_feedback(FeedbackInput) -> ();
     }
 }
 
