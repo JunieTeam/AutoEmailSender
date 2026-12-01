@@ -34,6 +34,8 @@ import {
   useDraftSave,
   useLastUpload,
   useUploading,
+  NO_ADDRESS,
+  useProblems,
 } from "@/components/letter-composer";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { usePlaceholders } from "@/components/template-dialog";
@@ -272,13 +274,7 @@ function Composer({
     gcTime: 0,
   });
   const address = mentor.emails.at(0);
-  const domain = useQuery({
-    queryKey: ["checkMailDomain", address],
-    queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
-    staleTime: Infinity,
-    refetchOnReconnect: true,
-  });
-  const problems = [...(checks.data ?? []), ...(domain.data ? [domain.data] : [])];
+  const problems = useProblems(checks.data, address);
   const attached = materials.filter((m) => letter.attachments.includes(m.id));
   const approve = useMutation({
     mutationKey: approveKey,
@@ -316,7 +312,7 @@ function Composer({
     setBody({ version: body.version + 1, markdown });
   }
   const blocker = !address
-    ? "导师尚未填写邮箱，可在资料里填写"
+    ? NO_ADDRESS
     : !shownTarget
       ? followUp
         ? "上一封已不在往来里，请放弃这份追问后重新选择"

@@ -31,6 +31,8 @@ import {
   sameLetter,
   useDraftSave,
   useUploading,
+  sendBlocker,
+  useProblems,
 } from "@/components/letter-composer";
 import { Attachments } from "@/components/attachments";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
@@ -177,15 +179,7 @@ function Composer({
     gcTime: 0,
   });
   const address = mentor.emails.at(0);
-  // A lookup that fails shows nothing (docs/design.md#联系) and is tried again on coming back or
-  // reconnecting; one that tells is kept.
-  const domain = useQuery({
-    queryKey: ["checkMailDomain", address],
-    queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
-    staleTime: Infinity,
-    refetchOnReconnect: true,
-  });
-  const problems = [...(checks.data ?? []), ...(domain.data ? [domain.data] : [])];
+  const problems = useProblems(checks.data, address);
   const approveKey = ["approveFirstEmail", mentorId];
   const approve = useMutation({
     mutationKey: approveKey,
@@ -221,17 +215,7 @@ function Composer({
     edit(next);
     setBody({ version: body.version + 1, markdown: next.bodyMd });
   }
-  const blocker = !address ? (
-    "导师尚未填写邮箱，可在资料里填写"
-  ) : mailboxes.data?.length === 0 ? (
-    <>
-      尚未添加发信的邮箱，可在
-      <Link to="/settings/mailboxes" className="text-brand-text">
-        设置 › 邮件 › 邮箱
-      </Link>
-      里添加
-    </>
-  ) : null;
+  const blocker = sendBlocker(address, mailboxes.data);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   function send(plannedAt: number | null = null) {
     if (style.data) {

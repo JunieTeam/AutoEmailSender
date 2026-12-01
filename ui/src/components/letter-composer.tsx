@@ -1,8 +1,10 @@
 import {
   type QueryClient,
   type MutationState,
+  skipToken,
   useMutation,
   useMutationState,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +13,16 @@ import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef } from "rea
 import { call, failureOf, UiError } from "@/api/call";
 import { logUiError } from "@/ui-errors";
 import { FailureNote } from "@/components/failure";
-import type { DraftKind, FirstDraft, Material, Problem, ReplyDraft, FollowUpDraft, TaskEmail } from "@/api/types";
+import type {
+  DraftKind,
+  FirstDraft,
+  Mailbox,
+  Material,
+  Problem,
+  ReplyDraft,
+  FollowUpDraft,
+  TaskEmail,
+} from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -142,6 +153,38 @@ export function LetterProblems({
     )
   );
 }
+
+/**
+ * What the checks found in a letter, with what the mail domain of the address it goes to says. A
+ * lookup that fails shows nothing (docs/design.md#联系) and is tried again on coming back or
+ * reconnecting; one that tells is kept.
+ */
+export function useProblems(checked: Problem[] | undefined, address: string | undefined): Problem[] {
+  const domain = useQuery({
+    queryKey: ["checkMailDomain", address],
+    queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
+    staleTime: Infinity,
+    refetchOnReconnect: true,
+  });
+  return [...(checked ?? []), ...(domain.data ? [domain.data] : [])];
+}
+
+/** Why a new letter cannot go yet: there is no address to send it to, or no mailbox to send it from. */
+export function sendBlocker(address: string | undefined, mailboxes: Mailbox[] | undefined): ReactNode {
+  if (!address) return NO_ADDRESS;
+  if (mailboxes?.length !== 0) return null;
+  return (
+    <>
+      尚未添加发信的邮箱，可在
+      <Link to="/settings/mailboxes" className="text-brand-text">
+        设置 › 邮件 › 邮箱
+      </Link>
+      里添加
+    </>
+  );
+}
+
+export const NO_ADDRESS = "导师尚未填写邮箱，可在资料里填写";
 
 /** What AI 核对 found no support for, to mark in the letter. */
 export function quotes(problems: Problem[]): string[] {

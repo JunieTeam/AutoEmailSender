@@ -1,12 +1,4 @@
-import {
-  keepPreviousData,
-  skipToken,
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImperativeHandle, useRef, useState, type Ref, type ReactNode } from "react";
 import { call, failureOf, UiError } from "@/api/call";
 import { FailureNote } from "@/components/failure";
@@ -25,6 +17,8 @@ import {
   useUploading,
   waitForSaves,
   type ComposerHandle,
+  sendBlocker,
+  useProblems,
 } from "@/components/letter-composer";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { Button } from "@/components/ui/button";
@@ -109,13 +103,7 @@ export function TaskLetter({
     gcTime: 0,
   });
   const address = mentor.emails.at(0);
-  const domain = useQuery({
-    queryKey: ["checkMailDomain", address],
-    queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
-    staleTime: Infinity,
-    refetchOnReconnect: true,
-  });
-  const problems = [...(checks.data ?? []), ...(domain.data ? [domain.data] : [])];
+  const problems = useProblems(checks.data, address);
   async function saved() {
     await waitForSaves(client, ["uploadLetterMaterial", mentor.id], false);
     await flush();
@@ -157,17 +145,7 @@ export function TaskLetter({
     setLetter(next);
     setBody({ version: body.version + 1, markdown: next.bodyMd });
   }
-  const blocker = !address ? (
-    "导师尚未填写邮箱，可在资料里填写"
-  ) : mailboxes.data?.length === 0 ? (
-    <>
-      尚未添加发信的邮箱，可在
-      <Link to="/settings/mailboxes" className="text-brand-text">
-        设置 › 邮件 › 邮箱
-      </Link>
-      里添加
-    </>
-  ) : null;
+  const blocker = sendBlocker(address, mailboxes.data);
   return (
     <div className="flex flex-col gap-3 px-5 py-4 phone:px-3">
       {review && !readOnly && <Rewrite {...review} />}
