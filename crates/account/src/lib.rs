@@ -20,12 +20,15 @@ use sqlx::{SqliteConnection, SqlitePool};
 use tokio::sync::{Mutex, watch};
 use ts_rs::TS;
 
+/// The official service, which release builds use.
+pub const OFFICIAL_ADDRESS: &str = "https://api.auto-email-sender.cn";
+
 /// Development builds use the local server from the server repository's `cargo xtask dev`,
 /// so trying things out never creates accounts on the official service.
 const SERVER_URL: &str = if cfg!(debug_assertions) {
     "http://127.0.0.1:8787"
 } else {
-    "https://api.auto-email-sender.cn"
+    OFFICIAL_ADDRESS
 };
 
 #[derive(Debug, Serialize, TS)]
@@ -143,6 +146,8 @@ pub struct Client {
     address: String,
     http: reqwest::Client,
     changed: watch::Sender<()>,
+    /// Set once the server refused this version of the app: no request goes out after that.
+    outdated: watch::Sender<bool>,
 }
 
 impl Client {
@@ -169,6 +174,7 @@ impl Client {
             change: Mutex::new(()),
             http,
             changed: watch::channel(()).0,
+            outdated: watch::channel(false).0,
         }
     }
 
@@ -181,6 +187,11 @@ impl Client {
     /// account, an expired session.
     pub fn subscribe(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+
+    /// Whether the server has refused this version of the app, which lasts until it restarts.
+    pub fn outdated(&self) -> watch::Receiver<bool> {
+        self.outdated.subscribe()
     }
 
     pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
@@ -196,7 +207,7 @@ impl Client {
         } else {
             path::REGISTER_CODE
         };
-        response::<Empty>(
+        self.response::<Empty>(
             self.request(Method::POST, path)
                 .json(&cloud_api::EmailRequest { email }),
         )
@@ -206,7 +217,7 @@ impl Client {
 
     /// Sends a day's usage statistics, which need no login and carry no token.
     pub async fn report(&self, report: &cloud_api::telemetry::Report) -> Result<(), Error> {
-        response::<Empty>(
+        self.response::<Empty>(
             self.request(Method::POST, cloud_api::telemetry::PATH)
                 .json(report),
         )
@@ -226,22 +237,24 @@ impl Client {
         let _guard = self.change.lock().await;
         let email = checked_email(email)?;
         let keys = keys(&email, password).await?;
-        let session: Session = response(self.request(Method::POST, path::LOGIN).json(
-            &cloud_api::LoginRequest {
-                email,
-                login_key: keys.login,
-                restore,
-            },
-        ))
-        .await
-        .map_err(|error| match error {
-            Error::Server(ApiError {
-                code: ErrorCode::AccountDeleting,
-                delete_at: Some(at),
-                ..
-            }) => Error::Deleting(at),
-            error => error,
-        })?;
+        let session: Session = self
+            .response(
+                self.request(Method::POST, path::LOGIN)
+                    .json(&cloud_api::LoginRequest {
+                        email,
+                        login_key: keys.login,
+                        restore,
+                    }),
+            )
+            .await
+            .map_err(|error| match error {
+                Error::Server(ApiError {
+                    code: ErrorCode::AccountDeleting,
+                    delete_at: Some(at),
+                    ..
+                }) => Error::Deleting(at),
+                error => error,
+            })?;
         let state = save_session(db, session, &keys.backup).await?;
         self.changed.send_replace(());
         Ok(state)
@@ -262,8 +275,9 @@ impl Client {
             login_key: request.login_key,
             terms: terms().into(),
         };
-        let session: Session =
-            response(self.request(Method::POST, path::REGISTER).json(&request)).await?;
+        let session: Session = self
+            .response(self.request(Method::POST, path::REGISTER).json(&request))
+            .await?;
         let state = save_session(db, session, &backup).await?;
         self.changed.send_replace(());
         Ok(state)
@@ -278,7 +292,7 @@ impl Client {
     ) -> Result<(), Error> {
         let _guard = self.change.lock().await;
         let (request, _) = verified(email, code, password).await?;
-        response::<Empty>(
+        self.response::<Empty>(
             self.request(Method::POST, path::RESET_PASSWORD)
                 .json(&request),
         )
@@ -389,7 +403,7 @@ impl Client {
                 || url.scheme() == "http" && url.host_str().is_some_and(net::proxy::is_local)
         }) {
             return Err(Error::Invalid(
-                "服务器给的付款地址不正确，请稍后重试或升级应用",
+                "服务器给的付款地址不正确，请稍后重试或更新应用",
             ));
         }
         Ok(created)
@@ -518,11 +532,12 @@ impl Client {
     ) -> Result<reqwest::Response, Error> {
         let (http, request) = request.bearer_auth(&login.token).build_split();
         let request = request.map_err(Error::Network)?;
+        self.current()?;
         if login.terms_outdated && !without_terms(request.method(), request.url().path()) {
             return Err(Error::TermsOutdated);
         }
-        self.signed_in(db, login, checked(http.execute(request).await).await)
-            .await
+        let response = self.checked(http.execute(request).await).await;
+        self.signed_in(db, login, response).await
     }
 
     /// Opens a WebSocket to an official service, such as the relay, as `send` sends a request.
@@ -532,6 +547,7 @@ impl Client {
         login: &Login,
         path: &str,
     ) -> Result<WebSocket, Error> {
+        self.current()?;
         if login.terms_outdated {
             return Err(Error::TermsOutdated);
         }
@@ -543,9 +559,8 @@ impl Client {
             .await
             .map_err(Error::WebSocket)?;
         if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-            let refused = Err(Error::Server(
-                response.into_inner().json().await.map_err(Error::Network)?,
-            ));
+            let refused =
+                Err(self.refused(response.into_inner().json().await.map_err(Error::Network)?));
             return self.signed_in(db, login, refused).await;
         }
         response.into_websocket().await.map_err(Error::WebSocket)
@@ -632,23 +647,47 @@ impl Login {
     }
 }
 
-async fn checked(response: reqwest::Result<reqwest::Response>) -> Result<reqwest::Response, Error> {
-    let response = response.map_err(Error::Network)?;
-    if response.status().is_success() {
-        Ok(response)
-    } else {
-        Err(Error::Server(
-            response.json().await.map_err(Error::Network)?,
-        ))
+impl Client {
+    fn current(&self) -> Result<(), Error> {
+        if *self.outdated.borrow() {
+            return Err(Error::Server(ApiError {
+                code: ErrorCode::UpgradeRequired,
+                retry_after_seconds: None,
+                delete_at: None,
+            }));
+        }
+        Ok(())
     }
-}
 
-async fn response<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, Error> {
-    checked(request.send().await)
-        .await?
-        .json()
-        .await
-        .map_err(Error::Network)
+    /// The server's refusal; refusing this version of the app stops all requests from now on.
+    fn refused(&self, error: ApiError) -> Error {
+        if error.code == ErrorCode::UpgradeRequired {
+            self.outdated
+                .send_if_modified(|outdated| !std::mem::replace(outdated, true));
+        }
+        Error::Server(error)
+    }
+
+    async fn checked(
+        &self,
+        response: reqwest::Result<reqwest::Response>,
+    ) -> Result<reqwest::Response, Error> {
+        let response = response.map_err(Error::Network)?;
+        if response.status().is_success() {
+            Ok(response)
+        } else {
+            Err(self.refused(response.json().await.map_err(Error::Network)?))
+        }
+    }
+
+    async fn response<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T, Error> {
+        self.current()?;
+        self.checked(request.send().await)
+            .await?
+            .json()
+            .await
+            .map_err(Error::Network)
+    }
 }
 
 fn checked_email(email: &str) -> Result<String, Error> {
@@ -775,7 +814,7 @@ impl Error {
                     .into()
             }
             Self::Network(error) if error.is_decode() => {
-                "服务器返回的数据无法读取，请稍后重试或升级应用".into()
+                "服务器返回的数据无法读取，请稍后重试或更新应用".into()
             }
             Self::Network(_) | Self::WebSocket(_) => {
                 "无法连接服务器，请检查网络和代理设置后重试".into()
@@ -808,6 +847,8 @@ impl Error {
                     None => "请求过于频繁，请稍后再试".into(),
                 },
                 ErrorCode::SessionExpired => "登录已失效，请重新登录".into(),
+                ErrorCode::UpgradeRequired => "当前版本过旧，更新后才能使用官方服务".into(),
+                ErrorCode::Unknown => "当前版本无法处理服务器的回复，请更新应用后重试".into(),
                 ErrorCode::MailUnavailable => "验证码暂时无法发送，请稍后重试".into(),
                 ErrorCode::Internal => "服务器暂时无法处理，请稍后重试".into(),
                 ErrorCode::QuotaExceeded => "今天可添加的数量不足，请少选几位或明天再试".into(),
@@ -860,7 +901,7 @@ impl Error {
                         .into()
                 }
                 ErrorCode::NotFound | ErrorCode::MethodNotAllowed => {
-                    "服务器不支持这个操作，请升级应用后重试".into()
+                    "服务器不支持这个操作，请更新应用后重试".into()
                 }
             },
         }

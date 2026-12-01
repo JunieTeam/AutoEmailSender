@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+account.workspace = true
 api.workspace = true
 crawl.workspace = true
 db.workspace = true

@@ -17,6 +17,7 @@ pub async fn publish(tag: &str, dir: &Path) -> crate::Result {
         .strip_prefix('v')
         .filter(|version| !version.is_empty())
         .ok_or("标签写成 v 加版本号，比如 v3.0.1")?;
+    crate::server::check(tag).await?;
     let (macos, macos_signature) = package(dir, ".app.tar.gz", version)?;
     let (windows, windows_signature) = package(dir, "-setup.exe", version)?;
     let dmg = only(dir, ".dmg")?;

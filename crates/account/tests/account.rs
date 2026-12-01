@@ -602,6 +602,54 @@ async fn wire_errors_become_actionable_messages() {
     ));
 }
 
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_code_added_later_asks_for_an_update_and_an_outdated_version_stops_asking(
+    db: SqlitePool,
+) {
+    let mut server = Provider::start().await.unwrap();
+    let net = net::Net::new(vec![]).unwrap();
+    let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
+    sqlx::query(
+        r#"INSERT INTO account (terms, id, email, token)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'a-token')"#,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut outdated = client.outdated();
+    let calls = async {
+        let error = client
+            .send_code("student@example.invalid", false)
+            .await
+            .unwrap_err();
+        assert!(matches!(&error, Error::Server(e) if e.code == ErrorCode::Unknown));
+        assert!(error.message().contains("请更新应用"));
+        let error = client.invite(&db).await.unwrap_err();
+        assert!(matches!(&error, Error::Server(e) if e.code == ErrorCode::UpgradeRequired));
+    };
+    let replies = async {
+        for (status, code) in [(409, "added_later"), (426, "upgrade_required")] {
+            let request = server.requests.recv().await.unwrap();
+            request
+                .respond
+                .send(Response::Raw {
+                    status,
+                    content: json!({ "code": code }).to_string(),
+                })
+                .unwrap();
+            request.completed.await.unwrap();
+        }
+    };
+    tokio::join!(calls, replies);
+    assert!(*outdated.borrow_and_update());
+    // Until the app restarts nothing goes out: with the server gone, still not a network error.
+    drop(server);
+    assert!(matches!(
+        client.send_code("student@example.invalid", false).await,
+        Err(Error::Server(e)) if e.code == ErrorCode::UpgradeRequired
+    ));
+}
+
 #[test]
 fn refused_orders_and_a_deleting_address_say_why() {
     let message = |code, delete_at| {

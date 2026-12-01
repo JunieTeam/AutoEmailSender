@@ -289,7 +289,7 @@ async fn inspect(dir: &Path, stage: &Path, manifest: &Manifest) -> Result<Restor
     }
     if manifest.database_version > database_version() {
         return Err(Error::Invalid(
-            "备份的数据库版本比当前应用新，请先升级应用再恢复".into(),
+            "备份的数据库版本比当前应用新，请先更新应用再恢复".into(),
         ));
     }
     let mut conn = SqliteConnection::connect_with(
@@ -330,7 +330,7 @@ async fn inspect_version(conn: &mut SqliteConnection, manifest_version: i64) -> 
         .await?;
     if version.is_some_and(|v| v > database_version()) {
         return Err(Error::Invalid(
-            "备份的数据库版本比当前应用新，请先升级应用再恢复".into(),
+            "备份的数据库版本比当前应用新，请先更新应用再恢复".into(),
         ));
     }
     if version != Some(manifest_version) {

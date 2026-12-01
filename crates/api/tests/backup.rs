@@ -466,7 +466,7 @@ async fn invalid_archives_are_rejected_and_cleaned_up(db: SqlitePool) {
         ),
         (
             vec![("manifest.json", &future), ("app.db", &database)],
-            "升级",
+            "更新应用",
         ),
         (
             vec![("manifest.json", &normal), ("app.db", &database)],

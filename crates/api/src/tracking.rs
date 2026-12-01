@@ -218,7 +218,7 @@ async fn exchange(
         // A malformed page must not move the progress back or keep this looping.
         if page.revision < after || page.more && page.revision == after {
             return Err(account::Error::Invalid(
-                "服务器返回的打开记录不正确，请稍后重试或升级应用",
+                "服务器返回的打开记录不正确，请稍后重试或更新应用",
             ));
         }
         until_saved(writes, "record tracking opens", || {

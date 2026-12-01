@@ -73,8 +73,9 @@ fn main() -> tauri::Result<()> {
                         ctx.clone(),
                         started.elapsed(),
                     ));
+                    let outdated = ctx.account.outdated();
                     app.manage(ctx);
-                    updater::start(app.handle());
+                    updater::start(app.handle(), outdated);
                     restored
                 }
                 Err(e) => {
@@ -113,6 +114,7 @@ fn main() -> tauri::Result<()> {
             notifications::open_notification_settings,
             updater::changelog,
             updater::update_status,
+            updater::service_outdated,
             updater::check_update,
             updater::download_update,
             updater::restart_update

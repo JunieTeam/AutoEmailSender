@@ -13,7 +13,63 @@ pub mod relay;
 pub mod telemetry;
 pub mod tracking;
 
+/// The oldest version of the app the server serves; older ones get `upgrade_required`
+/// (docs/development.md#接口兼容). Always a release, `major.minor.patch`.
+pub const MIN_VERSION: &str = "0.0.0";
+
+const _: () = {
+    release(MIN_VERSION);
+};
+
+/// Marks code kept for the versions before `major.minor.patch`, as
+/// `const _: () = cloud_api::kept_before(3, 1, 0);`, which stops compiling once `MIN_VERSION`
+/// reaches that version: raising it points at all the code to delete.
+pub const fn kept_before(major: u64, minor: u64, patch: u64) {
+    let (min_major, min_minor, min_patch) = release(MIN_VERSION);
+    let older = min_major < major
+        || min_major == major && (min_minor < minor || min_minor == minor && min_patch < patch);
+    assert!(
+        older,
+        "MIN_VERSION has passed the versions this was kept for: delete it"
+    );
+}
+
+const fn release(version: &str) -> (u64, u64, u64) {
+    let bytes = version.as_bytes();
+    let mut parts = [0; 3];
+    let mut part = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if byte == b'.' {
+            assert!(
+                part < 2 && i > 0 && bytes[i - 1] != b'.',
+                "MIN_VERSION is major.minor.patch"
+            );
+            part += 1;
+        } else {
+            assert!(byte.is_ascii_digit(), "MIN_VERSION is major.minor.patch");
+            parts[part] = parts[part] * 10 + (byte - b'0') as u64;
+        }
+        i += 1;
+    }
+    assert!(
+        part == 2 && bytes[bytes.len() - 1] != b'.',
+        "MIN_VERSION is major.minor.patch"
+    );
+    (parts[0], parts[1], parts[2])
+}
+
+/// What `/health` answers.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Health {
+    /// The commit of the public repository the server was built with, for checking before a
+    /// release that the server already has its interface; none in development.
+    pub public: Option<String>,
+}
+
 pub mod path {
+    pub const HEALTH: &str = "/health";
     pub const REGISTER_CODE: &str = "/v1/account/register-code";
     pub const REGISTER: &str = "/v1/account/register";
     pub const LOGIN: &str = "/v1/account/login";
@@ -190,6 +246,11 @@ pub enum ErrorCode {
     FeedbackTooLarge,
     /// The feedback could not be passed on to the support mailbox.
     FeedbackUnavailable,
+    /// The app is older than `MIN_VERSION`.
+    UpgradeRequired,
+    /// One added after this version of the app.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -270,4 +331,22 @@ pub fn normalize_code(value: &str) -> String {
         })
         .map(|c| c.to_ascii_uppercase())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const _: () = kept_before(0, 0, 1);
+
+    #[test]
+    #[should_panic(expected = "MIN_VERSION has passed")]
+    fn code_kept_for_versions_the_minimum_has_passed_stops_compiling() {
+        kept_before(0, 0, 0);
+    }
+
+    #[test]
+    fn versions_are_read_by_number() {
+        assert_eq!(release("3.10.2"), (3, 10, 2));
+    }
 }

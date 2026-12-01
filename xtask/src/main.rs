@@ -4,6 +4,7 @@ mod bench;
 mod fake;
 mod phone;
 mod sample;
+mod server;
 mod update;
 mod web;
 

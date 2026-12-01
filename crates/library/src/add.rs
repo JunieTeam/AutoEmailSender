@@ -81,7 +81,7 @@ pub async fn calculate(
             .iter()
             .position(|id| *id == record.preview.summary.id)
             .ok_or_else(|| {
-                Error::Invalid("服务器返回了未选择的导师，请稍后重试或升级应用".into())
+                Error::Invalid("服务器返回了未选择的导师，请稍后重试或更新应用".into())
             })? as u32
             + 1;
         match crate::profile(record) {

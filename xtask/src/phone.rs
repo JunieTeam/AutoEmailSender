@@ -44,6 +44,7 @@ pub async fn publish(target: &str) -> crate::Result {
                     .all(|c| c.is_ascii_alphanumeric() || "/_.-".contains(c))
         })
         .ok_or("目标写成 <SSH 主机>:<绝对路径>，比如 txy:/opt/autoemail-server/phone")?;
+    crate::server::check("HEAD").await?;
     let built = crate::root().join("target/phone");
     build(&built).await?;
     // Unpacked beside the pages and then moved in, so a phone never loads half of them; what an

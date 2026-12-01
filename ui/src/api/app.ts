@@ -96,6 +96,11 @@ export function updateStatus(): Promise<UpdateStatus> {
   return invoke<UpdateStatus>("update_status");
 }
 
+/** Whether the official server has turned this version away; refresh on update-changed. */
+export function serviceOutdated(): Promise<boolean> {
+  return invoke<boolean>("service_outdated");
+}
+
 /** The versions up to the running one, newest first. */
 export function changelog(): Promise<Release[]> {
   return invoke<Release[]>("changelog");

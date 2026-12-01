@@ -149,7 +149,7 @@ impl Error {
             Self::Corrupted => {
                 "云端备份已损坏，无法恢复。请在还有数据的电脑上删除云端备份，再重新开启。".into()
             }
-            Self::Newer => "这份备份来自更新版本的应用，请先升级应用再恢复".into(),
+            Self::Newer => "这份备份来自更新版本的应用，请先更新应用再恢复".into(),
         };
         Failure::new(message)
     }

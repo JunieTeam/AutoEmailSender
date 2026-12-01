@@ -151,7 +151,18 @@ fn changed(app: &AppHandle) {
     crate::refresh(app, "update-changed");
 }
 
-pub fn start(app: &AppHandle) {
+/// Checks at launch and then every few hours, and at once when the official server turns this
+/// version away, which the UI hears of in any build.
+pub fn start(app: &AppHandle, mut outdated: tokio::sync::watch::Receiver<bool>) {
+    let ui = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while outdated.changed().await.is_ok() {
+            changed(&ui);
+            if let Err(error) = check(&ui).await {
+                tracing::warn!("update check for an outdated version: {error}");
+            }
+        }
+    });
     if !cfg!(debug_assertions) {
         let app = app.clone();
         tauri::async_runtime::spawn(schedule(async move || {
@@ -180,6 +191,12 @@ pub fn changelog() -> Vec<Release> {
 #[tauri::command]
 pub fn update_status(app: AppHandle) -> UpdateStatus {
     app.state::<Updater>().status()
+}
+
+/// Whether the official server has turned this version away (docs/ui.md#交互).
+#[tauri::command]
+pub fn service_outdated(ctx: tauri::State<'_, Arc<api::Context>>) -> bool {
+    *ctx.account.outdated().borrow()
 }
 
 #[tauri::command]

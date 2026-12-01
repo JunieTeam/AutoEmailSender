@@ -134,7 +134,12 @@ export function Shell() {
     const tasksChanged = listen("tasks-changed", () => refreshTasks(queryClient));
     const repliesChanged = listen("reply-processing-changed", () => refreshReplyOutcomes(queryClient));
     const todosChanged = listen("todos-changed", () => refreshTodos(queryClient));
-    const updateChanged = listen("update-changed", () => queryClient.invalidateQueries({ queryKey: ["updateStatus"] }));
+    const updateChanged = listen("update-changed", () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["updateStatus"] }),
+        queryClient.invalidateQueries({ queryKey: ["serviceOutdated"] }),
+      ]),
+    );
     const draftsDone = listen<DraftsFinished>("drafts-finished", ({ payload: p }) => {
       refreshTasks(queryClient);
       setCompleted(`任务“${p.name}”的草稿已生成：${p.generated} 封，失败 ${p.failed} 封`);

@@ -48,6 +48,8 @@ async function invoke(command: string, args?: InvokeArgs): Promise<unknown> {
     case "update_status":
     case "check_update":
       return { kind: "current" };
+    case "service_outdated":
+      return false;
     case "data_location":
       return import.meta.env.AES_PREVIEW_DATA;
     // Like the development build, which cannot be asked for want of a bundle.

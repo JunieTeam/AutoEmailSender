@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
 import { ArrowDownToLine } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { downloadUpdate, restartUpdate, updateStatus } from "@/api/app";
+import { downloadUpdate, restartUpdate, serviceOutdated, updateStatus } from "@/api/app";
 import { failureOf } from "@/api/call";
 import type { UpdateStatus } from "@/api/types";
 import { UpdateChanges } from "@/components/changelog";
@@ -17,24 +18,35 @@ export function useUpdate() {
   return useQuery({ queryKey: ["updateStatus"], queryFn: updateStatus });
 }
 
-/** The sidebar entry shown while a newer version is known. */
+/** Whether the official server has turned this version away, refreshed with the update state. */
+function useOutdated(): boolean {
+  return useQuery({ queryKey: ["serviceOutdated"], queryFn: serviceOutdated }).data === true;
+}
+
+/**
+ * The sidebar entry shown while a newer version is known, or while this one is too old for the
+ * official server; with no newer version known then, it leads to checking in 关于和日志.
+ */
 export function UpdateEntry({ collapsed }: { collapsed: boolean }) {
   const status = useUpdate().data;
+  const outdated = useOutdated();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  if (!status || status.kind === "current") return null;
-  const label = `新版本 ${status.update.version}`;
+  const known = status && status.kind !== "current" ? status : null;
+  const label = outdated ? "版本过旧，请更新" : known && `新版本 ${known.update.version}`;
+  if (!label) return null;
   return (
     <>
       <Tooltip content={collapsed ? label : undefined} side="right">
         <button
           className="flex h-10 items-center gap-3 rounded-md px-3 whitespace-nowrap text-brand-text hover:bg-press"
-          onClick={() => setOpen(true)}
+          onClick={() => (known ? setOpen(true) : void navigate({ to: "/settings/about" }))}
         >
           <ArrowDownToLine className="size-[18px] shrink-0" strokeWidth={1.6} />
           <span className={collapsed ? "sr-only" : undefined}>{label}</span>
         </button>
       </Tooltip>
-      {open && <UpdateDialog status={status} onClose={() => setOpen(false)} />}
+      {open && known && <UpdateDialog status={known} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -50,6 +62,7 @@ export function UpdateDialog({
   const download = useMutation({ mutationFn: downloadUpdate });
   const restart = useMutation({ mutationFn: restartUpdate });
   const current = useQuery({ queryKey: ["appVersion"], queryFn: getVersion, staleTime: Infinity }).data;
+  const outdated = useOutdated();
   const { update } = status;
   const failure = restart.error
     ? failureOf(restart.error)
@@ -59,6 +72,7 @@ export function UpdateDialog({
       <DialogContent className="w-[560px]">
         <DialogHeader>更新到 {update.version}</DialogHeader>
         <DialogBody className="flex flex-col gap-3 text-sm">
+          {outdated && <p>当前版本过旧，更新后才能使用官方服务。</p>}
           <p className="text-muted-foreground">
             {current && `自 ${current} 以来的更新内容`}
             {update.publishedAt !== null && `${current ? "，" : ""}${day(update.publishedAt)}发布`}
