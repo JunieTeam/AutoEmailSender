@@ -67,11 +67,7 @@ pub async fn check_first_draft(
         &m.aliases,
         &input.subject,
         &input.body_md,
-        &email::select_attachments(&mut *ctx.db.acquire().await?, &input.attachments)
-            .await?
-            .into_iter()
-            .map(|a| a.size)
-            .collect::<Vec<_>>(),
+        &attached_sizes(ctx, &input.attachments).await?,
     );
     let (count, last) = match m.contact {
         mentor::Contact::None => (0, None),
@@ -216,17 +212,12 @@ pub async fn approve_first_email(ctx: &Context, input: FirstEmail) -> Result<(),
             "尚未添加发信的邮箱。在“设置 › 邮件 › 邮箱”里添加后再发送。".into(),
         ));
     }
+    let (html, text) = rendered(&input.html, &input.text)?;
     let approval = email::Approval {
         subject,
         body_md: &input.body_md,
-        html: input
-            .html
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的 HTML 渲染结果".into()))?,
-        text: input
-            .text
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的纯文本渲染结果".into()))?,
+        html,
+        text,
         attachments: &input.attachments,
     };
     approved(
@@ -234,6 +225,31 @@ pub async fn approve_first_email(ctx: &Context, input: FirstEmail) -> Result<(),
         email::approve_first(&ctx.db, input.mentor_id, &approval, input.planned_at, now()).await?,
         "这位导师已经有一封首封邮件，或已移入回收站",
         "有附件的材料已被删除。重新选择附件后再发送。",
+    )
+}
+
+/// What the window rendered of a letter, which approving it needs; an Agent's is put in from the
+/// letter the user confirmed (`call_agent`).
+pub fn rendered<'a>(
+    html: &'a Option<String>,
+    text: &'a Option<String>,
+) -> Result<(&'a str, &'a str), CallError> {
+    Ok((
+        html.as_deref()
+            .ok_or_else(|| CallError::invalid("缺少邮件的 HTML 渲染结果".into()))?,
+        text.as_deref()
+            .ok_or_else(|| CallError::invalid("缺少邮件的纯文本渲染结果".into()))?,
+    ))
+}
+
+/// The sizes of the materials a letter attaches, as the checks before sending take them.
+pub async fn attached_sizes(ctx: &Context, attachments: &[i64]) -> Result<Vec<i64>, CallError> {
+    Ok(
+        email::select_attachments(&mut *ctx.db.acquire().await?, attachments)
+            .await?
+            .into_iter()
+            .map(|a| a.size)
+            .collect(),
     )
 }
 

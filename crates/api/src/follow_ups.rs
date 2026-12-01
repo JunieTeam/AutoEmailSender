@@ -61,17 +61,12 @@ pub async fn approve_follow_up(ctx: &Context, input: ReplyEmail) -> Result<(), C
     if input.body_md.trim().is_empty() {
         return Err(CallError::invalid("请先填写追问正文".into()));
     }
+    let (html, text) = rendered(&input.html, &input.text)?;
     let approval = email::Approval {
         subject: "",
         body_md: &input.body_md,
-        html: input
-            .html
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的 HTML 渲染结果".into()))?,
-        text: input
-            .text
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的纯文本渲染结果".into()))?,
+        html,
+        text,
         attachments: &input.attachments,
     };
     approved(

@@ -150,11 +150,7 @@ pub async fn check_follow_up_draft(
         &m.aliases,
         "",
         &input.body_md,
-        &email::select_attachments(&mut *ctx.db.acquire().await?, &input.attachments)
-            .await?
-            .into_iter()
-            .map(|a| a.size)
-            .collect::<Vec<_>>(),
+        &attached_sizes(ctx, &input.attachments).await?,
     );
     if let Some(draft) = email::follow_up::draft(&ctx.db, input.mentor_id).await? {
         let subject = draft

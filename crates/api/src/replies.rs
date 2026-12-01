@@ -71,11 +71,7 @@ pub async fn check_reply_draft(
         &m.aliases,
         "",
         &input.body_md,
-        &email::select_attachments(&mut *ctx.db.acquire().await?, &input.attachments)
-            .await?
-            .into_iter()
-            .map(|a| a.size)
-            .collect::<Vec<_>>(),
+        &attached_sizes(ctx, &input.attachments).await?,
     );
     if let Some(draft) = email::reply_draft(&ctx.db, input.mentor_id).await? {
         let subject = draft
@@ -112,17 +108,12 @@ pub async fn approve_reply(ctx: &Context, input: ReplyEmail) -> Result<(), CallE
     if input.body_md.trim().is_empty() {
         return Err(CallError::invalid("请先填写回复正文".into()));
     }
+    let (html, text) = rendered(&input.html, &input.text)?;
     let approval = email::Approval {
         subject: "",
         body_md: &input.body_md,
-        html: input
-            .html
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的 HTML 渲染结果".into()))?,
-        text: input
-            .text
-            .as_deref()
-            .ok_or_else(|| CallError::invalid("缺少邮件的纯文本渲染结果".into()))?,
+        html,
+        text,
         attachments: &input.attachments,
     };
     approved(
