@@ -252,13 +252,6 @@ export function useTermsOutdated(): boolean {
   return state?.kind === "loggedIn" && state.termsOutdated;
 }
 
-/** Asks once a run when the terms changed; declining leaves a notice where each server feature was. */
-export function TermsUpdate() {
-  const outdated = useTermsOutdated();
-  const [declined, setDeclined] = useState(false);
-  return outdated && !declined && <TermsDialog onClose={() => setDeclined(true)} />;
-}
-
 /** In place of a server feature while the terms wait to be agreed to. */
 export function TermsNotice() {
   return (
@@ -281,8 +274,11 @@ export function AgreeTermsButton() {
   );
 }
 
-/** Answered only with its buttons: agreeing turns the server features back on. */
-function TermsDialog({ onClose }: { onClose: () => void }) {
+/**
+ * Answered only with its buttons: agreeing turns the server features back on; declining leaves a
+ * notice where each server feature was.
+ */
+export function TermsDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const agree = useMutation({
     mutationFn: () => call("acceptTerms", {}),

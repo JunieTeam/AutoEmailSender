@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
 import { AgentRequests } from "@/components/agent-requests";
-import { TermsUpdate, useAccount } from "@/components/account";
+import { TermsDialog, useAccount, useTermsOutdated } from "@/components/account";
 import { TelemetryNotice, useTelemetryNoticeDue } from "@/components/telemetry-notice";
 import { UpdateEntry } from "@/components/update";
 import { LayerSteps, openSection } from "@/back";
@@ -484,10 +484,14 @@ export function MorePage() {
 
 /**
  * The dialogs to be answered at start, one at a time: two modal dialogs open together hide each
- * other from screen readers.
+ * other from screen readers. Changed terms are asked about once a run, so what was declined is kept
+ * here, which stays while the profile is read again.
  */
 function StartupQuestions() {
   const due = useTelemetryNoticeDue();
+  const termsOutdated = useTermsOutdated();
+  const [termsDeclined, setTermsDeclined] = useState(false);
   if (due === undefined) return null;
-  return due ? <TelemetryNotice /> : <TermsUpdate />;
+  if (due) return <TelemetryNotice />;
+  return termsOutdated && !termsDeclined && <TermsDialog onClose={() => setTermsDeclined(true)} />;
 }
