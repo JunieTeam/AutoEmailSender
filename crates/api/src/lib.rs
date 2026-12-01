@@ -897,12 +897,12 @@ operations! {
         "receiveStatus" [none] => receive_status(Nothing) -> ReceiveStatus;
         /// 读取后台工作通知开关。
         "getBackgroundNotifications" [none] => get_background_notifications(Nothing) -> bool;
-        /// 设置后台工作通知，on 为是否开启。
+        /// 设置后台工作通知，enabled 为是否开启。
         "setBackgroundNotifications" [none] => set_background_notifications(Switch)
             -> ();
         /// 读取 AI 邮件事实核对开关。
         "getAiFactCheck" [none] => get_ai_fact_check(Nothing) -> bool;
-        /// 设置 AI 邮件事实核对，on 为是否开启。
+        /// 设置 AI 邮件事实核对，enabled 为是否开启。
         "setAiFactCheck" [none] => set_ai_fact_check(Switch) -> ();
         /// 用模型核对指定的待审核邮件并保存结果，核对开关关闭时返回 null。
         /// 会将邮件、个人资料和参考材料发给已同意的模型服务，并产生用量；读取已有结果请用草稿详情。
@@ -910,7 +910,7 @@ operations! {
             -> Option<email::fact_check::FactCheck>;
         /// 读取新回信通知开关。
         "getReplyNotifications" [none] => get_reply_notifications(Nothing) -> bool;
-        /// 设置新回信通知，on 为是否开启。
+        /// 设置新回信通知，enabled 为是否开启。
         "setReplyNotifications" [none] => set_reply_notifications(Switch) -> ();
     }
     "匹配" {
@@ -1136,7 +1136,7 @@ operations! {
         "setAiReplyTodos" [none] => set_ai_reply_todos(Switch) -> ();
         /// 读取待办提醒开关。
         "getTodoReminders" [none] => get_todo_reminders(Nothing) -> bool;
-        /// 设置待办提醒，on 为是否开启。
+        /// 设置待办提醒，enabled 为是否开启。
         "setTodoReminders" [none] => set_todo_reminders(Switch) -> ();
         /// 为指定导师添加待办，返回待办 id。
         "addTodo" [none] => add_todo(NewTodo) -> i64;
