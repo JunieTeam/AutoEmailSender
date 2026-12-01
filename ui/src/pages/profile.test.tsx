@@ -8,7 +8,13 @@ import { ProfileFields } from "./profile";
 import { WelcomePage } from "./welcome";
 
 const remote = vi.hoisted(() => {
-  const profile: Profile = { name: null, researchInterests: null, rewritePreference: null, onboarded: false };
+  const profile: Profile = {
+    name: null,
+    researchInterests: null,
+    rewritePreference: null,
+    onboarded: false,
+    telemetryChosen: true,
+  };
   return {
     save: vi.fn<(form: ProfileForm) => Promise<Profile>>(),
     finish: vi.fn<() => Promise<null>>(),
@@ -58,7 +64,13 @@ function edit(value: string, field = "#profile-name") {
 }
 
 it("keeps the last edit across navigation and uses the saved profile after queued saves", async () => {
-  const initial: Profile = { name: "旧姓名", researchInterests: null, rewritePreference: null, onboarded: false };
+  const initial: Profile = {
+    name: "旧姓名",
+    researchInterests: null,
+    rewritePreference: null,
+    onboarded: false,
+    telemetryChosen: true,
+  };
   const first = deferredProfile();
   const second = deferredProfile();
   remote.save.mockReset().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
@@ -99,7 +111,13 @@ it("keeps the last edit across navigation and uses the saved profile after queue
 });
 
 it("finishes onboarding after an in-flight profile save and keeps the completed state", async () => {
-  const initial: Profile = { name: null, researchInterests: null, rewritePreference: null, onboarded: false };
+  const initial: Profile = {
+    name: null,
+    researchInterests: null,
+    rewritePreference: null,
+    onboarded: false,
+    telemetryChosen: true,
+  };
   remote.profile = initial;
   const saving = deferredProfile();
   remote.save.mockReset().mockReturnValueOnce(saving.promise);
@@ -149,7 +167,13 @@ it("finishes onboarding after an in-flight profile save and keeps the completed 
 });
 
 it("saves only what is typed and not saved yet, and shows what an Agent saved", async () => {
-  const initial: Profile = { name: "林晓", researchInterests: null, rewritePreference: null, onboarded: false };
+  const initial: Profile = {
+    name: "林晓",
+    researchInterests: null,
+    rewritePreference: null,
+    onboarded: false,
+    telemetryChosen: true,
+  };
   remote.profile = initial;
   // Keeps the text trimmed, as the core does.
   remote.save.mockReset().mockImplementation(async (form) => {
@@ -189,7 +213,13 @@ it("saves only what is typed and not saved yet, and shows what an Agent saved", 
 });
 
 it("does not send a field again whose save finished before the page heard of it", async () => {
-  const initial: Profile = { name: "林晓", researchInterests: null, rewritePreference: null, onboarded: false };
+  const initial: Profile = {
+    name: "林晓",
+    researchInterests: null,
+    rewritePreference: null,
+    onboarded: false,
+    telemetryChosen: true,
+  };
   remote.profile = initial;
   remote.save.mockReset().mockImplementation(async (form) => {
     remote.profile = { ...remote.profile, ...form };

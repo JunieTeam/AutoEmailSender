@@ -117,6 +117,7 @@ async fn the_day_is_noted_by_each_write_and_each_count(db: SqlitePool) {
 async fn turned_on_again_on_a_day_reported_it_keeps_that_report(db: SqlitePool) {
     let monday = noon(&db, "2026-11-23").await;
     let tuesday = noon(&db, "2026-11-24").await;
+    set_enabled(&db, true, monday).await.unwrap();
     record(&db, monday, &[(monday, window(), 1)]).await.unwrap();
     record(&db, tuesday, &[]).await.unwrap();
     generate(&db, tuesday, &host()).await.unwrap();
@@ -177,6 +178,18 @@ async fn turned_off_it_counts_nothing_and_deletes_what_was_not_sent(db: SqlitePo
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].date, "2026-11-25");
     assert_eq!(reports[0].counts.get("window.open"), Some(&1));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn none_is_sent_before_the_user_chooses_in_the_notice(db: SqlitePool) {
+    let monday = noon(&db, "2026-11-23").await;
+    let tuesday = noon(&db, "2026-11-24").await;
+    record(&db, monday, &[(monday, window(), 1)]).await.unwrap();
+    generate(&db, tuesday, &host()).await.unwrap();
+    assert!(next_unsent(&db, tuesday).await.unwrap().is_none());
+    set_enabled(&db, true, tuesday).await.unwrap();
+    let report = next_unsent(&db, tuesday).await.unwrap().unwrap();
+    assert_eq!(report.date, "2026-11-23");
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

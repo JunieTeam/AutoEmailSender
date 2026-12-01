@@ -78,14 +78,18 @@ pub async fn enabled(db: &SqlitePool) -> Result<bool, sqlx::Error> {
         .await
 }
 
-/// Turned off, nothing is counted any more and what was not sent is deleted; turned on, it
-/// counts from the day of `now`, unless a later day was noted (the clock was set back): a day is
-/// reported only once a later one is noted, so the day may have been reported already.
+/// Notes the user's choice, made in the notice or the settings. Turned off, nothing is counted any
+/// more and what was not sent is deleted; turned on, it counts from the day of `now`, unless a
+/// later day was noted (the clock was set back): a day is reported only once a later one is
+/// noted, so the day may have been reported already.
 pub async fn set_enabled(db: &SqlitePool, enabled: bool, now: i64) -> Result<(), sqlx::Error> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-    sqlx::query!("UPDATE profile SET telemetry = ?", enabled)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query!(
+        "UPDATE profile SET telemetry = ?, telemetry_chosen = 1",
+        enabled
+    )
+    .execute(&mut *tx)
+    .await?;
     if enabled {
         sqlx::query!(
             r#"INSERT INTO telemetry_day (day) VALUES (date(? / 1000, 'unixepoch', 'localtime'))
@@ -286,7 +290,8 @@ pub async fn generate(db: &SqlitePool, now: i64, host: &Host) -> Result<(), sqlx
     }
 }
 
-/// The oldest report still to be sent, after dropping those that waited too long.
+/// The oldest report still to be sent, once the user has chosen in the notice, after dropping
+/// those that waited too long.
 pub async fn next_unsent(db: &SqlitePool, now: i64) -> Result<Option<Report>, sqlx::Error> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     sqlx::query!(
@@ -297,7 +302,9 @@ pub async fn next_unsent(db: &SqlitePool, now: i64) -> Result<Option<Report>, sq
     .execute(&mut *tx)
     .await?;
     let body = sqlx::query_scalar!(
-        "SELECT body FROM telemetry_report WHERE sent_at IS NULL ORDER BY day LIMIT 1"
+        r#"SELECT body FROM telemetry_report
+        WHERE sent_at IS NULL AND (SELECT telemetry_chosen FROM profile)
+        ORDER BY day LIMIT 1"#
     )
     .fetch_optional(&mut *tx)
     .await?;

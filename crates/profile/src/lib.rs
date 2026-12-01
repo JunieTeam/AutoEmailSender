@@ -12,6 +12,8 @@ pub struct Profile {
     pub research_interests: Option<String>,
     pub rewrite_preference: Option<String>,
     pub onboarded: bool,
+    /// Whether the user has seen the notice of usage statistics and chosen.
+    pub telemetry_chosen: bool,
 }
 
 /// The fields to change, as typed; the others stay, and blank ones are cleared.
@@ -33,7 +35,8 @@ fn filled(text: &str) -> Option<&str> {
 pub async fn get(db: &SqlitePool) -> Result<Profile, sqlx::Error> {
     sqlx::query_as!(
         Profile,
-        r#"SELECT name, research_interests, rewrite_preference, onboarded AS "onboarded: bool"
+        r#"SELECT name, research_interests, rewrite_preference, onboarded AS "onboarded: bool",
+             telemetry_chosen AS "telemetry_chosen: bool"
            FROM profile"#
     )
     .fetch_one(db)
@@ -55,7 +58,8 @@ pub async fn update(db: &SqlitePool, form: &ProfileForm, now: i64) -> Result<Pro
             rewrite_preference = iif(?5, ?6, rewrite_preference),
             match_basis_changed_at = CASE WHEN ?3 AND research_interests IS NOT ?4 THEN max(
             coalesce(match_basis_changed_at, ?7), ?7) ELSE match_basis_changed_at END
-        RETURNING name, research_interests, rewrite_preference, onboarded AS "onboarded: bool""#,
+        RETURNING name, research_interests, rewrite_preference, onboarded AS "onboarded: bool",
+            telemetry_chosen AS "telemetry_chosen: bool""#,
         form.name.is_some(),
         form.name.as_deref().and_then(filled),
         form.research_interests.is_some(),

@@ -29,6 +29,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
 import { AgentRequests } from "@/components/agent-requests";
 import { TermsUpdate, useAccount } from "@/components/account";
+import { TelemetryNotice, useTelemetryNoticeDue } from "@/components/telemetry-notice";
 import { UpdateEntry } from "@/components/update";
 import { LayerSteps, openSection } from "@/back";
 import { desktop, dragsWindow, titleBar } from "@/host";
@@ -233,7 +234,7 @@ export function Shell() {
         </div>
         <LayerSteps />
         {desktop && <AgentRequests />}
-        {desktop && <TermsUpdate />}
+        {desktop && <StartupQuestions />}
         {completed && (
           <div
             key={completed}
@@ -474,4 +475,14 @@ export function MorePage() {
       </Link>
     </div>
   );
+}
+
+/**
+ * The dialogs to be answered at start, one at a time: two modal dialogs open together hide each
+ * other from screen readers.
+ */
+function StartupQuestions() {
+  const due = useTelemetryNoticeDue();
+  if (due === undefined) return null;
+  return due ? <TelemetryNotice /> : <TermsUpdate />;
 }

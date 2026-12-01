@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE profile SET telemetry = ?, telemetry_chosen = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "900f84822700b446b1bf286529e41c17e4a3fde8f83c271c0ba22684421437f2"
+}

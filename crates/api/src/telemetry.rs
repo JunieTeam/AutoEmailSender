@@ -202,6 +202,9 @@ mod tests {
         // Counts are made now, so the days after are now's.
         let today = crate::now();
         let later = |days| today + days * DAY + telemetry::GRACE;
+        set_telemetry(&ctx, TelemetrySwitch { enabled: true })
+            .await
+            .unwrap();
         write(&ctx, today).await;
         ctx.telemetry.count(Name::new(&["window", "open"]), 1);
         flush(&ctx).await;

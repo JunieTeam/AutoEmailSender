@@ -302,7 +302,7 @@ function TelemetryRow() {
   return (
     <SwitchRow
       label={TELEMETRY}
-      summary="每天一次，只有使用次数、版本和系统等，不含导师、邮件、材料、邮箱地址和账号，用于改进 Auto Email Sender。"
+      summary="只有使用次数、版本和系统等，不含导师、邮件、材料、邮箱地址和账号，用于改进 Auto Email Sender。"
       control={
         <SwitchButton
           label={TELEMETRY}

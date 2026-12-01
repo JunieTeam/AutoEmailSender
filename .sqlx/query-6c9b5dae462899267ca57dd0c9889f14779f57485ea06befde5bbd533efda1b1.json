@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT name, research_interests, rewrite_preference, onboarded AS \"onboarded: bool\"\n           FROM profile",
+  "query": "UPDATE profile\n        SET name = iif(?1, ?2, name), research_interests = iif(?3, ?4, research_interests),\n            rewrite_preference = iif(?5, ?6, rewrite_preference),\n            match_basis_changed_at = CASE WHEN ?3 AND research_interests IS NOT ?4 THEN max(\n            coalesce(match_basis_changed_at, ?7), ?7) ELSE match_basis_changed_at END\n        RETURNING name, research_interests, rewrite_preference, onboarded AS \"onboarded: bool\",\n            telemetry_chosen AS \"telemetry_chosen: bool\"",
   "describe": {
     "columns": [
       {
@@ -46,17 +46,29 @@
             "name": "onboarded"
           }
         }
+      },
+      {
+        "name": "telemetry_chosen: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "telemetry_chosen"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 7
     },
     "nullable": [
       true,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "4161cfb9ab3b7ca1b04c8c4e444536483edc811f37092439cc849ccb90ce024a"
+  "hash": "6c9b5dae462899267ca57dd0c9889f14779f57485ea06befde5bbd533efda1b1"
 }
