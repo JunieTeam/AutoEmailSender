@@ -8,7 +8,7 @@ import {
   lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
-import { call } from "./api/call";
+import { callQuery } from "./api/query";
 import { queryClient } from "./query-client";
 import { TasksPage, TaskReviewPage, tasksSearch, taskSearch } from "./pages/tasks";
 import { ConversationsPage, conversationSearch } from "./pages/conversations";
@@ -50,10 +50,7 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: async () => {
-    const profile = await queryClient.ensureQueryData({
-      queryKey: ["getProfile"],
-      queryFn: () => call("getProfile", {}),
-    });
+    const profile = await queryClient.ensureQueryData(callQuery("getProfile"));
     throw redirect({ to: profile.onboarded ? "/mentors" : "/welcome" });
   },
 });

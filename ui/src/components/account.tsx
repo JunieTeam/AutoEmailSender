@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { call, errorCode, errorMessage, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import { Field, formClose } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { LegalLink, TERMS_CHANGES } from "@/legal";
 
 /** Who is logged in on this computer, as saved here; the server is asked only when a feature needs it. */
 export function useAccount() {
-  return useQuery({ queryKey: ["getAccount"], queryFn: () => call("getAccount", {}) });
+  return useQuery(callQuery("getAccount"));
 }
 
 export type AccountMode = "login" | "register" | "reset";

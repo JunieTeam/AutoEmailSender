@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { DayButton, DayPicker, type ChevronProps, type DayButtonProps } from "react-day-picker";
 import { zhCN } from "react-day-picker/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { call, failureOf } from "@/api/call";
+import { failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { Holidays } from "@/api/types";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
@@ -26,8 +27,7 @@ function holidayDays({ daysOff, makeUpDays }: Holidays) {
 export function Calendar({ className, ...props }: ComponentProps<typeof DayPicker>) {
   // The table is the app's own: it never changes while the app runs.
   const holidays = useQuery({
-    queryKey: ["listHolidays"],
-    queryFn: () => call("listHolidays", {}),
+    ...callQuery("listHolidays"),
     staleTime: Infinity,
     select: holidayDays,
   });

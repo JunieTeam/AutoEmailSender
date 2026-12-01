@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { AgentRequest, ConfirmationLetter, SendAt } from "@/api/types";
 import { openLinks } from "@/components/correspondence";
@@ -19,7 +20,7 @@ import { letterHtml, letterText } from "@/letter";
  */
 export function AgentRequests() {
   const queryClient = useQueryClient();
-  const requests = useQuery({ queryKey: ["listAgentRequests"], queryFn: () => call("listAgentRequests", {}) });
+  const requests = useQuery(callQuery("listAgentRequests"));
   useEffect(() => {
     const stop = listen("agent-requests-changed", () => {
       void queryClient.invalidateQueries({ queryKey: ["listAgentRequests"] });
@@ -35,7 +36,7 @@ const SHOWN = 5;
 
 function RequestDialog({ request, queued }: { request: AgentRequest; queued: number }) {
   const queryClient = useQueryClient();
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
   const { action, targets, letters } = request.description;
   // What goes out is exactly the letter shown here, rendered as the app renders every letter.
   const rendered = useMemo(() => {

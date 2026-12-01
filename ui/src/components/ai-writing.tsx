@@ -11,6 +11,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type {
   FactCheck,
   Failure,
@@ -174,7 +175,7 @@ export function ModelAction({
   onWrite: () => void;
 }) {
   const queryClient = useQueryClient();
-  const models = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
+  const models = useQuery(callQuery("listModelConfigs"));
   const providers = useModelProviders();
   const factCheck = useQuery({ ...aiFactCheck, enabled: checked === true });
   const agree = useMutation({
@@ -245,7 +246,7 @@ function notice(models: ModelConfig[], providers: ModelProvider[]): string {
   return `AI 写信、分析匹配度这类功能会把用到的内容发给${where}：你的个人资料、材料里的文字、导师的资料、整理时读取的网页标题和文字及链接文字，以及要改写、回复或追问参考的邮件和导师的回信。同意后，用${models.length > 1 ? "这些" : "这个"}模型时不再询问。`;
 }
 
-const aiFactCheck = { queryKey: ["getAiFactCheck"], queryFn: () => call("getAiFactCheck", {}) };
+const aiFactCheck = { ...callQuery("getAiFactCheck") };
 
 /**
  * AI 核对 of a draft, after a letter AI wrote is put in it and saved, when the setting is on

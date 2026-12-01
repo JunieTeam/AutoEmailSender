@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { PlanCloud, PlanColumn, PlanEmail, Waiting } from "@/api/types";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { Button } from "@/components/ui/button";
 import { Segments } from "@/components/ui/segments";
 import { Confirm } from "@/components/batch-bar";
@@ -36,8 +37,7 @@ export function SendingPlan() {
   const selected = search.column ?? "pending";
   // On a phone only one column shows: what waits stays in sight on its tab, as on the desktop's column.
   const pending = useQuery({
-    queryKey: ["scheduledWork"],
-    queryFn: () => call("scheduledWork", {}),
+    ...callQuery("scheduledWork"),
     refetchInterval: 3000,
   }).data?.pending;
   return (

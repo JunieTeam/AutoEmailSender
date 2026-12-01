@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Mailbox, MailboxTest, NewMailbox, Provider, Security, Server } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { Select } from "@/components/ui/select";
 
 /** The provider table from the core; it never changes while the app runs. */
 export function useProviders() {
-  return useQuery({ queryKey: ["listProviders"], queryFn: () => call("listProviders", {}), staleTime: Infinity });
+  return useQuery({ ...callQuery("listProviders"), staleTime: Infinity });
 }
 
 const CUSTOM = "custom";
@@ -75,8 +76,7 @@ function withProvider(form: NewMailbox, p: Provider): NewMailbox {
  */
 export function MailboxDialog(props: DialogProps) {
   const profile = useQuery({
-    queryKey: ["getProfile"],
-    queryFn: () => call("getProfile", {}),
+    ...callQuery("getProfile"),
     enabled: !props.mailbox,
   });
   if (props.mailbox) return <MailboxForm {...props} initial={formOf(props.mailbox)} />;

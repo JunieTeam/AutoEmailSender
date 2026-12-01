@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Material, MaterialPurpose, Purpose } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
@@ -14,7 +15,7 @@ import { Section } from "./settings";
 /** Settings › 个人 › 材料 (docs/ui.md#交互). */
 export function MaterialsSection() {
   const queryClient = useQueryClient();
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
   const picker = useRef<HTMLInputElement>(null);
   const add = useMutation({
     mutationFn: uploadMaterial,

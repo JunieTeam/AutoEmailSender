@@ -5,6 +5,7 @@ import { Download, MoreHorizontal, Plus, SearchX, Trash2, UsersRound } from "luc
 import { BackButton } from "@/back";
 import { type ReactElement, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { ContactStatus, Imported, MentorFilter, MentorSort, ReplyOutcomeFilter, Scope, Kind } from "@/api/types";
 import { BatchBar, Confirm } from "@/components/batch-bar";
 import { EMPTY_FORM, MentorDialog } from "@/components/mentor-dialog";
@@ -146,8 +147,7 @@ export function MentorsPage() {
   });
   const addTag = useAddTag();
   const tracked = useQuery({
-    queryKey: ["mentorFilterOptions"],
-    queryFn: () => call("mentorFilterOptions", {}),
+    ...callQuery("mentorFilterOptions"),
     select: (o) => o.tracked,
   }).data;
   const trash = useMutation({

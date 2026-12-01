@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ListChecks, Mail, MoreHorizontal, SearchX } from "lucide-react";
 import { BackButton, openSection, useBeforeLeave } from "@/back";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { refreshTasks } from "@/components/task-cache";
 import { FailureNote } from "@/components/failure";
 import type {
@@ -704,7 +705,7 @@ function DraftDetail({
     queryFn: () => call("getMentor", { id: draft.data?.mentorId ?? 0 }),
     enabled: draft.data !== undefined,
   });
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
   const placeholders = usePlaceholders();
   const action = useMutation({
     mutationKey: ["taskDraftAction", task.id],
@@ -896,7 +897,7 @@ function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => voi
     gcTime: 0,
     meta: { kept: true },
   });
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
   const chosen = drafts.data?.filter((d) => !skip || d.problems === 0) ?? [];
   const timing = useQuery({
     queryKey: ["previewTaskSchedule", task.id, chosen.map((d) => d.id)],

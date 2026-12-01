@@ -1,6 +1,7 @@
 import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { LetterFont, LetterStyle } from "@/api/types";
 import { Field } from "@/components/form";
@@ -44,7 +45,7 @@ const SAMPLE = `王老师：
 
 /** Settings › 个人 › 信件样式 (docs/ui.md#交互). */
 export function LetterStyleSection() {
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
   return (
     <Section title="信件样式">
       <p className="text-sm text-muted-foreground">每封信都用这套样式，修改后立即保存；已批准的信不受影响</p>
@@ -66,7 +67,7 @@ const mutationKey = ["updateLetterStyle"];
 function LetterStyleFields() {
   const queryClient = useQueryClient();
   // Read here, not passed in, so that a render sees the style and the saves at the same moment.
-  const saved = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) }).data;
+  const saved = useQuery(callQuery("getLetterStyle")).data;
   const save = useMutation({
     mutationKey,
     scope: { id: "updateLetterStyle" },

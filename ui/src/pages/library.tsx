@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, SearchX, UsersRound } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { useLayerStep } from "@/back";
 import { FailureNote } from "@/components/failure";
 import type { LibraryAddPreview, LibraryAdded, LibraryMentor, LibraryOrg } from "@/api/types";
@@ -68,14 +69,14 @@ function Library() {
   const s = useSearch({ from: "/find" });
   const navigate = useNavigate({ from: "/find" });
   const client = useQueryClient();
-  const orgs = useQuery({ queryKey: ["getLibraryOrgs"], queryFn: () => call("getLibraryOrgs", {}) });
+  const orgs = useQuery(callQuery("getLibraryOrgs"));
   const list = useQuery({
     queryKey: ["listLibraryMentors", s.org, s.q, s.libraryPage],
     queryFn: () => call("listLibraryMentors", { org: s.org, q: s.q, page: s.libraryPage }),
     placeholderData: keepPreviousData,
   });
   const scroller = useKeptScroll<HTMLDivElement>(list, `${s.org} ${s.q} ${s.libraryPage}`);
-  const quota = useQuery({ queryKey: ["getLibraryQuota"], queryFn: () => call("getLibraryQuota", {}) });
+  const quota = useQuery(callQuery("getLibraryQuota"));
   // Ticked records, and whether each was taken before and so does not count toward today's number.
   const [selected, setSelected] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [expanded, setExpanded] = useState<string | null>(null);

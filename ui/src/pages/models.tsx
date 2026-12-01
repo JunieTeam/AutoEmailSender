@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { FeatureModel, ModelConfig, ModelFeature, ModelProvider } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
@@ -12,7 +13,7 @@ import { Row, Section } from "./settings";
 
 /** Settings › AI › 模型 (docs/ui.md#交互). */
 export function ModelsSection() {
-  const configs = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
+  const configs = useQuery(callQuery("listModelConfigs"));
   const providers = useModelProviders();
   const [adding, setAdding] = useState(false);
   const error = configs.error ?? providers.error;

@@ -18,7 +18,8 @@ import {
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 import appIcon from "../../../docs/icon.svg";
-import { call, errorMessage } from "@/api/call";
+import { errorMessage } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { startupFailure } from "@/api/app";
 import type { MatchFinished, DraftsFinished, CrawlFinished } from "@/api/types";
 import { refreshTasks } from "@/components/task-cache";
@@ -358,7 +359,7 @@ function NavLink({
 
 /** How many mentors have new replies; a count that could not be read says so instead. */
 function UnreadBadge({ className }: { className?: string }) {
-  const unread = useQuery({ queryKey: ["unreadCount"], queryFn: () => call("unreadCount", {}) });
+  const unread = useQuery(callQuery("unreadCount"));
   if (!unread.isError && !unread.data) return null;
   const failed = unread.isError ? `新回信数量读取失败：${errorMessage(unread.error)}` : undefined;
   return (
@@ -379,7 +380,7 @@ function UnreadBadge({ className }: { className?: string }) {
  * nothing goes wrong while they do. Generation adds to them in the background.
  */
 function ReviewCount({ className }: { className?: string }) {
-  const count = useQuery({ queryKey: ["reviewCount"], queryFn: () => call("reviewCount", {}), refetchInterval: 3000 });
+  const count = useQuery({ ...callQuery("reviewCount"), refetchInterval: 3000 });
   if (!count.isError && !count.data) return null;
   const failed = count.isError ? `待审核数量读取失败：${errorMessage(count.error)}` : undefined;
   return (

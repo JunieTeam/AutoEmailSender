@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type {
   Decisions,
@@ -140,7 +141,7 @@ export function LibraryAddDialog({
 /** Background › 待处理: the library changed values these mentors also have, and the user picks (docs/ui.md#交互). */
 export function LibraryUpdatesDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
-  const updates = useQuery({ queryKey: ["listLibraryUpdates"], queryFn: () => call("listLibraryUpdates", {}) });
+  const updates = useQuery(callQuery("listLibraryUpdates"));
   const items = updates.data?.flatMap((g) => g.differences) ?? [];
   const [take, setTake] = useState<LibraryUpdate[] | null>(null);
   const chosen = take ?? items.filter((d) => d.take);

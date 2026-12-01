@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { BackButton } from "@/back";
 import { cn } from "cn";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type {
   ContactProgress,
@@ -78,15 +79,15 @@ export function StatsPage() {
   const mentors = useQuery({ queryKey: ["stats", "mentors"], queryFn: () => call("mentorStats", {}) });
   const usage = useQuery({ queryKey: ["stats", "tokens", period], queryFn: () => call("tokenStats", period) });
   const search = useSearch({ from: "/stats" });
-  const callQuery = {
+  const callsInput = {
     ...period,
     purpose: search.purpose ?? null,
     model: search.model ?? null,
     page: search.callPage ?? 1,
   };
   const calls = useQuery({
-    queryKey: ["stats", "calls", callQuery],
-    queryFn: () => call("listModelCalls", callQuery),
+    queryKey: ["stats", "calls", callsInput],
+    queryFn: () => call("listModelCalls", callsInput),
     enabled: search.calls === true,
     placeholderData: keepPreviousData,
   });
@@ -501,8 +502,7 @@ function Calls({ calls }: { calls: UseQueryResult<ModelCallPage> }) {
   const open = s.calls === true;
   const page = s.callPage ?? 1;
   const crawls = useQuery({
-    queryKey: ["crawlOptions"],
-    queryFn: () => call("crawlOptions", {}),
+    ...callQuery("crawlOptions"),
     enabled: open,
   });
   const crawlNames = new Map(crawls.data?.map((c) => [c.id, crawlName(c)]));

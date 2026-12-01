@@ -2,6 +2,7 @@ import { type MutationState, useMutation, useMutationState, useQuery, useQueryCl
 import { useSyncExternalStore } from "react";
 import { exportLogs } from "@/api/app";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FEEDBACK_CHARS, type FeedbackInput, type FeedbackPreview } from "@/api/types";
 import { useAccount } from "@/components/account";
 import { FailureNote } from "@/components/failure";
@@ -68,8 +69,7 @@ function Submit({ email }: { email: string }) {
   const input = useSyncExternalStore(subscribe, () => kept);
   // Taken afresh each time the dialog opens, unless the last try may not have got through.
   const preview = useQuery({
-    queryKey: ["previewFeedback"],
-    queryFn: () => call("previewFeedback", {}),
+    ...callQuery("previewFeedback"),
     staleTime: Infinity,
     meta: { kept: true },
     refetchOnMount: "always",

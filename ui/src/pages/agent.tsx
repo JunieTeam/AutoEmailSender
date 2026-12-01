@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { AgentCli, McpClient } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function RemoteSection() {
 
 function AgentRows() {
   const queryClient = useQueryClient();
-  const access = useQuery({ queryKey: ["getAgentAccess"], queryFn: () => call("getAgentAccess", {}) });
+  const access = useQuery(callQuery("getAgentAccess"));
   const save = useMutation({
     mutationFn: (enabled: boolean) => call("setAgentAccess", { enabled }),
     onSuccess: async (_, enabled) => {
@@ -90,7 +91,7 @@ function McpRow() {
   const [open, setOpen] = useState<McpClient | null>(null);
   const [written, setWritten] = useState<McpClient[]>([]);
   const [shown, setShown] = useState(false);
-  const text = useQuery({ queryKey: ["mcpConfigText"], queryFn: () => call("mcpConfigText", {}) });
+  const text = useQuery(callQuery("mcpConfigText"));
   const copy = useMutation({ mutationFn: (config: string) => navigator.clipboard.writeText(config) });
   return (
     <Row label="MCP">
@@ -224,7 +225,7 @@ function McpDialog({ client, onClose, onWritten }: { client: McpClient; onClose:
 
 function CliRow() {
   const queryClient = useQueryClient();
-  const cli = useQuery({ queryKey: ["getAgentCli"], queryFn: () => call("getAgentCli", {}) });
+  const cli = useQuery(callQuery("getAgentCli"));
   const change = useMutation({
     mutationFn: (op: "installAgentCli" | "uninstallAgentCli") => call(op, {}),
     onSuccess: (data: AgentCli) => queryClient.setQueryData(["getAgentCli"], data),

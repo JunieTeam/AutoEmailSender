@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { cancelRestore, exportBackup, prepareCloudRestore, prepareRestore, restoreBackup } from "@/api/app";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { CloudBackupCopy, RestoreInfo } from "@/api/types";
 import { AccountDialog, TermsNotice, useAccount, useTermsOutdated } from "@/components/account";
@@ -98,7 +99,7 @@ function CloudBackup({ email }: { email: string }) {
   const now = useNow();
   // The backup can still be restored, but not changed, until the new terms are agreed to.
   const outdated = useTermsOutdated();
-  const local = useQuery({ queryKey: ["getCloudBackup"], queryFn: () => call("getCloudBackup", {}) });
+  const local = useQuery(callQuery("getCloudBackup"));
   const server = useQuery({
     // A scheduled backup changes what the cloud holds as well.
     queryKey: ["getCloudBackupServer", email, local.data?.lastBackupAt],

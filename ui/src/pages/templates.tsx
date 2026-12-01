@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { TemplateSummary } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
@@ -11,7 +12,7 @@ import { Section } from "./settings";
 
 /** Settings › 个人 › 模板 (docs/ui.md#交互). */
 export function TemplatesSection() {
-  const templates = useQuery({ queryKey: ["listTemplates"], queryFn: () => call("listTemplates", {}) });
+  const templates = useQuery(callQuery("listTemplates"));
   const placeholders = usePlaceholders();
   const [adding, setAdding] = useState(false);
   const error = templates.error ?? placeholders.error;

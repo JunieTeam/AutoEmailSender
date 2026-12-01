@@ -9,6 +9,7 @@ import { Notice } from "@/components/notice";
 import { ErrorAlert, FailureNote } from "@/components/failure";
 import { type ReactNode, useEffect, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type {
   CandidateCounts,
   CandidateFilter,
@@ -96,10 +97,7 @@ export function Candidates() {
   useLastPage(list.isSuccess && !list.isFetching && !turning ? list.data.total : undefined, s.page, (page) =>
     navigate({ search: (old) => ({ ...old, page, candidate: undefined }), replace: true }),
   );
-  const crawls = useQuery({
-    queryKey: ["crawlOptions"],
-    queryFn: () => call("crawlOptions", {}),
-  });
+  const crawls = useQuery(callQuery("crawlOptions"));
   // docs/design.md: candidates from an Agent are marked, the app did not read their pages itself.
   const agentCrawls = new Set(crawls.data?.filter((c) => c.kind === "agent").map((c) => c.id));
   const items = list.data?.candidates ?? [];

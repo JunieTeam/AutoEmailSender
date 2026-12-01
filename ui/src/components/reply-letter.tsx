@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Material, MentorDetail, ReplyDraft, ReplyDraftEdit, ReplyTarget, FollowUpDraft } from "@/api/types";
 import {
@@ -59,7 +60,7 @@ export function ReplyLetter({
     queryKey: ["getReplyTarget", mentor.id],
     queryFn: () => call("getReplyTarget", { mentorId: mentor.id, id: null }),
   });
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
   const placeholders = usePlaceholders();
   const error = draft.error ?? latest.error ?? materials.error ?? placeholders.error;
   if (error)
@@ -100,7 +101,7 @@ export function FollowUpLetter({ mentor }: { mentor: MentorDetail }) {
     queryKey: ["getFollowUpDraft", mentor.id],
     queryFn: () => call("getFollowUpDraft", { id: mentor.id }),
   });
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
   const placeholders = usePlaceholders();
   const error = draft.error ?? materials.error ?? placeholders.error;
   if (error)
@@ -266,7 +267,7 @@ function Composer({
   useEffect(() => {
     if (selection.version > 0) persistTarget();
   }, [selection]);
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
   const checks = useQuery({
     queryKey: [followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter, mentor.name, mentor.aliases],
     queryFn: () => call(followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter),

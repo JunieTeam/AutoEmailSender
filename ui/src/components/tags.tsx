@@ -2,6 +2,7 @@ import { type MutationState, useMutation, useMutationState, useQuery, useQueryCl
 import { ChevronDown, ChevronUp, TagIcon } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Direction, Failure, MentorDetail, Tag } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function TagChip({ tag }: { tag: Pick<Tag, "name" | "color"> }) {
 }
 
 export function useTags() {
-  return useQuery({ queryKey: ["listTags"], queryFn: () => call("listTags", {}) });
+  return useQuery(callQuery("listTags"));
 }
 
 /** After tags change, everything that shows them is out of date. */

@@ -5,6 +5,7 @@ import { Activity } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { ModelAction } from "@/components/ai-writing";
 import { FailureDetails, FailureNote } from "@/components/failure";
 import { LibraryUpdatesDialog } from "@/components/library";
@@ -29,13 +30,11 @@ function localToday() {
 
 export function useBackground() {
   const tasks = useQuery({
-    queryKey: ["taskWork"],
-    queryFn: () => call("taskWork", {}),
+    ...callQuery("taskWork"),
     refetchInterval: 3000,
   });
   const matching = useQuery({
-    queryKey: ["matchingProgress"],
-    queryFn: () => call("matchingProgress", {}),
+    ...callQuery("matchingProgress"),
     refetchInterval: 3000,
   });
   const crawls = useQuery({
@@ -49,47 +48,39 @@ export function useBackground() {
     refetchInterval: 3000,
   });
   const scheduled = useQuery({
-    queryKey: ["scheduledWork"],
-    queryFn: () => call("scheduledWork", {}),
+    ...callQuery("scheduledWork"),
     refetchInterval: 3000,
   });
   const replies = useQuery({
-    queryKey: ["replyProcessing"],
-    queryFn: () => call("replyProcessing", {}),
+    ...callQuery("replyProcessing"),
     refetchInterval: 3000,
   });
   const mailboxes = useQuery({
-    queryKey: ["listMailboxes"],
-    queryFn: () => call("listMailboxes", {}),
+    ...callQuery("listMailboxes"),
     refetchInterval: 3000,
   });
   const library = useQuery({
-    queryKey: ["libraryUpdateCount"],
-    queryFn: () => call("libraryUpdateCount", {}),
+    ...callQuery("libraryUpdateCount"),
     // Only a synchronization, at most hourly, adds to it; changes the user makes refresh it directly.
     refetchInterval: 60_000,
   });
   const cloud = useQuery({
-    queryKey: ["getCloudBackup"],
-    queryFn: () => call("getCloudBackup", {}),
+    ...callQuery("getCloudBackup"),
     // Backups run at most hourly; the backup page refreshes it after its own.
     refetchInterval: 60_000,
   });
   const libraryFailure = useQuery({
-    queryKey: ["libraryFailure"],
-    queryFn: () => call("libraryFailure", {}),
+    ...callQuery("libraryFailure"),
     // Synchronization runs at most hourly.
     refetchInterval: 60_000,
   });
   const cloudSendFailure = useQuery({
-    queryKey: ["cloudSendFailure"],
-    queryFn: () => call("cloudSendFailure", {}),
+    ...callQuery("cloudSendFailure"),
     // Synchronization runs every few minutes.
     refetchInterval: 60_000,
   });
   const storage = useQuery({
-    queryKey: ["storageFailure"],
-    queryFn: () => call("storageFailure", {}),
+    ...callQuery("storageFailure"),
     refetchInterval: 3000,
   });
   const queries = [

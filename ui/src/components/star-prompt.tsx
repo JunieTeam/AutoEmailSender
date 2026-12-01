@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { StarAnswer } from "@/api/types";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
@@ -17,8 +18,7 @@ const REPOSITORY = "https://github.com/JunieTeam/AutoEmailSender";
 export function StarPrompt() {
   const queryClient = useQueryClient();
   const prompt = useQuery({
-    queryKey: ["getStarPrompt"],
-    queryFn: () => call("getStarPrompt", {}),
+    ...callQuery("getStarPrompt"),
     staleTime: "static",
     gcTime: Infinity,
     retryOnMount: false,

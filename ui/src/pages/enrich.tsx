@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { ErrorAlert } from "@/components/failure";
 import { type ReactNode } from "react";
 import { call } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { EnrichField, EnrichPlan, EnrichSkipReason, ModelRate } from "@/api/types";
 import { ModelAction, AiIcon } from "@/components/ai-writing";
 import { featureModel } from "@/components/model-dialog";
@@ -143,7 +144,7 @@ function EnrichDialog({
   children?: ReactNode;
 }) {
   const client = useQueryClient();
-  const models = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
+  const models = useQuery(callQuery("listModelConfigs"));
   const chosen = models.data && featureModel(models.data, "crawl");
   const count = preview.data?.ids.length ?? 0;
   const rate = chosen?.rate;

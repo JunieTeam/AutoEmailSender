@@ -15,6 +15,7 @@ import {
   setAutostart,
 } from "@/api/app";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { TelemetryStatus } from "@/api/types";
 import { ChangelogDialog } from "@/components/changelog";
 import { FailureNote } from "@/components/failure";
@@ -313,7 +314,7 @@ const TELEMETRY = "发送匿名使用统计";
 /** The switch for the anonymous usage statistics, and what they send (docs/ui.md#设置). */
 function TelemetryRow() {
   const queryClient = useQueryClient();
-  const status = useQuery({ queryKey: ["getTelemetry"], queryFn: () => call("getTelemetry", {}) });
+  const status = useQuery(callQuery("getTelemetry"));
   const save = useMutation({
     mutationFn: (enabled: boolean) => call("setTelemetry", { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["getTelemetry"] }),
@@ -356,7 +357,7 @@ function monthDay(day: string | Date): string {
 }
 
 function TelemetryDialog({ onClose }: { onClose: () => void }) {
-  const status = useQuery({ queryKey: ["getTelemetry"], queryFn: () => call("getTelemetry", {}) });
+  const status = useQuery(callQuery("getTelemetry"));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[560px]">

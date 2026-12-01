@@ -5,6 +5,7 @@ import { BackButton, openSection } from "@/back";
 import { type ReactNode, useRef, useState } from "react";
 import { notificationPermission, requestNotificationPermission } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Mailbox, Material, TestLetter } from "@/api/types";
 import { Attachments } from "@/components/attachments";
@@ -41,11 +42,11 @@ const SEND_TEST_LETTER = ["sendTestLetter"];
 export function WelcomePage() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const profile = useQuery({ queryKey: ["getProfile"], queryFn: () => call("getProfile", {}) });
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
-  const models = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
-  const templates = useQuery({ queryKey: ["listTemplates"], queryFn: () => call("listTemplates", {}) });
+  const profile = useQuery(callQuery("getProfile"));
+  const mailboxes = useQuery(callQuery("listMailboxes"));
+  const models = useQuery(callQuery("listModelConfigs"));
+  const materials = useQuery(callQuery("listMaterials"));
+  const templates = useQuery(callQuery("listTemplates"));
   const mentors = useQuery({ queryKey: ["listMentors", {}], queryFn: () => call("listMentors", { page: 1 }) });
   const tasks = useQuery({ queryKey: ["listTasks", 1], queryFn: () => call("listTasks", { page: 1 }) });
   const sent = useMutationState<MutationState<null, Error, { to: string }>>({
@@ -387,8 +388,8 @@ function TestLetterStep({
 }
 
 function TestLetterPreview({ mailbox, materials }: { mailbox: Mailbox; materials: Material[] }) {
-  const letter = useQuery({ queryKey: ["testLetter"], queryFn: () => call("testLetter", {}) });
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
+  const letter = useQuery(callQuery("testLetter"));
+  const style = useQuery(callQuery("getLetterStyle"));
   const send = useMutation({
     mutationKey: SEND_TEST_LETTER,
     // Kept for the rest of this run of the app: the step counts as done once sent.

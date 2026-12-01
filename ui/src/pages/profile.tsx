@@ -1,6 +1,7 @@
 import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Profile, ProfileForm } from "@/api/types";
 import { Field } from "@/components/form";
@@ -10,7 +11,7 @@ import { Section } from "./settings";
 
 /** Settings › 个人 › 个人资料 (docs/ui.md#交互). */
 export function ProfileSection() {
-  const profile = useQuery({ queryKey: ["getProfile"], queryFn: () => call("getProfile", {}) });
+  const profile = useQuery(callQuery("getProfile"));
   return (
     <Section title="个人资料">
       <p className="text-sm text-muted-foreground">AI 写信和分析匹配度时参考这些内容。输入后自动保存。</p>
@@ -38,7 +39,7 @@ const mutationKey = ["updateProfile"];
 export function ProfileFields({ basic = false }: { basic?: boolean }) {
   const queryClient = useQueryClient();
   // Read here, not passed in, so that a render sees the profile and the saves at the same moment.
-  const profile = useQuery({ queryKey: ["getProfile"], queryFn: () => call("getProfile", {}) }).data;
+  const profile = useQuery(callQuery("getProfile")).data;
   const save = useMutation({
     mutationKey,
     scope: { id: "updateProfile" },

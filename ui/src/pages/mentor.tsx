@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronUp, RotateCcw, Trash2, UserRound } fro
 import { BackButton, useBack, useBeforeLeave } from "@/back";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { MentorDetail } from "@/api/types";
 import { useChangedElsewhere } from "@/changed-elsewhere";
 import { Confirm } from "@/components/batch-bar";
@@ -463,7 +464,7 @@ function LibraryNotice({ mentor: m }: { mentor: MentorDetail }) {
 /** docs/ui.md#交互: which of the user's mailboxes writes to this mentor, once there is a choice. */
 function SendingMailbox({ mentor: m }: { mentor: MentorDetail }) {
   const queryClient = useQueryClient();
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
+  const mailboxes = useQuery(callQuery("listMailboxes"));
   const saveKey = ["setMentorMailbox", m.id];
   const save = useMutation({
     mutationKey: saveKey,

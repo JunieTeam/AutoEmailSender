@@ -12,6 +12,7 @@ import { Inbox, ListTodo, MessagesSquare, RefreshCw, UserRound } from "lucide-re
 import { BackButton } from "@/back";
 import { useCompact } from "@/layout";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { TodoPage } from "@/api/types";
 import { Correspondence } from "@/components/correspondence";
 import { FailureDetails, FailureNote } from "@/components/failure";
@@ -43,8 +44,7 @@ export function conversationSearch(search: Record<string, unknown>): Conversatio
 export function useReceive() {
   const queryClient = useQueryClient();
   const status = useQuery({
-    queryKey: ["receiveStatus"],
-    queryFn: () => call("receiveStatus", {}),
+    ...callQuery("receiveStatus"),
     refetchInterval: 60_000,
   });
   const mutation = useMutation({
@@ -102,7 +102,7 @@ export function ConversationsPage() {
     navigate({ search: (s) => ({ ...s, page: n > 1 ? n : undefined }), replace: true }),
   );
   const todoCount = todoQuery.data?.total;
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
+  const mailboxes = useQuery(callQuery("listMailboxes"));
   const { status, receive, receiving, receiveError, received } = useReceive();
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] compact:grid-cols-1">

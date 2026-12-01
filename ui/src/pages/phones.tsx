@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { PhoneCode, RelayStatus } from "@/api/types";
 import { AccountDialog, TermsNotice, useAccount } from "@/components/account";
@@ -46,9 +47,9 @@ export function PhonesRow() {
 
 function Phones() {
   const queryClient = useQueryClient();
-  const access = useQuery({ queryKey: ["getPhoneAccess"], queryFn: () => call("getPhoneAccess", {}) });
+  const access = useQuery(callQuery("getPhoneAccess"));
   const enabled = access.data?.enabled ?? false;
-  const phones = useQuery({ queryKey: ["listPhones"], queryFn: () => call("listPhones", {}), enabled });
+  const phones = useQuery({ ...callQuery("listPhones"), enabled });
   useEffect(() => {
     const stop = listen("phones-changed", () => {
       void queryClient.invalidateQueries({ queryKey: ["getPhoneAccess"] });

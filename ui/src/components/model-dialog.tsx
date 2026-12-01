@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type {
   Currency,
@@ -28,8 +29,7 @@ import { UNITS } from "@/format";
 /** The provider table from the core; it never changes while the app runs. */
 export function useModelProviders() {
   return useQuery({
-    queryKey: ["listModelProviders"],
-    queryFn: () => call("listModelProviders", {}),
+    ...callQuery("listModelProviders"),
     staleTime: Infinity,
   });
 }

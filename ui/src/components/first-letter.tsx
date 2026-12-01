@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { FileText, ChevronDown } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type {
   FilledTemplate,
@@ -52,7 +53,7 @@ export function FirstLetter({ mentor }: { mentor: MentorDetail }) {
     queryFn: () => call("getFirstDraft", { id: mentorId }),
   });
   const placeholders = usePlaceholders();
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
   const error = draft.error ?? placeholders.error ?? materials.error;
   if (error) return <LoadFailed error={error} />;
   return (
@@ -168,8 +169,8 @@ function Composer({
   useEffect(() => {
     if (answer && fills) fill(answer);
   }, [answer, fills]);
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
+  const mailboxes = useQuery(callQuery("listMailboxes"));
   const checks = useQuery({
     // The names too, which the check reads from the mentor, so that one edited is checked anew.
     queryKey: ["checkFirstDraft", letter, mentor.name, mentor.aliases, mentor.contact],
@@ -450,7 +451,7 @@ export function TemplateMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<TemplateSummary | null>(null);
-  const templates = useQuery({ queryKey: ["listTemplates"], queryFn: () => call("listTemplates", {}), enabled: open });
+  const templates = useQuery({ ...callQuery("listTemplates"), enabled: open });
   const apply = useMutation({
     mutationFn: (t: TemplateSummary) => call("applyTemplate", { templateId: t.id, mentorId }),
   });

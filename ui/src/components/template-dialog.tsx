@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Template, TemplateForm } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
@@ -13,7 +14,7 @@ import { base64, MAX_UPLOAD } from "@/file";
 
 /** The placeholders the core fills in; they never change while the app runs. */
 export function usePlaceholders() {
-  return useQuery({ queryKey: ["listPlaceholders"], queryFn: () => call("listPlaceholders", {}), staleTime: Infinity });
+  return useQuery({ ...callQuery("listPlaceholders"), staleTime: Infinity });
 }
 
 const EMPTY: TemplateForm = { name: "", subject: "", bodyMd: "" };

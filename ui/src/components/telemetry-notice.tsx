@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@
  * read it leaves the notice to the next run: nothing is sent until it is answered.
  */
 export function useTelemetryNoticeDue(): boolean | undefined {
-  const profile = useQuery({ queryKey: ["getProfile"], queryFn: () => call("getProfile", {}) });
+  const profile = useQuery(callQuery("getProfile"));
   return profile.isPending ? undefined : profile.data?.telemetryChosen === false;
 }
 

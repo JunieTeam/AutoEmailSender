@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImperativeHandle, useRef, useState, type Ref, type ReactNode } from "react";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { DraftEdit, Material, MentorDetail, TaskDraft, TaskSummary } from "@/api/types";
 import { useChangedElsewhere } from "@/changed-elsewhere";
@@ -94,8 +95,8 @@ export function TaskLetter({
   const uploading = useUploading(mentor.id);
   const approveKey = ["approveTaskEmails", draft.id];
   const approving = useMutationState({ filters: { mutationKey: approveKey, status: "pending" } }).length > 0;
-  const style = useQuery({ queryKey: ["getLetterStyle"], queryFn: () => call("getLetterStyle", {}) });
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
+  const style = useQuery(callQuery("getLetterStyle"));
+  const mailboxes = useQuery(callQuery("listMailboxes"));
   const checks = useQuery({
     queryKey: ["checkTaskDraft", letter, mentor.name, mentor.aliases],
     queryFn: () => call("checkTaskDraft", letter),

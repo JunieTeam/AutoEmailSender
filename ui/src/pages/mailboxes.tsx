@@ -1,6 +1,7 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { Mailbox, Provider, Rotation } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
 import { FailureDetails, FailureNote } from "@/components/failure";
@@ -26,7 +27,7 @@ export function useResume() {
 
 /** Settings › 邮件 › 邮箱 (docs/ui.md#交互). */
 export function MailboxesSection() {
-  const mailboxes = useQuery({ queryKey: ["listMailboxes"], queryFn: () => call("listMailboxes", {}) });
+  const mailboxes = useQuery(callQuery("listMailboxes"));
   const providers = useProviders();
   const [adding, setAdding] = useState(false);
   const error = mailboxes.error ?? providers.error;
@@ -59,7 +60,7 @@ export function MailboxesSection() {
 /** docs/design.md#多邮箱轮转: how letters are spread over the mailboxes. */
 function RotationRow() {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ["getRotation"], queryFn: () => call("getRotation", {}) });
+  const query = useQuery(callQuery("getRotation"));
   const save = useMutation({
     mutationKey: ["setRotation"],
     mutationFn: (rotation: Rotation) => call("setRotation", rotation),

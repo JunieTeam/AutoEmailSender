@@ -5,6 +5,7 @@ import { ErrorAlert, FailureDetails, FailureNote } from "@/components/failure";
 import { type ReactNode, useState } from "react";
 import { exportCrawlLog } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { CrawlOption, CrawlPage, CrawlRun, CrawlStage, CrawlSummary, PageKind, TokenTotals } from "@/api/types";
 import { ModelAction, AiIcon } from "@/components/ai-writing";
 import { featureModel } from "@/components/model-dialog";
@@ -88,7 +89,7 @@ export function Crawls() {
     queryFn: () => call("checkCrawlUrls", { urls }),
     retry: false,
   });
-  const models = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
+  const models = useQuery(callQuery("listModelConfigs"));
   const chosen = models.data && featureModel(models.data, "crawl");
   const records = useQuery({
     queryKey: ["listCrawls", s.recordPage],

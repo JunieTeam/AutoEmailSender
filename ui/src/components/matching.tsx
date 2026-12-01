@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { call } from "@/api/call";
+import { callQuery } from "@/api/query";
 import type { MentorDetail } from "@/api/types";
 import { AiIcon, ModelAction } from "@/components/ai-writing";
 import { Confirm } from "@/components/batch-bar";
@@ -119,7 +120,7 @@ export function MatchButton({ mentor: m }: { mentor: MentorDetail }) {
 
 export function MatchingProgress() {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ["matchingProgress"], queryFn: () => call("matchingProgress", {}) });
+  const query = useQuery(callQuery("matchingProgress"));
   const action = useMutation({
     mutationFn: (op: "pauseMatching" | "resumeMatching" | "cancelMatching" | "retryMatching") => call(op, {}),
     onSettled: () => {

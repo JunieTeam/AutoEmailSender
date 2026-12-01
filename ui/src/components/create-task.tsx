@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { cn } from "cn";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { ErrorAlert, FailureNote } from "@/components/failure";
 import type { Material, ModelEstimate, NewTask, TemplateSummary, Writer, Kind } from "@/api/types";
 import { AiIcon, ModelAction } from "@/components/ai-writing";
@@ -30,9 +31,9 @@ export function CreateTaskDialog({
   kind?: Kind;
   onClose: () => void;
 }) {
-  const materials = useQuery({ queryKey: ["listMaterials"], queryFn: () => call("listMaterials", {}) });
-  const templates = useQuery({ queryKey: ["listTemplates"], queryFn: () => call("listTemplates", {}) });
-  const models = useQuery({ queryKey: ["listModelConfigs"], queryFn: () => call("listModelConfigs", {}) });
+  const materials = useQuery(callQuery("listMaterials"));
+  const templates = useQuery(callQuery("listTemplates"));
+  const models = useQuery(callQuery("listModelConfigs"));
   const error = materials.error ?? templates.error ?? models.error;
   if (error)
     return (
