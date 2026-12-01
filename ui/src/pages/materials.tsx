@@ -14,13 +14,7 @@ import { Section } from "./settings";
 
 /** Settings › 个人 › 材料 (docs/ui.md#交互). */
 export function MaterialsSection() {
-  const queryClient = useQueryClient();
   const materials = useQuery(callQuery("listMaterials"));
-  const picker = useRef<HTMLInputElement>(null);
-  const add = useMutation({
-    mutationFn: uploadMaterial,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["listMaterials"] }),
-  });
   return (
     <Section title="材料">
       <p className="text-sm text-muted-foreground">
@@ -37,24 +31,39 @@ export function MaterialsSection() {
         </ul>
       )}
       <div className="flex flex-col items-start gap-1.5">
-        <input
-          ref={picker}
-          type="file"
-          accept=".pdf,.docx,.doc"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            // Cleared, so that picking the same file again adds it again.
-            e.target.value = "";
-            if (file) add.mutate(file);
-          }}
-        />
-        <Button disabled={add.isPending} onClick={() => picker.current?.click()}>
-          {add.isPending ? "正在提取文字…" : "添加材料"}
-        </Button>
-        {add.error && <FailureNote className="text-sm text-destructive" failure={failureOf(add.error)} />}
+        <AddMaterial />
       </div>
     </Section>
+  );
+}
+
+/** Picks a file and adds it as a material, on the settings page and in the first steps. */
+export function AddMaterial() {
+  const queryClient = useQueryClient();
+  const picker = useRef<HTMLInputElement>(null);
+  const add = useMutation({
+    mutationFn: uploadMaterial,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["listMaterials"] }),
+  });
+  return (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        accept=".pdf,.docx,.doc"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Cleared, so that picking the same file again adds it again.
+          e.target.value = "";
+          if (file) add.mutate(file);
+        }}
+      />
+      <Button disabled={add.isPending} onClick={() => picker.current?.click()}>
+        {add.isPending ? "正在提取文字…" : "添加材料"}
+      </Button>
+      {add.error && <FailureNote className="w-full text-sm text-destructive" failure={failureOf(add.error)} />}
+    </>
   );
 }
 

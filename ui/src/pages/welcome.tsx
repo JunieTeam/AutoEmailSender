@@ -2,7 +2,7 @@ import { type MutationState, useMutation, useMutationState, useQuery, useQueryCl
 import { Link, useRouter } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BackButton, openSection } from "@/back";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { notificationPermission, requestNotificationPermission } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -19,10 +19,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, ExpandChevron } from "@/components/ui/collapsible";
 import { desktop } from "@/host";
 import { letterHtml, letterText } from "@/letter";
-import { uploadMaterial } from "@/material";
 import { JoinQqGroup, QQ_GROUP } from "@/components/qq-group";
 import { findSearch } from "./find-search";
-import { MaterialRow } from "./materials";
+import { AddMaterial, MaterialRow } from "./materials";
 import { ProfileFields } from "./profile";
 
 /** What 写模板 starts from when there is no template yet (docs/ui.md#交互). */
@@ -313,34 +312,6 @@ function AddModel() {
       {adding && providers.data && (
         <ModelDialog config={null} providers={providers.data} onClose={() => setAdding(false)} />
       )}
-    </>
-  );
-}
-
-function AddMaterial() {
-  const queryClient = useQueryClient();
-  const picker = useRef<HTMLInputElement>(null);
-  const add = useMutation({
-    mutationFn: uploadMaterial,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["listMaterials"] }),
-  });
-  return (
-    <>
-      <input
-        ref={picker}
-        type="file"
-        accept=".pdf,.docx,.doc"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) add.mutate(file);
-        }}
-      />
-      <Button disabled={add.isPending} onClick={() => picker.current?.click()}>
-        {add.isPending ? "正在提取文字…" : "添加材料"}
-      </Button>
-      {add.error && <FailureNote className="w-full text-sm text-destructive" failure={failureOf(add.error)} />}
     </>
   );
 }
