@@ -12,6 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { day, fileSize } from "@/format";
 import { SUPPORT_ADDRESS } from "@/legal";
+import { JoinQqGroup, QQ_GROUP } from "@/components/qq-group";
 
 const SUBMIT = ["submitFeedback"];
 
@@ -53,6 +54,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
                 ，也可导出日志，连同问题说明发到 {SUPPORT_ADDRESS}
               </p>
               <ByEmail />
+              <GroupNote />
             </DialogBody>
           )
         )}
@@ -126,6 +128,7 @@ function Submit({ email }: { email: string }) {
             <ByEmail />
           </div>
         )}
+        <GroupNote />
       </DialogBody>
       <DialogFooter className="justify-end">
         {/* Not while a new snapshot is being taken: the log shown would not be the one sent. */}
@@ -200,4 +203,14 @@ function ByEmail() {
 /** "a***@qq.com": enough to recognize, little in a screenshot. */
 function masked(email: string) {
   return email.replace(/^(.)[^@]*/, "$1***");
+}
+
+/** Questions of use can also go to the group, where other students answer. */
+function GroupNote() {
+  return (
+    <p className="text-muted-foreground">
+      使用上的疑问也可以到 QQ 群 {QQ_GROUP} 和其他同学交流
+      <JoinQqGroup />
+    </p>
+  );
 }

@@ -29,6 +29,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
 import { AgentRequests } from "@/components/agent-requests";
 import { TermsDialog, useAccount, useTermsOutdated } from "@/components/account";
+import { StarPrompt } from "@/components/star-prompt";
 import { TelemetryNotice, useTelemetryNoticeDue } from "@/components/telemetry-notice";
 import { UpdateEntry } from "@/components/update";
 import { LayerSteps, openSection } from "@/back";
@@ -489,9 +490,11 @@ export function MorePage() {
  */
 function StartupQuestions() {
   const due = useTelemetryNoticeDue();
+  const account = useAccount();
   const termsOutdated = useTermsOutdated();
   const [termsDeclined, setTermsDeclined] = useState(false);
-  if (due === undefined) return null;
+  if (due === undefined || account.isPending) return null;
   if (due) return <TelemetryNotice />;
-  return termsOutdated && !termsDeclined && <TermsDialog onClose={() => setTermsDeclined(true)} />;
+  if (termsOutdated && !termsDeclined) return <TermsDialog onClose={() => setTermsDeclined(true)} />;
+  return <StarPrompt />;
 }

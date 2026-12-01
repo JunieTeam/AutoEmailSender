@@ -1366,6 +1366,16 @@ steps: Array<string>,
  */
 url: string, } | { "kind": "unsupported", reason: string, };
 
+export type StarAnswer = "open" | "starred" | "later";
+
+export type StarAnswerInput = { answer: StarAnswer, };
+
+export type StarPrompt = {
+/**
+ * Emails sent so far.
+ */
+sent: number, };
+
 export type StartupFailure = { reason: Failure,
 /**
  * What failed and the words it failed with, scrubbed: for the user to copy, and added to
@@ -1851,6 +1861,8 @@ export interface Operations {
   listProviderModels: { input: ModelSource; output: Array<ListedModel> };
   testModel: { input: ModelTest; output: null };
   logUiError: { input: UiErrorReport; output: null };
+  getStarPrompt: { input: Nothing; output: StarPrompt | null };
+  answerStarPrompt: { input: StarAnswerInput; output: null };
   getTelemetry: { input: Nothing; output: TelemetryStatus };
   setTelemetry: { input: TelemetrySwitch; output: null };
   countTelemetry: { input: TelemetryCount; output: null };

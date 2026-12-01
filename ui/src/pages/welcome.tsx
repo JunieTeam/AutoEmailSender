@@ -19,6 +19,7 @@ import { Collapsible, CollapsibleContent, ExpandChevron } from "@/components/ui/
 import { desktop } from "@/host";
 import { letterHtml, letterText } from "@/letter";
 import { uploadMaterial } from "@/material";
+import { JoinQqGroup, QQ_GROUP } from "@/components/qq-group";
 import { findSearch } from "./find";
 import { MaterialRow } from "./materials";
 import { ProfileFields } from "./profile";
@@ -187,7 +188,11 @@ export function WelcomePage() {
           )}
         </header>
         <Steps steps={steps} />
-        <div className="mt-6 flex items-center justify-end gap-3">
+        <div className="mt-6 flex items-center gap-3">
+          <p className="grow text-sm text-muted-foreground">
+            遇到问题可以加入 QQ 群 {QQ_GROUP} 和其他同学交流
+            <JoinQqGroup />
+          </p>
           {finish.error && <FailureNote className="text-sm text-destructive" failure={failureOf(finish.error)} />}
           <Button disabled={finish.isPending} onClick={end}>
             完成

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT count(*) AS \"sent!: i64\" FROM email\n        WHERE state IN ('maybe_sent', 'sent', 'bounced')\n        HAVING count(*) >= (SELECT star_ask_at FROM profile)",
+  "describe": {
+    "columns": [
+      {
+        "name": "sent!: i64",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ee8831b3f0f5b72fab67185f7012725c7de1d9338a2578350ed0f9e28674ed19"
+}

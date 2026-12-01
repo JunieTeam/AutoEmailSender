@@ -42,6 +42,7 @@ mod profiles;
 mod receiving;
 mod replies;
 mod reply_outcomes;
+mod star;
 pub mod startup;
 mod statistics;
 mod tags;
@@ -70,6 +71,7 @@ use profiles::*;
 use receiving::*;
 use replies::*;
 use reply_outcomes::*;
+use star::{StarAnswerInput, StarPrompt, answer_star_prompt, get_star_prompt};
 use statistics::*;
 use std::collections::BTreeMap;
 use tags::*;
@@ -329,10 +331,18 @@ pub(crate) fn window_only(op: &str) -> bool {
 }
 
 /// Operations only the app's UI calls, on the computer or a phone: an Agent leaves out the request
-/// that `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs or whose use
-/// `countTelemetry` counts.
+/// that `cancelWriting` withdraws, and has no UI whose defects `logUiError` logs, whose use
+/// `countTelemetry` counts or that invites to star the project.
 fn ui_only(op: &str) -> bool {
-    window_only(op) || matches!(op, "cancelWriting" | "logUiError" | "countTelemetry")
+    window_only(op)
+        || matches!(
+            op,
+            "cancelWriting"
+                | "logUiError"
+                | "countTelemetry"
+                | "getStarPrompt"
+                | "answerStarPrompt"
+        )
 }
 
 /// Runs one operation for the window, a phone or an Agent; a defect it shows is counted for the
@@ -1206,6 +1216,10 @@ operations! {
     "界面" {
         /// 把界面自身的错误记进日志。
         "logUiError" [none] => log_ui_error(UiErrorReport) -> ();
+        /// 发出的邮件满了该邀请点 Star 的封数时返回发出的封数，否则返回 null。
+        "getStarPrompt" [none] => get_star_prompt(Nothing) -> Option<StarPrompt>;
+        /// 记下对邀请点 Star 的回答：去点了、已经点过或下次再说。
+        "answerStarPrompt" [none] => answer_star_prompt(StarAnswerInput) -> ();
     }
     "使用统计" {
         /// 读取匿名使用统计的开关、上一份发出的统计和今天到现在的统计（开着时），都是发出的原文。

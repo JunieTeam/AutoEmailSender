@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH sent AS (\n            SELECT count(*) AS n FROM email WHERE state IN ('maybe_sent', 'sent', 'bounced'))\n        UPDATE profile SET star_ask_at = CASE WHEN ?1 AND (SELECT n FROM sent) < ?2 THEN ?2 END\n        WHERE star_ask_at <= (SELECT n FROM sent)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "83c1b679cfc220af62e2890091f3f13bfefb48ca9e010a0efe0260cc4823c47f"
+}

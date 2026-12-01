@@ -30,6 +30,7 @@ import { desktop } from "@/host";
 import { BackButton } from "@/back";
 import { COMPACT, useCompact } from "@/layout";
 import { LegalLink } from "@/legal";
+import { QQ_GROUP, joinQqGroup } from "@/components/qq-group";
 import { savedTheme, setTheme } from "@/theme";
 import { time } from "@/format";
 
@@ -241,6 +242,7 @@ export function AboutSection() {
         {desktop && <CheckUpdate />}
       </Row>
       {desktop && <ComputerSide />}
+      <QqGroupRow />
       <Row label="条款">
         <p className="flex flex-wrap text-sm">
           <LegalLink legal="terms" />
@@ -249,6 +251,24 @@ export function AboutSection() {
         </p>
       </Row>
     </Section>
+  );
+}
+
+function QqGroupRow() {
+  const copy = useMutation({ mutationFn: () => navigator.clipboard.writeText(QQ_GROUP) });
+  return (
+    <Row label="交流群">
+      <p className="text-sm text-muted-foreground select-text">QQ 群 {QQ_GROUP}，和其他同学交流使用中的问题</p>
+      <div className="flex items-center gap-3">
+        <Button variant="quiet" onClick={joinQqGroup}>
+          加入
+        </Button>
+        <Button variant="quiet" onClick={() => copy.mutate()}>
+          {copy.isSuccess ? "已复制" : "复制群号"}
+        </Button>
+        {copy.isError && <FailureNote className="text-sm text-destructive" failure={failureOf(copy.error)} />}
+      </div>
+    </Row>
   );
 }
 
