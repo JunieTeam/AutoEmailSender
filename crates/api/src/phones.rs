@@ -98,8 +98,8 @@ impl Phones {
     }
 
     /// Passes an event the window gets on to the phones; `payload` is its JSON.
-    pub fn push(&self, event: &str, payload: &str) {
-        let message = format!(r#"{{"event":{},"payload":{payload}}}"#, json!(event));
+    pub fn push(&self, event: crate::UiEvent, payload: &str) {
+        let message = format!(r#"{{"event":{},"payload":{payload}}}"#, json!(event.name()));
         self.command(Command::Push(message.into_bytes().into()));
     }
 

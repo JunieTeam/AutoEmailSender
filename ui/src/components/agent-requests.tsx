@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/api/events";
 import { useEffect, useMemo } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";

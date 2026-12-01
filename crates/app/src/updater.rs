@@ -148,7 +148,7 @@ impl Updater {
 }
 
 fn changed(app: &AppHandle) {
-    crate::refresh(app, "update-changed");
+    crate::refresh(app, api::UiEvent::UpdateChanged);
 }
 
 /// Checks at launch and then every few hours, and at once when the official server turns this

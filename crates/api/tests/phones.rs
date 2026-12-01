@@ -149,7 +149,7 @@ async fn an_allowed_phone_calls_what_the_window_may_and_hears_its_events(db: Sql
     phone.call("listTags", json!({})).await.unwrap();
     assert_eq!(setup.events.recv().await, Some(Seen::Called));
 
-    setup.ctx.phones.push("tasks-changed", "null");
+    setup.ctx.phones.push(api::UiEvent::TasksChanged, "null");
     assert_eq!(
         phone.receive().await.unwrap(),
         json!({ "event": "tasks-changed", "payload": null })

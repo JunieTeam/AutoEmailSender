@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/api/events";
 import {
   Activity,
   ChartNoAxesColumn,

@@ -1608,6 +1608,8 @@ export const TAG_COLORS = ["#991b1b", "#c2410c", "#985a0c", "#2c7a4f", "#0e7490"
 
 export const FEEDBACK_CHARS = 2000;
 
+export type UiEvent = "account-changed" | "sending-changed" | "received" | "reply-processing-changed" | "todos-changed" | "matching-changed" | "tasks-changed" | "crawl-changed" | "tracking-changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "agent-requests-changed" | "called-elsewhere" | "phones-changed" | "phone-pairing" | "update-changed";
+
 export interface Operations {
   getAccount: { input: Nothing; output: AccountState };
   getPlus: { input: Nothing; output: Plus };

@@ -26,8 +26,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use api::CallError;
 use api::startup::StartupFailure;
+use api::{CallError, UiEvent};
 use chrono::DateTime;
 use failure::Failure;
 use tauri::{AppHandle, Emitter, Listener, Manager};
@@ -168,13 +168,13 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
     let ui = app.clone();
     tauri::async_runtime::spawn(async move {
         while account_changed.changed().await.is_ok() {
-            refresh(&ui, "account-changed");
+            refresh(&ui, UiEvent::AccountChanged);
         }
     });
     let ui = app.clone();
     let agent = api::agent::start(ctx.clone(), dir, move |event| match event {
         api::agent::Event::Requested(description) => {
-            refresh(&ui, "agent-requests-changed");
+            refresh(&ui, UiEvent::AgentRequestsChanged);
             show(&ui);
             if let Err(e) = ui
                 .notification()
@@ -186,8 +186,8 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
                 tracing::warn!("agent confirmation notification: {e}");
             }
         }
-        api::agent::Event::RequestsChanged => refresh(&ui, "agent-requests-changed"),
-        api::agent::Event::Called => refresh(&ui, "called-elsewhere"),
+        api::agent::Event::RequestsChanged => refresh(&ui, UiEvent::AgentRequestsChanged),
+        api::agent::Event::Called => refresh(&ui, UiEvent::CalledElsewhere),
     })
     .await
     .map_err(StartupError::Agent)?;
@@ -198,37 +198,22 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
             if name.is_some() {
                 show(&ui);
             }
-            if let Err(e) = ui.emit("phone-pairing", name) {
+            if let Err(e) = ui.emit(UiEvent::PhonePairing.name(), name) {
                 tracing::warn!("ask about a phone: {e}");
             }
         }
-        api::phones::Event::Changed => refresh(&ui, "phones-changed"),
-        api::phones::Event::Called => refresh(&ui, "called-elsewhere"),
+        api::phones::Event::Changed => refresh(&ui, UiEvent::PhonesChanged),
+        api::phones::Event::Called => refresh(&ui, UiEvent::CalledElsewhere),
     });
-    // Phones show what the window shows. Calls from elsewhere are passed on where they are made,
-    // so that a phone does not hear about its own.
-    for event in [
-        "account-changed",
-        "sending-changed",
-        "received",
-        "reply-processing-changed",
-        "todos-changed",
-        "matching-changed",
-        "tasks-changed",
-        "crawl-changed",
-        "crawl-finished",
-        "drafts-finished",
-        "matching-finished",
-        "tracking-changed",
-    ] {
+    for &event in UiEvent::ALL.iter().filter(|event| event.to_phones()) {
         let ctx = ctx.clone();
-        app.listen_any(event, move |e| ctx.phones.push(event, e.payload()));
+        app.listen_any(event.name(), move |e| ctx.phones.push(event, e.payload()));
     }
     tauri::async_runtime::spawn(api::libraries::run(ctx.clone()));
     tauri::async_runtime::spawn(api::backup::cloud::run(ctx.clone()));
     let ui = app.clone();
     tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone(), move || {
-        refresh(&ui, "sending-changed")
+        refresh(&ui, UiEvent::SendingChanged)
     }));
     let ui = app.clone();
     if restored {
@@ -241,7 +226,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
     }
     tauri::async_runtime::spawn(api::telemetry::run(ctx.clone()));
     tauri::async_runtime::spawn(api::tracking::run(ctx.clone(), move || {
-        refresh(&ui, "tracking-changed")
+        refresh(&ui, UiEvent::TrackingChanged)
     }));
     let api::Context {
         writes,
@@ -268,7 +253,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         sender.clone(),
         move || {
             tracking.tracking.sent();
-            refresh(&ui, "sending-changed");
+            refresh(&ui, UiEvent::SendingChanged);
         },
     ));
     let ui = app.clone();
@@ -281,7 +266,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         // The UI reads again what new mail may have changed.
         move |replies| {
             received_processor.wake();
-            refresh(&ui, "received");
+            refresh(&ui, UiEvent::Received);
             if !replies.is_empty() {
                 let db = notifications_db.clone();
                 let app = ui.clone();
@@ -303,7 +288,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         turns.clone(),
         move || {
             changed_todos.wake();
-            refresh(&ui, "reply-processing-changed");
+            refresh(&ui, UiEvent::ReplyProcessingChanged);
         },
     ));
     let (ui, notifications) = (app.clone(), app.clone());
@@ -311,7 +296,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         db.clone(),
         writes.clone(),
         todo_reminders.clone(),
-        move || refresh(&ui, "todos-changed"),
+        move || refresh(&ui, UiEvent::TodosChanged),
         move |message| {
             if let Err(e) = notifications
                 .notification()
@@ -332,7 +317,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         net.clone(),
         matcher.clone(),
         turns.clone(),
-        move || refresh(&ui, "matching-changed"),
+        move || refresh(&ui, UiEvent::MatchingChanged),
         move |result| {
             let app = done_ui.clone();
             let db = matching_notifications_db.clone();
@@ -351,7 +336,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         net.clone(),
         generator.clone(),
         turns.clone(),
-        move || refresh(&ui, "tasks-changed"),
+        move || refresh(&ui, UiEvent::TasksChanged),
         move |result| {
             let (app, db) = (done_ui.clone(), drafts_db.clone());
             tauri::async_runtime::spawn(async move {
@@ -368,7 +353,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         crawler.clone(),
         turns.clone(),
         Some(std::sync::Arc::new(browser::Browser::new(app.clone()))),
-        move || refresh(&ui, "crawl-changed"),
+        move || refresh(&ui, UiEvent::CrawlChanged),
         move |result| {
             let (app, db) = (done_ui.clone(), crawl_db.clone());
             tauri::async_runtime::spawn(async move {
@@ -389,9 +374,9 @@ fn count(app: &AppHandle, name: &[&'static str]) {
 }
 
 /// Tells the window to read again what `event` names.
-fn refresh(ui: &AppHandle, event: &str) {
-    if let Err(e) = ui.emit(event, ()) {
-        tracing::warn!(event, "tell the window: {e}");
+fn refresh(ui: &AppHandle, event: UiEvent) {
+    if let Err(e) = ui.emit(event.name(), ()) {
+        tracing::warn!(event = event.name(), "tell the window: {e}");
     }
 }
 
@@ -406,7 +391,7 @@ async fn finish_crawl(
     if let Some(window) = app.get_webview_window("main")
         && window.is_focused()?
     {
-        app.emit("crawl-finished", result)?;
+        app.emit(UiEvent::CrawlFinished.name(), result)?;
     } else if profile::background_notifications(db).await? {
         app.notification().builder().title(&result.message).show()?;
     }
@@ -420,7 +405,7 @@ async fn finish_drafts(
     if let Some(window) = app.get_webview_window("main")
         && window.is_focused()?
     {
-        app.emit("drafts-finished", result)?;
+        app.emit(UiEvent::DraftsFinished.name(), result)?;
     } else if profile::background_notifications(db).await? {
         app.notification()
             .builder()
@@ -441,7 +426,7 @@ async fn finish_matching(
     if let Some(window) = app.get_webview_window("main")
         && window.is_focused()?
     {
-        app.emit("matching-finished", result)?;
+        app.emit(UiEvent::MatchingFinished.name(), result)?;
     } else if profile::background_notifications(db).await? {
         let failed = if result.failed > 0 {
             format!("，失败 {} 位", result.failed)

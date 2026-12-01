@@ -1,6 +1,6 @@
 // Loaded only by Vite's preview mode, before the app entry point.
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { emit } from "@tauri-apps/api/event";
+import { emit } from "./api/events";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { CallError } from "./api/types";
 import { UiError } from "./api/call";

@@ -3,6 +3,8 @@
 
 pub mod agent;
 pub mod agent_settings;
+mod events;
+pub use events::UiEvent;
 pub mod phones;
 use agent::{
     answer_agent_request, describe_operation, get_agent_access, list_agent_requests,
@@ -508,6 +510,7 @@ macro_rules! operations {
                 "export const FEEDBACK_CHARS = {};\n\n",
                 cloud_api::feedback::DESCRIPTION_CHARS,
             ));
+            out.push_str(&events::typescript());
             out.push_str("export interface Operations {\n");
             $($(
                 out.push_str(&format!(
@@ -582,7 +585,7 @@ pub async fn call_agent(
     log.success = result.is_ok();
     if log.success {
         ctx.agent_access.emit(agent::Event::Called);
-        ctx.phones.push("called-elsewhere", "null");
+        ctx.phones.push(UiEvent::CalledElsewhere, "null");
     }
     result
 }
