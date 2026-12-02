@@ -23,6 +23,9 @@ use net::Net;
 
 use crate::connect;
 use crate::pause::throttled;
+
+/// How much of the email lettre escapes and writes at a time, rather than a copy of all of it.
+const PART: usize = 64 * 1024;
 use crate::refusal::Refusal;
 use crate::{MailError, Security, Sender, Server};
 
@@ -310,7 +313,9 @@ impl Smtp {
         // From here on, a server that got the whole email may have taken it, whatever happens next.
         let message = &email.message;
         let sent = connect::uploading(&server, message.len(), async {
-            conn.message(message).await.map_err(refused)
+            conn.message_iter(message.chunks(PART))
+                .await
+                .map_err(refused)
         })
         .await
         .map_err(|e| e.without(&secret));
@@ -480,5 +485,38 @@ mod tests {
                 .starts_with(b"Date: Fri, 15 Jan 2027 08:00:00 +0000\r\n")
         );
         assert!(email.message.ends_with(&undated));
+    }
+
+    /// Lines that start with a dot are escaped also where one part of the email ends and the next
+    /// begins: one left unescaped would end the email there.
+    #[tokio::test]
+    async fn a_long_email_goes_out_whole_in_parts() {
+        let pki = fakemail::pki();
+        let (port, inbox) = fakemail::smtp(&pki, false).await;
+        let net = Net::new(vec![pki.root.clone()]).unwrap();
+        let sender = Sender {
+            address: fakemail::ADDRESS.parse().unwrap(),
+            sender_name: "林晓".into(),
+            smtp: Server {
+                host: "localhost".into(),
+                port,
+                security: Security::Tls,
+            },
+            secret: fakemail::SECRET.into(),
+        };
+        // Three bytes a line, so that parts begin at each byte of a line.
+        let undated = [b"Subject: x\r\n\r\n".as_slice(), &b".\r\n".repeat(PART)].concat();
+        let to = "wang@example.edu".parse().unwrap();
+        let email =
+            Outgoing::dated(sender.address.clone(), to, &undated, SystemTime::now()).unwrap();
+        let smtp = login(&net, &sender).await.unwrap();
+        assert!(matches!(
+            smtp.send(&email, || false).await,
+            Ok(SendStatus::Sent)
+        ));
+        let escaped = String::from_utf8(email.message)
+            .unwrap()
+            .replace("\r\n.", "\r\n..");
+        assert_eq!(*inbox.lock().unwrap(), [format!("{escaped}\r\n.\r\n")]);
     }
 }
