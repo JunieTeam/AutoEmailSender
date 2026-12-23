@@ -1,13 +1,7 @@
 import { FindPage } from "./pages/find";
 import { findSearch } from "./pages/find-search";
-import {
-  createHashHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  lazyRouteComponent,
-  redirect,
-} from "@tanstack/react-router";
+import { createBrowserHistory, parseHref } from "@tanstack/history";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { callQuery } from "./api/query";
 import { queryClient } from "./query-client";
 import { TasksPage, TaskReviewPage, tasksSearch, taskSearch } from "./pages/tasks";
@@ -270,7 +264,12 @@ export const router = createRouter({
       aboutRoute,
     ]),
   ]),
-  history: createHashHistory(),
+  // The page and its search are all after the "#". `createHashHistory` would read the address's own
+  // query into them too, which on a phone names the computer (docs/development.md#手机远程).
+  history: createBrowserHistory({
+    parseLocation: () => parseHref(location.hash.slice(1) || "/", window.history.state),
+    createHref: (href) => `${location.pathname}${location.search}#${href}`,
+  }),
   defaultErrorComponent: RouteError,
 });
 
