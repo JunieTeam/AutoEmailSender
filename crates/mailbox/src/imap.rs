@@ -2,6 +2,7 @@
 //! proxy. Only standard commands, folders opened read-only and messages read with `BODY.PEEK`, so
 //! that nothing changes in the user's mailbox (docs/design.md#桌面端).
 
+use std::fmt::Debug;
 use std::io;
 use std::time::Duration;
 
@@ -10,8 +11,8 @@ use async_imap::imap_proto::{
 };
 use async_imap::types::NameAttribute;
 use async_imap::{Client, Session};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
-use tokio_rustls::client::TlsStream;
 
 use net::Net;
 
@@ -46,7 +47,7 @@ const SENT_NAMES: [&str; 7] = [
 
 /// A logged-in IMAP session.
 pub struct Imap {
-    session: Session<TlsStream<TcpStream>>,
+    session: Session<Box<dyn Stream>>,
     server: Server,
     /// To hide from what the server says.
     secret: String,
@@ -330,23 +331,65 @@ impl Imap {
     }
 }
 
-async fn login(net: &Net, account: &Account) -> Result<Session<TlsStream<TcpStream>>, MailError> {
+/// A connection to the server: plain, or over the app's own TLS or the system's.
+trait Stream: AsyncRead + AsyncWrite + Unpin + Debug + Send + Sync {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Debug + Send + Sync> Stream for T {}
+
+/// Connects to a server that speaks TLS from the start. The app's own TLS leaves out key exchanges
+/// without forward secrecy, the only ones imap.139.com knows, and imap.sina.com but for one it
+/// lacks too: servers turning it down for that are reached with the system's.
+async fn encrypted(net: &Net, server: &Server) -> Result<Box<dyn Stream>, MailError> {
+    let host = &*server.host;
+    let tcp = connect::connect(net, host, server.port).await?;
+    match connect::encrypt(net, host, tcp).await {
+        Err(MailError::Tls { source, .. }) if net::turned_down(&source) => {}
+        tls => return Ok(Box::new(tls?)),
+    }
+    tracing::info!("{host} turned down the app's TLS; trying the system's");
+    let tcp = connect::connect(net, host, server.port).await?;
+    system_tls(net, host, tcp)
+        .await
+        .map(|tls| Box::new(tls) as Box<dyn Stream>)
+        .map_err(|e| MailError::Tls {
+            host: host.into(),
+            source: io::Error::other(e),
+        })
+}
+
+async fn system_tls(
+    net: &Net,
+    host: &str,
+    tcp: TcpStream,
+) -> native_tls::Result<tokio_native_tls::TlsStream<TcpStream>> {
+    let mut tls = native_tls::TlsConnector::builder();
+    tls.min_protocol_version(Some(native_tls::Protocol::Tlsv12));
+    for root in net.roots() {
+        tls.add_root_certificate(native_tls::Certificate::from_der(root)?);
+    }
+    tokio_native_tls::TlsConnector::from(tls.build()?)
+        .connect(host, tcp)
+        .await
+}
+
+async fn login(net: &Net, account: &Account) -> Result<Session<Box<dyn Stream>>, MailError> {
     let server = &account.imap;
-    let tcp = connect::connect(net, &server.host, server.port).await?;
     let client = match server.security {
         Security::Tls => {
-            let mut client = Client::new(connect::encrypt(net, &server.host, tcp).await?);
+            let mut client = Client::new(encrypted(net, server).await?);
             greeting(&mut client).await?;
             client
         }
         Security::Starttls => {
-            let mut client = Client::new(tcp);
+            let mut client = Client::new(connect::connect(net, &server.host, server.port).await?);
             greeting(&mut client).await?;
             client
                 .run_command_and_check_ok("STARTTLS", None)
                 .await
                 .map_err(refused)?;
-            Client::new(connect::encrypt(net, &server.host, client.into_inner()).await?)
+            Client::new(
+                Box::new(connect::encrypt(net, &server.host, client.into_inner()).await?)
+                    as Box<dyn Stream>,
+            )
         }
     };
     let mut session = client
@@ -366,10 +409,7 @@ async fn login(net: &Net, account: &Account) -> Result<Session<TlsStream<TcpStre
     Ok(session)
 }
 
-async fn greeting<T>(client: &mut Client<T>) -> Result<(), MailError>
-where
-    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
-{
+async fn greeting<T: Stream>(client: &mut Client<T>) -> Result<(), MailError> {
     match client.read_response().await {
         Ok(Some(_)) => Ok(()),
         Ok(None) => Err(MailError::Broken(

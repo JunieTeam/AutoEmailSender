@@ -439,7 +439,7 @@ V3 的产品范围和全局决定。
 - 密钥：邮箱授权码、OAuth 令牌和 API Key 存在本地数据库里，只有收发信和调用模型的代码读取：界面拿到的数据里没有，不写进日志，云端备份不带，删除邮箱或模型配置时一起删掉。不用系统钥匙串：应用没有 Apple 签名，每次更新后 macOS 都会弹窗要钥匙串密码。
 - 网络：HTTP 请求和隐藏的 WebView 都跟随系统代理，包括 SOCKS 代理，代理设置改了不用重启应用。收发信也走系统代理（国内连 Gmail 要走代理）：
   - 每次连接时读系统代理：macOS 用 system-configuration 读，Windows 读注册表里的 Internet 设置。连本机的服务器不走代理。自动代理配置（PAC）和代理的例外列表暂不支持：macOS 的例外列表没有不用 unsafe 的读法，常用的代理软件也会自己让内网和国内地址直连。
-  - macOS 有 SOCKS 代理就用 SOCKS5（tokio-socks），否则用 HTTPS 代理的 CONNECT 建隧道；Windows 优先用 HTTP 代理，因为它的 socks 项可能是 SOCKS4。隧道建好后把连接交给 lettre 和 async-imap。SSL/TLS 由我们用 rustls 套上，证书按系统信任的来验（rustls-platform-verifier）；SMTP 的 STARTTLS 用 lettre 自己的升级。已在 Clash 下实测 Gmail 的 SMTP（465、587）和 IMAP。
+  - macOS 有 SOCKS 代理就用 SOCKS5（tokio-socks），否则用 HTTPS 代理的 CONNECT 建隧道；Windows 优先用 HTTP 代理，因为它的 socks 项可能是 SOCKS4。隧道建好后把连接交给 lettre 和 async-imap。SSL/TLS 由我们用 rustls 套上，证书按系统信任的来验（rustls-platform-verifier）；SMTP 的 STARTTLS 用 lettre 自己的升级。新浪和 139 的收信服务器只支持没有前向保密的旧密钥交换，rustls 不支持：服务器因此拒绝握手时，收信改用系统自带的 TLS（至少 1.2）再连一次。已在 Clash 下实测 Gmail 的 SMTP（465、587）和 IMAP。
 - 收发信：lettre 发信，async-imap 收信，mail-parser 解析（支持 GBK 等中文编码）。微软账号用 OAuth 登录，SMTP 不可用时走 Graph 接口。
   - 发信由一个常驻的异步任务负责：按计划发送时间取出到期的已批准邮件，按[轮转](#多邮箱轮转)选好邮箱，一封一封发。批准、重试时立即唤醒它；没有能发的就等到下一封到期或邮箱有余量，最多等一分钟就重新查一次，电脑睡眠唤醒后不会错过。
   - 先登录 SMTP、读好附件，再取得写锁并重新取当前时间，在同一个事务里读出最新批准的内容、核对附件、构造完整 MIME 并标为"发送中"；附件已改则下一轮重新准备，截止已到则保留已批准。标记落盘、SMTP 信封和 `DATA` 回复完成后，开始上传正文前再次检查截止；已到则断开连接，本次没有交出。恢复在一次原子更新中只处理仍为发送中的邮件：有记下的取消原因就取消，没有则恢复已批准，走重排或待处理流程（见[邮件状态](data-model.md#邮件状态)）；恢复领取前的投递证据，已删除的邮箱引用保持为空。开始上传正文后不再因截止恢复。SMTP 返回成功后立即记为已发出，中间不做别的事。读内容和标记放在一起，用户在登录期间改回草稿、改完重新批准的，发出去的是最新批准的内容。这个事务同步写到磁盘（`synchronous=FULL`，macOS 上加 `fullfsync`）：断电丢了这个标记，重启后会再发一次；其他写入不用这样，免得变慢。

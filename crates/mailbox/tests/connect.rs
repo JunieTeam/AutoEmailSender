@@ -8,6 +8,8 @@ use std::borrow::Cow;
 use fakemail::{ADDRESS, Inbox, Pki, SECRET};
 use mailbox::Account;
 use net::Net;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use transport::{MailError, Security, SendError, Sender, Server};
 
 /// A mailbox on fake servers of its own.
@@ -41,6 +43,31 @@ async fn checks_pass_over_tls_and_starttls() {
         transport::check_sending(&net, &me.sender).await.unwrap();
         mailbox::check_receiving(&net, &me).await.unwrap();
     }
+}
+
+/// As imap.sina.com and imap.139.com do, which only know key exchanges the app's own TLS leaves out.
+#[tokio::test]
+async fn a_server_turning_down_the_app_s_tls_is_reached_with_the_system_s() {
+    let pki = fakemail::pki();
+    let net = Net::new(vec![pki.root.clone()]).unwrap();
+    let (mut me, _) = mailbox(&pki, Security::Tls, SECRET).await;
+    let behind = me.imap.port;
+    let picky = TcpListener::bind(("localhost", 0)).await.unwrap();
+    me.imap.port = picky.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut first, _) = picky.accept().await.unwrap();
+        let mut hello = [0; 5];
+        first.read_exact(&mut hello).await.unwrap();
+        // A fatal alert, handshake_failure.
+        first.write_all(&[21, 3, 3, 0, 2, 2, 40]).await.unwrap();
+        let (mut second, _) = picky.accept().await.unwrap();
+        let mut server = TcpStream::connect(("localhost", behind)).await.unwrap();
+        tokio::io::copy_bidirectional(&mut second, &mut server)
+            .await
+            .ok();
+        drop(first);
+    });
+    mailbox::check_receiving(&net, &me).await.unwrap();
 }
 
 #[tokio::test]

@@ -26,7 +26,7 @@ pub struct Net {
 impl Net {
     /// Trusts the system's certificates and `roots`, such as a test server's.
     pub fn new(roots: Vec<CertificateDer<'static>>) -> Result<Net, Box<dyn Error + Send + Sync>> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = crypto();
         let verifier = Verifier::new_with_extra_roots(roots.clone(), provider.clone())?;
         let tls = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()?
@@ -174,7 +174,7 @@ impl rustls::client::danger::ServerCertVerifier for PageCertificate {
             message,
             cert,
             signature,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &crypto().signature_verification_algorithms,
         )
     }
 
@@ -188,12 +188,12 @@ impl rustls::client::danger::ServerCertVerifier for PageCertificate {
             message,
             cert,
             signature,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &crypto().signature_verification_algorithms,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        crypto()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -236,13 +236,37 @@ pub fn pasted_key(pasted: &str) -> String {
         .collect()
 }
 
-/// Whether the server's certificate was the problem rather than the handshake, however deep the
-/// libraries wrapped the TLS error.
+/// The cryptography TLS is done with.
+#[expect(
+    deprecated,
+    reason = "rustls recommends aws-lc-rs for its post-quantum key exchange, which adds 1.4 MB to \
+              the app and which hardly any mail server has yet"
+)]
+pub fn crypto() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// Whether the server's certificate was the problem rather than the handshake.
 pub fn untrusted(e: &(dyn Error + 'static)) -> bool {
+    matches!(tls_error(e), Some(rustls::Error::InvalidCertificate(_)))
+}
+
+/// Whether the server turned the handshake down, as one does that shares no cipher with the app.
+pub fn turned_down(e: &(dyn Error + 'static)) -> bool {
+    matches!(
+        tls_error(e),
+        Some(rustls::Error::AlertReceived(
+            rustls::AlertDescription::HandshakeFailure
+        ))
+    )
+}
+
+/// The TLS error in `e`, however deep the libraries wrapped it.
+fn tls_error<'a>(e: &'a (dyn Error + 'static)) -> Option<&'a rustls::Error> {
     let mut next = Some(e);
     while let Some(e) = next {
-        if let Some(rustls::Error::InvalidCertificate(_)) = e.downcast_ref::<rustls::Error>() {
-            return true;
+        if let Some(e) = e.downcast_ref::<rustls::Error>() {
+            return Some(e);
         }
         // An io::Error's source skips the error it wraps.
         next = match e
@@ -253,7 +277,7 @@ pub fn untrusted(e: &(dyn Error + 'static)) -> bool {
             None => e.source(),
         };
     }
-    false
+    None
 }
 
 #[cfg(test)]

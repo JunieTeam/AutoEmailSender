@@ -80,14 +80,12 @@ impl Site {
             let key =
                 net::rustls::pki_types::PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der())
                     .into();
-            let config = net::rustls::ServerConfig::builder_with_provider(Arc::new(
-                net::rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert.cert.der().clone()], key)
-            .unwrap();
+            let config = net::rustls::ServerConfig::builder_with_provider(net::crypto())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert.cert.der().clone()], key)
+                .unwrap();
             tokio_rustls::TlsAcceptor::from(Arc::new(config))
         });
         let (p, f, v) = (pages.clone(), files.clone(), visits.clone());

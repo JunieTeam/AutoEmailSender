@@ -58,14 +58,12 @@ impl Server {
             let cert = rcgen::generate_simple_self_signed(vec!["cs.pku.edu.cn".into()]).unwrap();
             let key = rustls::pki_types::PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der())
                 .into();
-            let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert.cert.der().clone()], key)
-            .unwrap();
+            let config = rustls::ServerConfig::builder_with_provider(net::crypto())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert.cert.der().clone()], key)
+                .unwrap();
             tokio_rustls::TlsAcceptor::from(Arc::new(config))
         });
         let task = tokio::spawn(async move {

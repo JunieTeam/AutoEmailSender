@@ -44,6 +44,7 @@
 
 - 开发版的数据在仓库的 `.dev-data` 里，应用标识也单独一个（`crates/app/tauri.dev.conf.json`），和装好的应用互不干扰。
 - 查询在编译时按 `.sqlx` 里的元数据检查，不用连数据库；改了 SQL 没重新生成会编译不过。`pnpm check` 借 clippy 那次编译重新生成一份来比较（`tools/check-rust.mjs`），不另外编译。编译时查的空库由 Node 自带的 SQLite 按迁移建好，不用装 sqlx 的命令行工具。
+- 在 Mac 上也能检查只在 Windows 编译的代码，不用等 CI：装好 `cargo-xwin` 和 Homebrew 的 `llvm`，运行 `cargo xwin clippy --target x86_64-pc-windows-msvc --workspace --all-targets -- -D warnings`，`PATH` 里要有 `llvm` 的 `bin`，`CARGO_TARGET_DIR` 另给一个目录。
 - 生成的类型是否最新由 `xtask` 的测试检查。工作区没有文档测试，只跑 `--lib --bins --tests`，省得为每个 library 启动一次 rustdoc。
 - 界面用 TypeScript 7。typescript-eslint 还不支持它，lint 用 oxlint 和它的类型感知规则。界面的测试用 Vitest，要用 DOM 的在文件开头声明 happy-dom 环境。
 - CI 在 macOS 和 Windows 上各跑一遍 `pnpm check`，只做推送后的确认；只改 `docs/`、`site/` 和根目录 Markdown 的推送不跑（`CHANGELOG.md` 除外，它随应用打包）。推送前在本地跑完 `pnpm check`。

@@ -24,8 +24,8 @@ mod imap;
 pub use imap::{Store, imap, imap_on};
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
+use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use tokio_rustls::rustls::{self, ServerConfig};
 
 /// The mailbox the servers accept a login for.
 pub const ADDRESS: &str = "me@example.com";
@@ -86,16 +86,15 @@ fn signed(ca: &Issuer<'_, impl rcgen::SigningKey>, root: CertificateDer<'static>
     valid(&mut leaf, 30);
     let key = KeyPair::generate().unwrap();
     let cert = leaf.signed_by(&key, ca).unwrap();
-    let config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![cert.der().clone()],
-                PrivateKeyDer::Pkcs8(key.serialize_der().into()),
-            )
-            .unwrap();
+    let config = ServerConfig::builder_with_provider(net::crypto())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![cert.der().clone()],
+            PrivateKeyDer::Pkcs8(key.serialize_der().into()),
+        )
+        .unwrap();
     Pki {
         root,
         tls: TlsAcceptor::from(Arc::new(config)),
