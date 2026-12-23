@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Only this page's own code runs, and what it shows and keeps goes nowhere but to the server it
+         came from, named for older Safari, whose 'self' leaves out wss. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' wss://api.auto-email-sender.cn; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
     <title>Auto Email Sender</title>
   </head>
   <body>
