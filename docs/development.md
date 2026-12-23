@@ -387,6 +387,7 @@ GitHub 账号受限、Actions 或 Releases 用不了时，在本机打包，只�
 - 用户输入的东西不丢：
   - 有未保存内容的弹窗和抽屉，点外面、拖选到外面松手、按 Esc 都不直接关闭。
   - 批量审核时切换草稿前先保存。
+  - 边打字边自动保存的（草稿、备注、个人资料）都用 `ui/src/autosave.ts` 的 `useAutosave`：同时只发一份，排队等着的只留最新的，网慢时（手机）也不会越积越多。
   - 离开导师详情（包括换上一位、下一位）前等这一页正在保存的草稿和备注；等的时候保存失败的，先留在原处显示原因，再离开就走，回来时失败的内容还在。
   - 列表的筛选、排序和翻页放进网址（TanStack Router 的 search 参数），返回时还在。
 - 核心发给界面的事件在 `crates/api/src/events.rs` 的 `ui_events!` 里登记名字，并标明手机要不要也收到（`phones` 或 `window`）；Rust 里用 `UiEvent`，界面用 `ui/src/api/events.ts` 的 `listen`，事件名由生成的 `UiEvent` 类型检查。

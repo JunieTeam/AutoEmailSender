@@ -5,6 +5,7 @@ import { ListChecks, Mail, MoreHorizontal, SearchX } from "lucide-react";
 import { BackButton, openSection, useBeforeLeave } from "@/back";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
+import { waitForSaves } from "@/autosave";
 import { refreshTasks } from "@/components/task-cache";
 import { FailureNote } from "@/components/failure";
 import type {
@@ -26,7 +27,7 @@ import { CloudSendDialog } from "@/components/cloud-send";
 import { CreateTaskDialog } from "@/components/create-task";
 import { TaskLetter } from "@/components/task-letter";
 import { dropFactChecks } from "@/components/ai-writing";
-import { type ComposerHandle, waitForSaves } from "@/components/letter-composer";
+import type { ComposerHandle } from "@/components/letter-composer";
 import { Avatar } from "@/components/mentor";
 import { Pager, pageParam } from "@/components/mentor-table";
 import { Notice } from "@/components/notice";

@@ -271,6 +271,7 @@ function Composer({
   const checks = useQuery({
     queryKey: [followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter, mentor.name, mentor.aliases],
     queryFn: () => call(followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter),
+    enabled: last?.status !== "pending",
     placeholderData: keepPreviousData,
     gcTime: 0,
   });

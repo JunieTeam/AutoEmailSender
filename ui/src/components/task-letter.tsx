@@ -4,6 +4,7 @@ import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { DraftEdit, Material, MentorDetail, TaskDraft, TaskSummary } from "@/api/types";
+import { waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
 import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
 import { Attachments } from "@/components/attachments";
@@ -16,7 +17,6 @@ import {
   sameLetter,
   useDraftSave,
   useUploading,
-  waitForSaves,
   type ComposerHandle,
   sendBlocker,
   useProblems,
@@ -100,6 +100,7 @@ export function TaskLetter({
   const checks = useQuery({
     queryKey: ["checkTaskDraft", letter, mentor.name, mentor.aliases],
     queryFn: () => call("checkTaskDraft", letter),
+    enabled: last?.status !== "pending",
     placeholderData: keepPreviousData,
     gcTime: 0,
   });

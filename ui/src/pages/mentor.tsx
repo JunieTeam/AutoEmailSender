@@ -1,4 +1,4 @@
-import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronUp, RotateCcw, Trash2, UserRound } from "lucide-react";
 import { BackButton, useBack, useBeforeLeave } from "@/back";
@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import type { MentorDetail } from "@/api/types";
+import { useAutosave, waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
 import { Confirm } from "@/components/batch-bar";
 import { FailureNote } from "@/components/failure";
@@ -34,7 +35,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { day } from "@/format";
 import { Loading } from "@/components/loading";
 import { pageKey } from "@/page-keys";
-import { waitForSaves } from "@/components/letter-composer";
 import { mentorPage } from "@/pages/mentors";
 
 /** One mentor: the correspondence in the middle, the profile and match analysis on the right (docs/ui.md#页面). */
@@ -563,33 +563,18 @@ function Points({ title, items, marker = "" }: { title: string; items: string[];
   );
 }
 
-/**
- * Saves as the user types. One mentor's saves run one at a time and outlive this page, so the last
- * text wins even after leaving and coming back quickly, and an unsaved note is shown again on return.
- */
 function Note({ id }: { id: number }) {
-  const queryClient = useQueryClient();
   const note = useQuery({
     queryKey: ["getMentor", id],
     queryFn: () => call("getMentor", { id }),
     select: (m) => m.note,
   }).data;
-  const mutationKey = ["setMentorNote", id];
-  const save = useMutation({
-    mutationKey,
-    scope: { id: `setMentorNote:${id}` },
-    mutationFn: (text: string) => call("setMentorNote", { id, note: text }),
-    // The page may be opened again from the cache before it reloads. A load still under way may
-    // have read the note before this save, so it must not land afterwards.
-    onSuccess: async (stored) => {
-      await queryClient.cancelQueries({ queryKey: ["getMentor", id] });
-      queryClient.setQueryData<MentorDetail>(["getMentor", id], (m) => m && { ...m, note: stored });
-    },
+  const { save, last } = useAutosave<string, string | null, MentorDetail>({
+    mutationKey: ["setMentorNote", id],
+    persist: (text) => call("setMentorNote", { id, note: text }),
+    queryKey: ["getMentor", id],
+    store: (m, stored) => m && { ...m, note: stored },
   });
-  const last = useMutationState<MutationState<string | null, Error, string>>({
-    filters: { mutationKey },
-    select: (m) => m.state,
-  }).at(-1);
   const [text, setText] = useState(() => (last && last.status !== "success" ? (last.variables ?? "") : (note ?? "")));
   // Written elsewhere, such as by an Agent or an import: shown as it is now.
   const changed = useChangedElsewhere(note, last, (a, b) => a === b);

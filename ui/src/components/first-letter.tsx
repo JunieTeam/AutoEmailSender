@@ -175,8 +175,10 @@ function Composer({
     // The names too, which the check reads from the mentor, so that one edited is checked anew.
     queryKey: ["checkFirstDraft", letter, mentor.name, mentor.aliases, mentor.contact],
     queryFn: () => call("checkFirstDraft", letter),
+    // Checked as each save is done, so that checks keep up with the typing as the saves do.
+    enabled: last?.status !== "pending",
     placeholderData: keepPreviousData,
-    // Checked again as the user types; what an earlier text had is of no more use.
+    // What an earlier text had is of no more use.
     gcTime: 0,
   });
   const address = mentor.emails.at(0);

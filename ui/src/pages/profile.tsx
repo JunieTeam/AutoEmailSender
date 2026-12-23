@@ -1,7 +1,8 @@
-import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
+import { useAutosave } from "@/autosave";
 import { FailureNote } from "@/components/failure";
 import type { Profile, ProfileForm } from "@/api/types";
 import { Field } from "@/components/form";
@@ -30,30 +31,20 @@ export function ProfileSection() {
 const mutationKey = ["updateProfile"];
 
 /**
- * Saves as the user types. A save carries the field typed and those not saved yet, never one saved
- * already, so that what an Agent saved meanwhile stays and shows. Saves run one at a time and
- * outlive this page, so the last text wins even after leaving and coming back quickly, and unsaved
- * text is shown again on return. `basic` leaves out the rewrite preference, as the first-run guide
- * does.
+ * A save carries the field typed and those not saved yet, never one saved already, so that what an
+ * Agent saved meanwhile stays and shows. `basic` leaves out the rewrite preference, as the first-run
+ * guide does.
  */
 export function ProfileFields({ basic = false }: { basic?: boolean }) {
   const queryClient = useQueryClient();
   // Read here, not passed in, so that a render sees the profile and the saves at the same moment.
   const profile = useQuery(callQuery("getProfile")).data;
-  const save = useMutation({
+  const { save, last } = useAutosave<ProfileForm, Profile>({
     mutationKey,
-    scope: { id: "updateProfile" },
-    mutationFn: (f: ProfileForm) => call("updateProfile", f),
-    // A load still under way may have read the profile before this save, so it must not land afterwards.
-    onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: ["getProfile"] });
-      queryClient.setQueryData<Profile>(["getProfile"], saved);
-    },
+    persist: (form) => call("updateProfile", form),
+    queryKey: ["getProfile"],
+    store: (_, saved) => saved,
   });
-  const last = useMutationState<MutationState<Profile, Error, ProfileForm>>({
-    filters: { mutationKey },
-    select: (m) => m.state,
-  }).at(-1);
   // As every save carries what is not saved yet, the last one has all of it.
   const unsaved = (last?.status === "success" ? undefined : last?.variables) ?? {};
   // The text as typed on this visit, which the profile holds trimmed.

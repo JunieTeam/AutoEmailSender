@@ -1,5 +1,4 @@
 import {
-  type QueryClient,
   type MutationState,
   skipToken,
   useMutation,
@@ -11,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { Paperclip, Send, TriangleAlert } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef } from "react";
 import { call, failureOf, UiError } from "@/api/call";
+import { useAutosave } from "@/autosave";
 import { logUiError } from "@/ui-errors";
 import { FailureNote } from "@/components/failure";
 import type {
@@ -31,7 +31,7 @@ import { fileSize } from "@/format";
 import { uploadMaterial } from "@/material";
 import { countProblems } from "@/telemetry";
 
-/** Saves outlive the composer and run in order; approval shares their scope and waits for them. */
+/** Saves a draft as it is written; approval shares the saves' scope and waits for them. */
 export function useDraftSave<Edit, Saved>(
   operation: string,
   query: string,
@@ -39,39 +39,11 @@ export function useDraftSave<Edit, Saved>(
   persist: (edit: Edit) => Promise<Saved>,
   draftId?: number,
 ) {
-  const queryClient = useQueryClient();
-  const mutationKey = draftId === undefined ? [operation, mentorId] : [operation, mentorId, draftId];
-  const scope = { id: mutationKey.join(" ") };
-  const save = useMutation({
-    mutationKey,
-    scope,
-    mutationFn: persist,
-    onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: [query, mentorId] });
-      queryClient.setQueryData([query, mentorId], saved);
-    },
-  });
-  const last = useMutationState<MutationState<Saved, Error, Edit>>({
-    filters: { mutationKey },
-    select: (m) => m.state,
-  }).at(-1);
-  return { save, last, scope, flush: () => waitForSaves(queryClient, mutationKey) };
-}
-
-/** A failed save keeps batch navigation on the current draft. */
-export function waitForSaves(client: QueryClient, mutationKey: readonly unknown[], rejectError = true): Promise<void> {
-  const cache = client.getMutationCache();
-  return new Promise((resolve, reject) => {
-    function check() {
-      const mutations = cache.findAll({ mutationKey });
-      if (mutations.some((m) => m.state.status === "pending")) return;
-      stop();
-      const last = mutations.at(-1);
-      if (rejectError && last?.state.status === "error") reject(last.state.error);
-      else resolve();
-    }
-    const stop = cache.subscribe(check);
-    check();
+  return useAutosave<Edit, Saved>({
+    mutationKey: draftId === undefined ? [operation, mentorId] : [operation, mentorId, draftId],
+    persist,
+    queryKey: [query, mentorId],
+    store: (_, saved) => saved,
   });
 }
 
@@ -266,7 +238,7 @@ export function AttachMenu({
   onAttach: (material: Material) => void;
   mentorId: number;
   kind: DraftKind;
-  onPrepare: () => Promise<FirstDraft | ReplyDraft | FollowUpDraft | null>;
+  onPrepare: () => Promise<FirstDraft | ReplyDraft | FollowUpDraft | null | undefined>;
   onUploaded?: () => void;
   task?: TaskEmail;
 }) {

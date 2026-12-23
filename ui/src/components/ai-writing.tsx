@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
+import { waitForSaves } from "@/autosave";
 import type {
   FactCheck,
   Failure,
@@ -29,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { changes } from "@/diff";
 import { Changes } from "@/components/changes";
-import { waitForSaves } from "@/components/letter-composer";
 import { letterText } from "@/letter";
 
 // AI writing in a composer (docs/ui.md#交互).
