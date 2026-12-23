@@ -34,7 +34,6 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install sqlx-cli --version 0.9.0 --no-default-features --features sqlite,sqlx-toml --locked
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

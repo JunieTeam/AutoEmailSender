@@ -1,43 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync } from "node:fs";
+// Clippy over the whole workspace, which compiles every query on the way, and whether .sqlx says
+// of them what the migrations do now.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { describeQueries, prepared, queryFiles } from "./sqlx.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-function cargo(args, env = process.env, capture = false) {
-  const result = spawnSync("cargo", args, {
-    cwd: root,
-    env,
-    encoding: "utf8",
-    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
-  return result.stdout;
-}
-
-const metadata = JSON.parse(cargo(["metadata", "--no-deps", "--format-version=1"], process.env, true));
-// Beside this checkout's target/sqlx.db: checkouts sharing a CARGO_TARGET_DIR check at the same time.
-const generated = join(root, "target", "sqlx-check");
-rmSync(generated, { recursive: true, force: true });
-mkdirSync(generated, { recursive: true });
-
-// Like SQLx CLI, touch target roots so even an unchanged project expands every query macro.
-// Stable Rust does not track the environment read by these macros for incremental compilation.
-const now = new Date();
-const sources = new Set(metadata.packages.flatMap((p) => p.targets.map((t) => t.src_path)));
-for (const source of sources) utimesSync(source, now, now);
-
-cargo(["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], {
-  ...process.env,
-  SQLX_OFFLINE: "false",
-  SQLX_OFFLINE_DIR: generated,
-  DATABASE_URL: "sqlite:target/sqlx.db",
-});
-
-const prepared = join(root, ".sqlx");
-const queryFiles = (dir) => readdirSync(dir).filter((name) => /^query-.*\.json$/.test(name)).sort();
+const generated = describeQueries(["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]);
 const expected = queryFiles(prepared);
 const actual = queryFiles(generated);
 if (!isDeepStrictEqual(expected, actual)) {

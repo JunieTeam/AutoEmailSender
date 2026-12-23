@@ -7,10 +7,9 @@
     "dev": "tauri dev --config crates/app/tauri.agent.conf.json --config crates/app/tauri.dev.conf.json",
     "package": "tauri build --config crates/app/tauri.agent.conf.json",
     "preview": "cargo xtask web",
-    "check": "cargo fmt --check && pnpm sqlx:db && node tools/check-rust.mjs && cargo test --workspace --lib --bins --tests && pnpm --dir ui check",
+    "check": "cargo fmt --check && node tools/check-rust.mjs && cargo test --workspace --lib --bins --tests && pnpm --dir ui check",
     "fmt": "cargo fmt && pnpm --dir ui exec prettier --write .",
-    "sqlx:db": "node -e \"require('node:fs').mkdirSync('target', { recursive: true })\" && cargo sqlx database reset -y --source crates/db/migrations -D sqlite:target/sqlx.db",
-    "sqlx": "pnpm sqlx:db && cargo sqlx prepare --workspace -D sqlite:target/sqlx.db -- --all-targets"
+    "sqlx": "node tools/sqlx.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4"
