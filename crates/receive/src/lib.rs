@@ -92,9 +92,9 @@ impl Receiver {
     }
 }
 
-/// Receives from every mailbox now and then, for as long as the app runs; `changed` is called
-/// after a round changed what the UI shows.
-pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, changed: impl Fn(Vec<NewReply>)) {
+/// Receives from every mailbox now and then, for as long as the app runs; `ended` is called with
+/// the replies each round brought.
+pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, ended: impl Fn(Vec<NewReply>)) {
     let shared = &receiver.0;
     loop {
         // Before taking the lock, so that a hold asked for meanwhile still stops the round.
@@ -113,16 +113,12 @@ pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, changed: impl Fn(
                     received_at: Some(db::now()),
                     error: None,
                 });
-                if r.changed {
-                    changed(r.replies);
-                }
                 if r.more { SOON } else { ROUND }
             }
             // Only someone receiving now hears of it; the database is likely to work again in a
             // while.
             Some(Err(e)) => {
                 tracing::error!("receive: {e}");
-                changed(r.replies);
                 shared
                     .ended
                     .send_modify(|ended| ended.error = Some(Arc::new(e)));
@@ -130,11 +126,9 @@ pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, changed: impl Fn(
             }
             // Stopped for a mailbox to change, perhaps after storing mail. Every write is safe to
             // stop at, and the next round starts once the change is made.
-            None => {
-                changed(r.replies);
-                continue;
-            }
+            None => Duration::ZERO,
         };
+        ended(r.replies);
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = shared.wake.notified() => {}
@@ -145,8 +139,6 @@ pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, changed: impl Fn(
 /// What a round of receiving did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Round {
-    /// Mail was stored, emails' states changed, or a mailbox's receiving failed or recovered.
-    pub changed: bool,
     /// Mentors are still to be looked up.
     pub more: bool,
     pub replies: Vec<NewReply>,
@@ -181,14 +173,13 @@ async fn receive_all(
                     replies = round.replies.len() - replies,
                     "received"
                 );
-                round.changed |= mailbox::received(db, id).await?;
+                mailbox::received(db, id).await?;
             }
             Err(Error::Mail(e)) => {
                 tracing::warn!(mailbox = id, diagnostic = e.diagnostic(), "receive: {e}");
                 let refused = matches!(e, MailError::Login { .. } | MailError::Refused { .. });
                 mailbox::receive_failed(db, id, &e.failure(), refused.then_some(now + REFUSED))
                     .await?;
-                round.changed = true;
             }
             Err(Error::Db(e)) => return Err(e),
         }
@@ -517,13 +508,8 @@ impl Session<'_> {
                     email::sent_copy(&mut tx, id, &headers.recipients, sent_at, self.now).await?;
                 from_cloud(&mut tx, &found).await?;
                 tx.commit().await?;
-                match found {
-                    SentCopy::Foreign => {}
-                    SentCopy::Own => return Ok(Plan::Skip),
-                    SentCopy::Confirmed | SentCopy::FromCloud(_) => {
-                        self.round.changed = true;
-                        return Ok(Plan::Skip);
-                    }
+                if !matches!(found, SentCopy::Foreign) {
+                    return Ok(Plan::Skip);
                 }
             }
             let mentors = self.mentors_at(&headers.recipients).await?;
@@ -644,14 +630,7 @@ impl Session<'_> {
         .await?;
         from_cloud(&mut tx, &found).await?;
         tx.commit().await?;
-        Ok(match found {
-            SentCopy::Foreign => false,
-            SentCopy::Own => true,
-            SentCopy::Confirmed | SentCopy::FromCloud(_) => {
-                self.round.changed = true;
-                true
-            }
-        })
+        Ok(!matches!(found, SentCopy::Foreign))
     }
 
     async fn store(
@@ -690,10 +669,7 @@ impl Session<'_> {
         .fetch_optional(&mut *tx)
         .await?;
         let id = match inserted {
-            Some(id) => {
-                self.round.changed = true;
-                id
-            }
+            Some(id) => id,
             // Stored meanwhile, such as from the other folder in this round.
             None => match existing(&mut tx, self.mailbox_id, headers, at).await? {
                 Some(id) => id,
@@ -743,7 +719,6 @@ impl Session<'_> {
             .execute(&mut *tx)
             .await?;
             if linked.rows_affected() == 1 {
-                self.round.changed = true;
                 mentor::assign_mailbox(tx, mentor, self.mailbox_id).await?;
                 email::follow_up::cancel_replied(tx, mentor, self.now).await?;
             }
@@ -836,7 +811,6 @@ impl Session<'_> {
             }
         }
         tx.commit().await?;
-        self.round.changed |= marked > 0;
         Ok(())
     }
 }

@@ -29,10 +29,8 @@ export function AccountSection() {
   const account = useAccount();
   const [dialog, setDialog] = useState<AccountMode | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const queryClient = useQueryClient();
   const logout = useMutation({
     mutationFn: () => call("logoutAccount", {}),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["getAccount"] }),
   });
   const state = account.data;
   return (
@@ -219,7 +217,11 @@ function endOf(until: number): string {
 
 /** Inviting is per account like Plus; filling in a friend's code is open for a week after registering. */
 function InviteRow({ email }: { email: string }) {
-  const invite = useQuery({ queryKey: ["getInvite", email], queryFn: () => call("getInvite", {}) });
+  const invite = useQuery({
+    queryKey: ["getInvite", email],
+    queryFn: () => call("getInvite", {}),
+    meta: { kept: true },
+  });
   const now = useNow();
   const refreshPlus = useRefreshPlus(email);
   const queryClient = useQueryClient();
@@ -351,18 +353,14 @@ function RedeemDialog({ submit, onClose }: { submit: (code: string) => Promise<v
 function DeleteDialog({ email, onClose }: { email: string; onClose: () => void }) {
   const [password, setPassword] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
-  const queryClient = useQueryClient();
   const now = useNow();
-  // What is given up, as last read; the tracking status holds Plus and the packs alike.
-  const tracking = useQuery({ queryKey: ["getTracking", email], queryFn: () => call("getTracking", {}) });
+  // What is given up, as last read.
+  const plus = usePlus(email);
   const remove = useMutation({
     mutationFn: () => call("deleteAccount", { email, password }),
-    // A session found to have run out turns the section to "expired"; a deletion, to logged out.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["getAccount"] }),
   });
-  const read = tracking.data?.account;
   // A read that failed keeps the last data, which must not stand in for it.
-  const server = !tracking.error && read?.kind === "read" ? read : null;
+  const server = plus.error ? undefined : plus.data;
   const kept = [
     server?.plusUntil != null && server.plusUntil > now && `Plus 到${day(server.plusUntil)}`,
     server && server.tracking.packLeft > 0 && `额度包还剩 ${server.tracking.packLeft} 封`,
@@ -402,13 +400,11 @@ function DeleteDialog({ email, onClose }: { email: string; onClose: () => void }
                   。本机的数据不受影响。
                 </p>
                 {/* What is given up is shown before the password counts. */}
-                {tracking.error || read?.kind === "unreadable" ? (
+                {plus.error ? (
                   <FailureNote
                     className="text-destructive"
                     lead="Plus 和额度包未能读取："
-                    failure={
-                      read?.kind === "unreadable" ? { message: read.reason, details: null } : failureOf(tracking.error)
-                    }
+                    failure={failureOf(plus.error)}
                   />
                 ) : !server ? (
                   <p className="text-muted-foreground">正在读取 Plus 和额度包…</p>

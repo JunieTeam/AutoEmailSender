@@ -66,11 +66,11 @@ export function MentorDialog<T>({
   action: string;
   initial: MentorForm;
   save: (form: MentorForm) => Promise<T>;
-  onSaved: (result: T) => void | Promise<void>;
+  onSaved: (result: T) => void;
   onClose: () => void;
 }) {
   const [form, setForm] = useState(initial);
-  const mutation = useMutation({ mutationFn: save, onSuccess: onSaved });
+  const mutation = useMutation({ mutationFn: save });
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const nameRef = useRef<HTMLInputElement>(null);
   return (
@@ -80,7 +80,8 @@ export function MentorDialog<T>({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            mutation.mutate(form);
+            // Once the page behind shows it.
+            mutation.mutate(form, { onSuccess: onSaved });
           }}
         >
           <DialogHeader>{title}</DialogHeader>

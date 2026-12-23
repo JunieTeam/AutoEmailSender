@@ -70,14 +70,14 @@ export function StatsPage() {
     return () => clearInterval(timer);
   }, [now, navigate]);
   const contact = useQuery({
-    queryKey: ["stats", "contact", range, now, timezone, page],
+    queryKey: ["contactStats", range, now, timezone, page],
     queryFn: () => call("contactStats", { ...period, page }),
     // Turning a page of schools keeps the rest in place; another range is drawn afresh.
     placeholderData: (previous, last) =>
-      last?.queryKey[2] === range && last.queryKey[3] === now ? previous : undefined,
+      last?.queryKey[1] === range && last.queryKey[2] === now ? previous : undefined,
   });
-  const mentors = useQuery({ queryKey: ["stats", "mentors"], queryFn: () => call("mentorStats", {}) });
-  const usage = useQuery({ queryKey: ["stats", "tokens", period], queryFn: () => call("tokenStats", period) });
+  const mentors = useQuery(callQuery("mentorStats"));
+  const usage = useQuery({ queryKey: ["tokenStats", period], queryFn: () => call("tokenStats", period) });
   const search = useSearch({ from: "/stats" });
   const callsInput = {
     ...period,
@@ -86,7 +86,7 @@ export function StatsPage() {
     page: search.callPage ?? 1,
   };
   const calls = useQuery({
-    queryKey: ["stats", "calls", callsInput],
+    queryKey: ["listModelCalls", callsInput],
     queryFn: () => call("listModelCalls", callsInput),
     enabled: search.calls === true,
     placeholderData: keepPreviousData,

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import { listen } from "@/api/events";
 import {
@@ -22,9 +22,6 @@ import { errorMessage } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { startupFailure } from "@/api/app";
 import type { MatchFinished, DraftsFinished, CrawlFinished } from "@/api/types";
-import { refreshTasks } from "@/components/task-cache";
-import { refreshMentors, refreshReplyOutcomes } from "@/components/mentor";
-import { refreshTodos } from "@/components/todos";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
@@ -36,9 +33,8 @@ import { UpdateEntry } from "@/components/update";
 import { LayerSteps, openSection } from "@/back";
 import { desktop, dragsWindow, titleBar } from "@/host";
 import { useBackground } from "@/pages/background";
-import { refreshCrawls } from "@/pages/crawls";
 import { findSearch } from "@/pages/find-search";
-import { refreshChanged } from "@/query-client";
+import { changed } from "@/query-client";
 
 const NAV = [
   { to: "/mentors", label: "导师", icon: Users },
@@ -86,8 +82,7 @@ function useOpenSection() {
 const SEARCH_KEY = navigator.userAgent.includes("Mac") ? "metaKey" : "ctrlKey";
 
 export function Shell() {
-  const failure = useQuery({ queryKey: ["startupFailure"], queryFn: startupFailure, staleTime: Infinity });
-  const queryClient = useQueryClient();
+  const failure = useQuery({ queryKey: ["startupFailure"], queryFn: startupFailure, staleTime: "static" });
   const [completed, setCompleted] = useState<string | null>(null);
   const router = useRouter();
   const pathname = useLocation({ select: (l) => l.pathname });
@@ -111,88 +106,35 @@ export function Shell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [router, pathname]);
+  // docs/development.md#界面: one signal has everything on screen read again, whatever changed. The
+  // clock alone changes some of it, such as a mailbox's pause coming to its end.
   useEffect(() => {
-    const crawlChanged = listen("crawl-changed", () => refreshCrawls(queryClient));
-    const crawlFinished = listen<CrawlFinished>("crawl-finished", ({ payload: p }) => {
-      refreshCrawls(queryClient);
-      setCompleted(p.message);
-    });
-    const stop = listen("matching-changed", () => refreshMentors(queryClient));
-    const done = listen<MatchFinished>("matching-finished", ({ payload: p }) => {
-      refreshMentors(queryClient);
-      setCompleted(`匹配度分析完成：分析了 ${p.analyzed} 位${p.failed > 0 ? `，失败 ${p.failed} 位` : ""}`);
-    });
-    // A sent email changes its mentor's correspondence and contact status as well as its task.
-    const sendingChanged = listen("sending-changed", () => {
-      refreshMentors(queryClient);
-      // The official server's pauses come back with what it sent.
-      void queryClient.invalidateQueries({ queryKey: ["listMailboxes"] });
-    });
-    // Opens and registrations show on letters, in the contact column and in the filters.
-    const trackingChanged = listen("tracking-changed", () => {
-      refreshMentors(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["getTracking"] });
-    });
-    const accountChanged = listen("account-changed", () => queryClient.invalidateQueries({ queryKey: ["getAccount"] }));
-    const tasksChanged = listen("tasks-changed", () => refreshTasks(queryClient));
-    const repliesChanged = listen("reply-processing-changed", () => refreshReplyOutcomes(queryClient));
-    const todosChanged = listen("todos-changed", () => refreshTodos(queryClient));
-    const updateChanged = listen("update-changed", () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["updateStatus"] }),
-        queryClient.invalidateQueries({ queryKey: ["serviceOutdated"] }),
-      ]),
-    );
-    const draftsDone = listen<DraftsFinished>("drafts-finished", ({ payload: p }) => {
-      refreshTasks(queryClient);
-      setCompleted(`任务“${p.name}”的草稿已生成：${p.generated} 封，失败 ${p.failed} 封`);
-    });
+    const stop = listen("changed", changed);
+    const minutely = setInterval(changed, 60_000);
     return () => {
-      void crawlChanged.then((f) => f());
-      void crawlFinished.then((f) => f());
-      void sendingChanged.then((f) => f());
-      void trackingChanged.then((f) => f());
-      void accountChanged.then((f) => f());
-      void tasksChanged.then((f) => f());
-      void repliesChanged.then((f) => f());
-      void todosChanged.then((f) => f());
-      void updateChanged.then((f) => f());
-      void draftsDone.then((f) => f());
+      clearInterval(minutely);
       void stop.then((f) => f());
-      void done.then((f) => f());
     };
-  }, [queryClient]);
+  }, []);
+  useEffect(() => {
+    const stops = [
+      listen<CrawlFinished>("crawl-finished", ({ payload: p }) => setCompleted(p.message)),
+      listen<MatchFinished>("matching-finished", ({ payload: p }) =>
+        setCompleted(`匹配度分析完成：分析了 ${p.analyzed} 位${p.failed > 0 ? `，失败 ${p.failed} 位` : ""}`),
+      ),
+      listen<DraftsFinished>("drafts-finished", ({ payload: p }) =>
+        setCompleted(`任务“${p.name}”的草稿已生成：${p.generated} 封，失败 ${p.failed} 封`),
+      ),
+    ];
+    return () => {
+      for (const stop of stops) void stop.then((f) => f());
+    };
+  }, []);
   useEffect(() => {
     if (!completed) return undefined;
     const timer = setTimeout(() => setCompleted(null), 6000);
     return () => clearTimeout(timer);
   }, [completed]);
-  // New mail may change any mentor's correspondence and contact status, and a mailbox may have
-  // failed to receive or recovered.
-  useEffect(() => {
-    const stop = listen("received", () => {
-      refreshMentors(queryClient);
-      for (const key of ["listMailboxes", "receiveStatus"]) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
-      }
-    });
-    return () => void stop.then((unlisten) => unlisten());
-  }, [queryClient]);
-  // What an Agent or a phone did may touch anything on screen, but for what is kept while its dialog
-  // is open. An Agent often calls many operations in a row, so refresh at most twice a second while
-  // it works.
-  useEffect(() => {
-    let waiting = false;
-    const stop = listen("called-elsewhere", () => {
-      if (waiting) return;
-      waiting = true;
-      setTimeout(() => {
-        waiting = false;
-        void refreshChanged();
-      }, 500);
-    });
-    return () => void stop.then((unlisten) => unlisten());
-  }, []);
   // docs/ui.md#动效: another page fades in.
   const page = useRouterState({ select: (s) => s.matches[1]?.routeId });
   const toSection = useOpenSection();
@@ -380,7 +322,7 @@ function UnreadBadge({ className }: { className?: string }) {
  * nothing goes wrong while they do. Generation adds to them in the background.
  */
 function ReviewCount({ className }: { className?: string }) {
-  const count = useQuery({ ...callQuery("reviewCount"), refetchInterval: 3000 });
+  const count = useQuery(callQuery("reviewCount"));
   if (!count.isError && !count.data) return null;
   const failed = count.isError ? `待审核数量读取失败：${errorMessage(count.error)}` : undefined;
   return (

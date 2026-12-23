@@ -35,9 +35,8 @@ impl Tracker {
     }
 }
 
-/// Keeps tracking in step with the server, at once when who is logged in changes, calling
-/// `changed` when what the UI shows may differ.
-pub async fn run(ctx: std::sync::Arc<Context>, changed: impl Fn()) {
+/// Keeps tracking in step with the server, at once when who is logged in changes.
+pub async fn run(ctx: std::sync::Arc<Context>) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut account = ctx.account.subscribe();
@@ -51,44 +50,36 @@ pub async fn run(ctx: std::sync::Arc<Context>, changed: impl Fn()) {
                 false
             }
         };
-        let mut attempts = 0;
         // Before it asks the server anything, a round the database cuts short runs again.
         let result = until_saved(&ctx.writes, "email tracking synchronization", || {
-            attempts += 1;
             sync(&ctx, full, crate::now())
         })
         .await;
-        match result {
-            // A try cut short may have written some down.
-            Ok(synced) if synced || attempts > 1 => changed(),
-            Ok(_) => {}
-            Err(error) => {
-                tracing::warn!(
-                    error = error.message(),
-                    "email tracking synchronization failed"
-                );
-                changed();
-            }
+        if let Err(error) = result {
+            tracing::warn!(
+                error = error.message(),
+                "email tracking synchronization failed"
+            );
         }
     }
 }
 
 /// Registers what went out with a tracking image and, when `full`, reads the quota and fetches
-/// the opens, all as the login saved at the start; true when what the UI shows changed. A failure
-/// of the server or of reaching it is kept for that login, until one succeeds; what the server
-/// answered is written down in place while the database cannot be written.
-pub async fn sync(ctx: &Context, full: bool, now: i64) -> Result<bool, account::Error> {
+/// the opens, all as the login saved at the start. A failure of the server or of reaching it is
+/// kept for that login, until one succeeds; what the server answered is written down in place
+/// while the database cannot be written.
+pub async fn sync(ctx: &Context, full: bool, now: i64) -> Result<(), account::Error> {
     let login = match account::saved_login(&ctx.db).await {
         // Paused, not failing, until the terms are agreed to.
-        Ok(login) if login.terms_outdated => return Ok(false),
+        Ok(login) if login.terms_outdated => return Ok(()),
         Ok(login) => login,
-        Err(account::Error::SignedOut) => return Ok(false),
+        Err(account::Error::SignedOut) => return Ok(()),
         Err(error) => return Err(error),
     };
     if !email::tracking::wanted(&mut *ctx.db.acquire().await?, &login.email, now - RETENTION)
         .await?
     {
-        return Ok(false);
+        return Ok(());
     }
     let result = exchange(ctx, &login, full, now).await;
     // The database's own failures show while they are waited for.
@@ -96,27 +87,27 @@ pub async fn sync(ctx: &Context, full: bool, now: i64) -> Result<bool, account::
         return result;
     }
     let failure = result.as_ref().err().map(account::Error::message);
-    let recovered = until_saved(&ctx.writes, "note email tracking synchronization", || {
+    until_saved(&ctx.writes, "note email tracking synchronization", || {
         noted(ctx, &login, failure.as_deref(), full, now)
     })
     .await?;
-    result.map(|changed| changed || recovered)
+    result
 }
 
 /// Keeps why synchronizing failed for the login that failed, or clears it once a full one
-/// succeeded; whether it was cleared.
+/// succeeded.
 async fn noted(
     ctx: &Context,
     login: &account::Login,
     failure: Option<&str>,
     full: bool,
     now: i64,
-) -> Result<bool, account::Error> {
+) -> Result<(), account::Error> {
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
     if !login.is_saved(&mut tx).await? {
-        return Ok(false);
+        return Ok(());
     }
-    let recovered = match failure {
+    match failure {
         Some(message) => {
             sqlx::query!(
                 r#"UPDATE account SET tracking_failed_at = coalesce(tracking_failed_at, ?),
@@ -126,7 +117,6 @@ async fn noted(
             )
             .execute(&mut *tx)
             .await?;
-            false
         }
         None if full => {
             sqlx::query!(
@@ -134,14 +124,12 @@ async fn noted(
                 WHERE tracking_error IS NOT NULL"#
             )
             .execute(&mut *tx)
-            .await?
-            .rows_affected()
-                > 0
+            .await?;
         }
-        None => false,
-    };
+        None => {}
+    }
     tx.commit().await?;
-    Ok(recovered)
+    Ok(())
 }
 
 async fn exchange(
@@ -149,16 +137,15 @@ async fn exchange(
     login: &account::Login,
     full: bool,
     now: i64,
-) -> Result<bool, account::Error> {
+) -> Result<(), account::Error> {
     let db = &ctx.db;
     let writes = &ctx.writes;
     // Before the server is asked anything, the round runs again should the database fail; after,
     // the database is waited for in place throughout, so as not to ask the server again.
-    let mut changed =
-        email::tracking::expire(&mut *db.acquire().await?, now - REGISTER_WITHIN).await?;
+    email::tracking::expire(&mut *db.acquire().await?, now - REGISTER_WITHIN).await?;
     if full {
         let account = ctx.account.account(db, login).await?;
-        changed |= until_saved(writes, "note the tracking quota", || {
+        until_saved(writes, "note the tracking quota", || {
             note(db, login, account.plus_until, &account.tracking)
         })
         .await?;
@@ -188,10 +175,9 @@ async fn exchange(
             record_registered(ctx, login, &registered, now)
         })
         .await?;
-        changed = true;
     }
     if !full {
-        return Ok(changed);
+        return Ok(());
     }
     // As one read, as the user may log out or in meanwhile.
     let mut after = until_saved(writes, "read the tracking revision", || async {
@@ -225,9 +211,8 @@ async fn exchange(
             record_opens(ctx, login, &page)
         })
         .await?;
-        changed |= !page.opens.is_empty();
         if !page.more {
-            return Ok(changed);
+            return Ok(());
         }
         after = page.revision;
     }
@@ -287,29 +272,26 @@ fn available(tracking: &Quota) -> u32 {
     tracking.limit.saturating_sub(tracking.used) + tracking.pack_left
 }
 
-/// Notes when Plus ends and the tracking quota, as the server just answered `login`; true when
-/// they differ from what was noted.
+/// Notes when Plus ends and the tracking quota, as the server just answered `login`.
 pub(crate) async fn note(
     db: &sqlx::SqlitePool,
     login: &account::Login,
     plus_until: Option<i64>,
     tracking: &Quota,
-) -> Result<bool, account::Error> {
+) -> Result<(), account::Error> {
     let left = available(tracking);
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     same_login(&mut tx, login).await?;
-    let changed = sqlx::query!(
+    sqlx::query!(
         r#"UPDATE account SET tracking_left = ?1, tracking_until = ?2
         WHERE tracking_left IS NOT ?1 OR tracking_until IS NOT ?2"#,
         left,
         plus_until
     )
     .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        > 0;
+    .await?;
     tx.commit().await?;
-    Ok(changed)
+    Ok(())
 }
 
 #[derive(Serialize, TS)]
@@ -319,52 +301,16 @@ pub struct Status {
     pub enabled: bool,
     /// Why synchronizing last failed, until it succeeds again.
     pub failure: Option<String>,
-    /// The account's Plus and quota on the server; None while logged out.
-    pub account: Option<Remote>,
-}
-
-#[derive(Serialize, TS)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-#[ts(rename = "TrackingAccount")]
-pub enum Remote {
-    Read {
-        plus_until: Option<i64>,
-        tracking: Quota,
-    },
-    Unreadable {
-        reason: String,
-    },
 }
 
 pub async fn get_tracking(ctx: &Context, _: Nothing) -> Result<Status, CallError> {
-    let row = sqlx::query!(
-        r#"SELECT p.email_tracking AS "enabled: bool", a.tracking_error
+    Ok(sqlx::query_as!(
+        Status,
+        r#"SELECT p.email_tracking AS "enabled: bool", a.tracking_error AS failure
         FROM profile p LEFT JOIN account a"#
     )
     .fetch_one(&ctx.db)
-    .await?;
-    let account = match account::saved_login(&ctx.db).await {
-        Ok(login) => Some(match read(ctx, &login).await {
-            Ok(account) => Remote::Read {
-                plus_until: account.plus_until,
-                tracking: account.tracking,
-            },
-            Err(error) => Remote::Unreadable {
-                reason: error.message(),
-            },
-        }),
-        Err(account::Error::SignedOut) => None,
-        Err(error) => return Err(error.into()),
-    };
-    Ok(Status {
-        enabled: row.enabled,
-        failure: row.tracking_error,
-        account,
-    })
+    .await?)
 }
 
 /// The account on the server as `login`, noting its Plus and quota.

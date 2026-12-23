@@ -30,6 +30,7 @@ export function useAutosave<Edit, Saved, Cached = Saved>({
   const save = useMutation({
     mutationKey,
     scope,
+    meta: { quiet: true },
     mutationFn: async (edit: Edit): Promise<Saved | undefined> => {
       if (queryClient.getMutationCache().findAll({ mutationKey }).at(-1)?.state.variables !== edit) return undefined;
       const saved = await persist(edit);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import type { TiptapEditorHTMLElement } from "@tiptap/react";
 import { act, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,6 +24,7 @@ import { MergeDialog } from "./merge-dialog";
 import { dropDrafts } from "./mentor";
 import { ReplyLetter } from "./reply-letter";
 import { SendingPlan } from "./sending-plan";
+import { queryClient, refresh } from "@/query-client";
 
 const remote = vi.hoisted(
   (): {
@@ -239,7 +240,6 @@ function button(name: string) {
 }
 
 function setup(correspondence = false) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -248,7 +248,7 @@ function setup(correspondence = false) {
       // StrictMode as in the app, which creates and drops a first editor before the one shown.
       root.render(
         <StrictMode>
-          <QueryClientProvider client={client}>
+          <QueryClientProvider client={queryClient}>
             {visible &&
               (correspondence ? <Correspondence mentor={mentor} /> : <ReplyLetter mentor={mentor} selected={null} />)}
             {extra}
@@ -257,7 +257,6 @@ function setup(correspondence = false) {
       ),
     );
   return {
-    client,
     container,
     render,
     button,
@@ -268,7 +267,7 @@ function setup(correspondence = false) {
     },
     async close() {
       await act(async () => root.unmount());
-      client.clear();
+      queryClient.clear();
       container.remove();
       remote.saving = undefined;
       remote.problems = undefined;
@@ -495,7 +494,7 @@ it("does not revive a trashed reply's late AI result or save a new draft after r
     await act(async () => view.button("AI 起草").click());
     await vi.waitFor(() => expect(complete).toBeDefined());
     await view.render(false);
-    await act(async () => dropDrafts(view.client, [mentor.id]));
+    await act(async () => dropDrafts(queryClient, [mentor.id]));
     await act(async () => complete?.({ subject: "", bodyMd: "已放弃的旧 AI 结果" }));
     await view.render();
     await view.openReply();
@@ -524,7 +523,7 @@ it("keeps a failed empty reply's error and original target after new mail and le
     await vi.waitFor(() => expect(fail).toBeDefined());
     remote.target = { ...original, id: 2, messageId: "<new@example.edu>", subject: "新来信", sentAt: 2 };
     await act(async () => {
-      await view.client.invalidateQueries({ queryKey: ["getReplyTarget", mentor.id] });
+      await refresh();
     });
     expect(view.container.textContent).toContain("回复 王伟“面谈”");
     await act(async () => fail?.(failed("服务商出错了（503）。稍后再试。")));
@@ -551,7 +550,7 @@ it("leaves a reply that arrives while the window is in the background unread unt
     await vi.waitFor(() => expect(view.container.textContent).toContain("来信"));
     remote.entries = [received, { message: { ...reply, id: 2, text: "新来信", sentAt: 2, unread: true } }];
     await act(async () => {
-      await view.client.invalidateQueries({ queryKey: ["listCorrespondence"] });
+      await refresh();
     });
     await vi.waitFor(() => expect(view.container.textContent).toContain("新来信"));
     expect(unread()).toBe(true);
@@ -578,7 +577,7 @@ it("reads only the replies shown, not one that came in while the list loads agai
       "message" in e && e.message.kind === "reply" && e.message.unread ? [e.message.id] : [],
     );
   // Shown from the last visit while the list loads again.
-  view.client.setQueryData(["listCorrespondence", mentor.id], [read]);
+  queryClient.setQueryData(["listCorrespondence", mentor.id], [read]);
   try {
     await view.render();
     await vi.waitFor(() => expect(unread()).toEqual([2]));
@@ -751,7 +750,7 @@ it("keeps a new letter begun open, with the cursor in it, when it is emptied", a
     await act(async () => body?.editor?.commands.clearContent(true));
     await vi.waitFor(() => expect(remote.firstDraft).toBeNull());
     // Settled and read again, as on any refresh.
-    await act(async () => view.client.invalidateQueries());
+    await act(async () => refresh());
     expect(document.getElementById("first-letter-7")).toBe(body);
     expect(document.activeElement).toBe(body);
   } finally {
@@ -841,7 +840,7 @@ it("folds back once a letter approved while away is seen to be sent", async () =
     await act(async () => view.button("发送").click());
     await view.render(false);
     await act(async () => release?.());
-    await vi.waitFor(() => expect(view.client.isMutating()).toBe(0));
+    await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
     // Shown again from what was read before the letter went out, then read anew.
     await view.render();
     await vi.waitFor(() => view.button("回复 王伟…"));

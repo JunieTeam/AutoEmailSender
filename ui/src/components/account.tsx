@@ -52,7 +52,6 @@ export function AccountDialog({
   }, [wait]);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const queryClient = useQueryClient();
 
   const send = useMutation({
     mutationFn: (to: string) =>
@@ -73,8 +72,6 @@ export function AccountDialog({
     onError: (error) => {
       if (errorCode(error) === "account_deleting") setDeleting(errorMessage(error));
     },
-    // A reset also signs this computer out when it was the same account.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["getAccount"] }),
   });
 
   /** Keeps the address and the wait for the next code; the rest belongs to the other form. */

@@ -111,15 +111,11 @@ impl ValidatedWindow {
     }
 
     pub fn capacity<T: TimeZone>(&self, now: i64, zone: &T) -> Capacity {
-        let windows = self
-            .windows(zone)
-            .into_iter()
-            .filter(|s| now < s.latest_at)
-            .collect::<Vec<_>>();
+        let left = |s: &Slot| now < s.latest_at;
+        let windows = self.windows(zone).into_iter().filter(left).count();
         Capacity {
-            windows: windows.len(),
-            emails: windows.len() as u64 * u64::from(self.per_window),
-            next_change_at: windows.iter().map(|s| s.latest_at).min(),
+            windows,
+            emails: windows as u64 * u64::from(self.per_window),
         }
     }
 }
@@ -135,7 +131,6 @@ pub struct Slot {
 pub struct Capacity {
     pub windows: usize,
     pub emails: u64,
-    pub next_change_at: Option<i64>,
 }
 
 /// A repeated wall time uses its first occurrence; a window with a missing DST boundary is skipped.

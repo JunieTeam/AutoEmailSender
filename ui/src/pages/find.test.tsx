@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   RouterProvider,
   createMemoryHistory,
@@ -14,6 +14,7 @@ import type { CandidateDetail, CandidateRow, CrawlSummary, IntakePreview, ModelC
 import { ResumeCrawl } from "./crawls";
 import { FindPage } from "./find";
 import { findSearch } from "./find-search";
+import { queryClient } from "@/query-client";
 
 // What the candidates' list shows, 50 to a page: by default one candidate named after the keyword.
 // The list for `slow.keyword`, on `slow.page` if given, waits for `slow.release`, and `slow.served`
@@ -168,25 +169,24 @@ function routerAt(address: string) {
 /** Shows 找导师 at `address`, gives it to `test`, and clears it all away after. */
 async function page(
   address: string,
-  test: (container: HTMLElement, router: ReturnType<typeof routerAt>, client: QueryClient) => Promise<void>,
+  test: (container: HTMLElement, router: ReturnType<typeof routerAt>) => Promise<void>,
 ) {
   const router = routerAt(address);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const view = createRoot(container);
   try {
     await act(async () =>
       view.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <RouterProvider router={router} />
         </QueryClientProvider>,
       ),
     );
-    await test(container, router, client);
+    await test(container, router);
   } finally {
     await act(async () => view.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 }
@@ -290,7 +290,7 @@ it("goes on across a page's end as the one on show is rejected", async () => {
 it("goes on to the one after where the rejected one was, though the list was read again meanwhile", async () => {
   remote.list = () =>
     [1, 2, 3, 4].map((id) => candidate(id, `候选${id}`)).filter((c) => !remote.rejected.flat().includes(c.id));
-  await page("/find?candidate=2", async (container, router, client) => {
+  await page("/find?candidate=2", async (container, router) => {
     const name = () => container.querySelector("h2")?.textContent;
     const reject = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "拒绝");
     await vi.waitFor(() => expect(reject()?.disabled).toBe(false));
@@ -299,7 +299,7 @@ it("goes on to the one after where the rejected one was, though the list was rea
     await act(async () => reject()?.click());
     await vi.waitFor(() => expect(remote.rejected).toEqual([[2]]));
     // As every few seconds: the list without the one being rejected.
-    await act(() => client.refetchQueries({ queryKey: ["listCandidates"] }));
+    await act(() => queryClient.refetchQueries({ queryKey: ["listCandidates"] }));
     await vi.waitFor(() => expect(container.querySelector('[aria-label="选择候选2"]')).toBeNull());
     await act(async () => gate.release?.());
     await vi.waitFor(() => expect(name()).toBe("候选3"));
@@ -404,14 +404,13 @@ function paused(remaining: number): CrawlSummary {
 
 it("goes on with a paused crawl at once when no page is left to read", async () => {
   const resumed: number[] = [];
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const view = createRoot(container);
   const render = (remaining: number) =>
     act(async () =>
       view.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <ResumeCrawl crawl={paused(remaining)} disabled={false} onResume={() => resumed.push(remaining)} />
         </QueryClientProvider>,
       ),
@@ -429,7 +428,7 @@ it("goes on with a paused crawl at once when no page is left to read", async () 
     expect(resumed).toEqual([0]);
   } finally {
     await act(async () => view.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

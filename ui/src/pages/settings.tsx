@@ -21,7 +21,6 @@ import { ChangelogDialog } from "@/components/changelog";
 import { FailureNote } from "@/components/failure";
 import { FeedbackDialog } from "@/components/feedback";
 import { ModelAction } from "@/components/ai-writing";
-import { refreshReplyOutcomes } from "@/components/mentor";
 import { UpdateDialog, useUpdate } from "@/components/update";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
@@ -235,7 +234,7 @@ export function AppearanceSection() {
 }
 
 export function AboutSection() {
-  const version = useQuery({ queryKey: ["appVersion"], queryFn: getVersion, staleTime: Infinity });
+  const version = useQuery({ queryKey: ["appVersion"], queryFn: getVersion, staleTime: "static" });
   return (
     <Section title="关于和日志">
       <Row label="版本">
@@ -275,7 +274,7 @@ function QqGroupRow() {
 
 /** Where the data and logs are, which only the computer can open or save. */
 function ComputerSide() {
-  const location = useQuery({ queryKey: ["dataLocation"], queryFn: dataLocation, staleTime: Infinity });
+  const location = useQuery({ queryKey: ["dataLocation"], queryFn: dataLocation, staleTime: "static" });
   const open = useMutation({ mutationFn: openDataLocation });
   const exported = useMutation({ mutationFn: exportLogs });
   const [feedback, setFeedback] = useState(false);
@@ -313,11 +312,9 @@ const TELEMETRY = "发送匿名使用统计";
 
 /** The switch for the anonymous usage statistics, and what they send (docs/ui.md#设置). */
 function TelemetryRow() {
-  const queryClient = useQueryClient();
   const status = useQuery(callQuery("getTelemetry"));
   const save = useMutation({
     mutationFn: (enabled: boolean) => call("setTelemetry", { enabled }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["getTelemetry"] }),
   });
   const [open, setOpen] = useState(false);
   return (
@@ -327,7 +324,7 @@ function TelemetryRow() {
       control={
         <SwitchButton
           label={TELEMETRY}
-          checked={status.data?.enabled ?? false}
+          checked={save.isPending ? save.variables : (status.data?.enabled ?? false)}
           disabled={status.data === undefined || save.isPending}
           onClick={() => status.data && save.mutate(!status.data.enabled)}
         />
@@ -402,16 +399,12 @@ function TelemetryReport({ body }: { body: string }) {
 
 /** A newer version opens the same dialog as the sidebar entry. */
 function CheckUpdate() {
-  const queryClient = useQueryClient();
   const status = useUpdate().data;
   const [open, setOpen] = useState(false);
   const [log, setLog] = useState(false);
   const check = useMutation({
     mutationFn: checkUpdate,
-    onSuccess: (s) => {
-      queryClient.setQueryData(["updateStatus"], s);
-      setOpen(s.kind !== "current");
-    },
+    onSuccess: (s) => setOpen(s.kind !== "current"),
   });
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -469,7 +462,6 @@ function SystemPermission() {
   }, [queryClient]);
   const request = useMutation({
     mutationFn: requestNotificationPermission,
-    onSuccess: (state) => queryClient.setQueryData(["notificationPermission"], state),
   });
   const open = useMutation({ mutationFn: openNotificationSettings });
   if (permission.error) {
@@ -551,14 +543,9 @@ function Toggle({
   summary: string;
   help?: Explanation;
 }) {
-  const queryClient = useQueryClient();
   const query = useQuery({ queryKey: [get], queryFn: () => call(get, {}) });
   const save = useMutation({
     mutationFn: (enabled: boolean) => call(set, { enabled }),
-    onSuccess: async (_, enabled) => {
-      await queryClient.cancelQueries({ queryKey: [get] });
-      queryClient.setQueryData([get], enabled);
-    },
   });
   return (
     <SwitchRow
@@ -568,7 +555,7 @@ function Toggle({
       control={
         <SwitchButton
           label={label}
-          checked={query.data ?? false}
+          checked={save.isPending ? save.variables : (query.data ?? false)}
           disabled={query.data === undefined || save.isPending}
           onClick={() => save.mutate(!query.data)}
         />
@@ -661,24 +648,19 @@ function AiSwitch({
   summary: string;
   help: Explanation;
 }) {
-  const queryClient = useQueryClient();
   const query = useQuery({ queryKey: [get], queryFn: () => call(get, {}) });
   const save = useMutation({
     mutationFn: (enabled: boolean) => call(set, { enabled }),
-    onSuccess: async (_, enabled) => {
-      await queryClient.cancelQueries({ queryKey: [get] });
-      queryClient.setQueryData([get], enabled);
-      refreshReplyOutcomes(queryClient);
-    },
   });
   const busy = query.data === undefined || save.isPending;
+  const on = save.isPending ? save.variables : query.data;
   return (
     <SwitchRow
       label={label}
       help={help}
       summary={summary}
       control={
-        query.data ? (
+        on ? (
           <SwitchButton label={label} checked disabled={busy} onClick={() => save.mutate(false)} />
         ) : (
           <ModelAction
@@ -702,11 +684,9 @@ function AiSwitch({
 
 /** Whether the app starts with the computer; the system's login items keep it (docs/ui.md#交互). */
 export function BackgroundSection() {
-  const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["autostartEnabled"], queryFn: autostartEnabled });
   const save = useMutation({
     mutationFn: setAutostart,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["autostartEnabled"] }),
   });
   return (
     <Section title="后台运行">
@@ -716,7 +696,7 @@ export function BackgroundSection() {
         control={
           <SwitchButton
             label="开机时自动启动"
-            checked={query.data ?? false}
+            checked={save.isPending ? save.variables : (query.data ?? false)}
             disabled={query.data === undefined || save.isPending}
             onClick={() => save.mutate(!query.data)}
           />

@@ -13,7 +13,7 @@ import { MergeDialog } from "@/components/merge-dialog";
 import { ImportDialog } from "@/components/import-dialog";
 import { ExportDialog } from "@/components/export-dialog";
 import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { dropDrafts, OUTCOME_ORDER, OUTCOMES, refreshMentors } from "@/components/mentor";
+import { dropDrafts, OUTCOME_ORDER, OUTCOMES } from "@/components/mentor";
 import { MentorTable, Pager, pageParam, useLastPage } from "@/components/mentor-table";
 import { AddTagButton, useAddTag } from "@/components/tags";
 import { CreateTaskDialog } from "@/components/create-task";
@@ -158,7 +158,6 @@ export function MentorsPage() {
       setSelected((s) => new Set([...s].filter((id) => !gone.has(id))));
       dropDrafts(queryClient, ids);
     },
-    onSettled: () => refreshMentors(queryClient),
   });
 
   return (
@@ -198,10 +197,7 @@ export function MentorsPage() {
             action="添加"
             initial={EMPTY_FORM}
             save={(form) => call("addMentor", form)}
-            onSaved={({ id }) => {
-              void queryClient.invalidateQueries({ queryKey: ["listMentors"] });
-              void navigate({ to: "/mentors/$mentorId", params: { mentorId: id } });
-            }}
+            onSaved={({ id }) => void navigate({ to: "/mentors/$mentorId", params: { mentorId: id } })}
             onClose={() => setAdding(false)}
           />
         )}

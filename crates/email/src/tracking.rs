@@ -66,15 +66,15 @@ pub async fn assign(
 }
 
 /// Stops trying to register ids that first went out `before` and are still not registered.
-pub async fn expire(conn: &mut SqliteConnection, before: i64) -> Result<bool, sqlx::Error> {
-    let expired = sqlx::query!(
+pub async fn expire(conn: &mut SqliteConnection, before: i64) -> Result<(), sqlx::Error> {
+    sqlx::query!(
         r#"UPDATE email SET tracking_state = 'expired'
         WHERE tracking_state = 'pending' AND state NOT IN ('cloud', 'sending') AND tracking_chosen_at < ?"#,
         before
     )
     .execute(conn)
     .await?;
-    Ok(expired.rows_affected() > 0)
+    Ok(())
 }
 
 /// Up to `limit` ids of `account`'s emails that may be out and are not registered yet, oldest

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CloudHandOff, CloudSendPlanned, CloudSendPreview, CloudSendPreviewInput } from "@/api/types";
 import { CloudSendButton } from "./cloud-send";
+import { queryClient } from "@/query-client";
 
 const DAY = 86_400_000;
 const AT = new Date(2027, 0, 15, 9).getTime();
@@ -52,8 +53,6 @@ vi.mock("@/api/call", async (importOriginal) => ({
     throw new Error(`unexpected operation: ${op}`);
   },
 }));
-
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(async () => {
@@ -65,7 +64,7 @@ beforeEach(async () => {
   root = createRoot(container);
   await act(async () => {
     root.render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={queryClient}>
         <CloudSendButton />
       </QueryClientProvider>,
     );
@@ -73,7 +72,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
-  client.clear();
+  queryClient.clear();
   container.remove();
 });
 
@@ -109,7 +108,7 @@ it("reads what can go afresh each time it opens", async () => {
   await vi.waitFor(() => expect(document.body.textContent).toContain("王伟"));
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')?.click());
   // Forgotten once closed.
-  await vi.waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ["cloudSendPreview"] })).toEqual([]));
+  await vi.waitFor(() => expect(queryClient.getQueryCache().findAll({ queryKey: ["cloudSendPreview"] })).toEqual([]));
   remote.first = "赵磊";
   await act(async () => button("交给云端发送")?.click());
   await vi.waitFor(() => expect(document.body.textContent).toContain("赵磊"));

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -45,13 +45,11 @@ export function ModelsSection() {
 
 function ModelRow({ config: c, providers }: { config: ModelConfig; providers: ModelProvider[] }) {
   const [editing, setEditing] = useState(false);
-  const queryClient = useQueryClient();
   const test = useMutation({
     mutationFn: () => call("testModel", { ...c, id: c.id, name: "", baseUrl: c.baseUrl ?? "", apiKey: "" }),
   });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] });
-  const remove = useMutation({ mutationFn: () => call("deleteModelConfig", { id: c.id }), onSuccess: refresh });
-  const makeDefault = useMutation({ mutationFn: () => call("setDefaultModel", { id: c.id }), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => call("deleteModelConfig", { id: c.id }) });
+  const makeDefault = useMutation({ mutationFn: () => call("setDefaultModel", { id: c.id }) });
   const source = sourceName(c, providers);
   return (
     <li className="flex flex-col gap-1.5 py-3">
@@ -120,10 +118,8 @@ const FEATURES: readonly (readonly [ModelFeature, string, string?])[] = [
 
 /** Which configuration each feature calls, saved as soon as it is chosen. */
 function FeatureModels({ configs, providers }: { configs: ModelConfig[]; providers: ModelProvider[] }) {
-  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (input: FeatureModel) => call("setFeatureModel", input),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] }),
   });
   const fallback = configs.find((c) => c.isDefault);
   const options: Options<number | null> = [

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { ModelProvider, NewModelConfig } from "@/api/types";
 import { ModelDialog } from "./model-dialog";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => ({ added: vi.fn<(config: NewModelConfig) => void>() }));
 vi.mock("@/api/call", async (importOriginal) => ({
@@ -121,14 +122,13 @@ async function choose(id: string, option: string) {
 const prices = (group: string) => ["input", "cache", "output"].map((key) => field(`${group}-${key}`).value);
 
 async function mount(run: () => Promise<void>) {
-  const client = new QueryClient();
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <ModelDialog config={null} providers={PROVIDERS} onClose={() => {}} />
         </QueryClientProvider>,
       ),
@@ -136,7 +136,7 @@ async function mount(run: () => Promise<void>) {
     await run();
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 }

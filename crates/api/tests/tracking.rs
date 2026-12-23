@@ -201,7 +201,7 @@ async fn registering_waits_without_failing_until_the_terms_are_agreed_to(db: Sql
             .execute(&setup.ctx.db)
     };
     agree("2000-01-01").await.unwrap();
-    assert!(!api::tracking::sync(&setup.ctx, true, NOW).await.unwrap());
+    api::tracking::sync(&setup.ctx, true, NOW).await.unwrap();
     let failure: Option<String> = sqlx::query_scalar("SELECT tracking_error FROM account")
         .fetch_one(&setup.ctx.db)
         .await
@@ -311,18 +311,24 @@ async fn letters_not_registered_within_thirty_days_are_given_up(db: SqlitePool) 
     assert_eq!(setup.server().left, 4);
 }
 
-#[sqlx::test(migrator = "db::MIGRATOR")]
-async fn a_recovery_or_a_new_quota_is_a_change_to_show(db: SqlitePool) {
-    let setup = Setup::new(db, 5).await;
-    assert!(api::tracking::sync(&setup.ctx, true, NOW).await.unwrap());
-    assert!(!api::tracking::sync(&setup.ctx, true, NOW).await.unwrap());
-    setup.server().fail_after = Some(0);
-    assert!(api::tracking::sync(&setup.ctx, true, NOW).await.is_err());
-    setup.server().fail_after = None;
-    assert!(api::tracking::sync(&setup.ctx, true, NOW).await.unwrap());
-    setup.server().left = 9;
-    assert!(api::tracking::sync(&setup.ctx, true, NOW).await.unwrap());
-    assert_eq!(setup.left().await, 9);
+/// Showing the quota reads it from the server and notes it, and every change has it read again: the
+/// same quota must be no change, or that would go on forever.
+#[tokio::test]
+async fn reading_the_same_quota_again_is_no_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let writes = db::Writes::default();
+    let db = db::open(&dir.path().join("app.db"), &writes).await.unwrap();
+    let setup = Setup::new(db.clone(), 5).await;
+    let mut changes = writes.changes(&db).await.unwrap();
+    let read = async || {
+        api::call(&setup.ctx, "getPlus", json!({})).await.unwrap();
+    };
+    read().await;
+    changes.next().await;
+    assert_eq!(setup.left().await, 5);
+    read().await;
+    let another = tokio::time::timeout(std::time::Duration::from_millis(100), changes.next());
+    assert!(another.await.is_err());
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -415,7 +421,7 @@ async fn a_registration_waits_to_be_written_down_without_asking_the_server_again
         },
     )
     .await;
-    assert!(synced.unwrap());
+    synced.unwrap();
     assert_eq!(setup.emails().await[0].1, Tracked::Tracked);
     assert_eq!(setup.server().registrations, 1);
     // The database's trouble is not the server's.
@@ -441,7 +447,7 @@ async fn a_synchronization_the_database_stops_shows_why_and_runs_again(db: Sqlit
         .execute(&ctx.db)
         .await
         .unwrap();
-    let running = tokio::spawn(api::tracking::run(ctx.clone(), || {}));
+    let running = tokio::spawn(api::tracking::run(ctx.clone()));
     // Its first synchronization starts at once, on a timer paused time would hold back.
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while ctx.writes.failure().is_none() {

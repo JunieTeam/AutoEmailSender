@@ -5,7 +5,6 @@ import {
   useMutation,
   useMutationState,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Inbox, ListTodo, MessagesSquare, RefreshCw, UserRound } from "lucide-react";
@@ -42,21 +41,10 @@ export function conversationSearch(search: Record<string, unknown>): Conversatio
 
 /** Receiving now and when mail was last received, the same here and in the background panel. */
 export function useReceive() {
-  const queryClient = useQueryClient();
-  const status = useQuery({
-    ...callQuery("receiveStatus"),
-    refetchInterval: 60_000,
-  });
+  const status = useQuery(callQuery("receiveStatus"));
   const mutation = useMutation({
     mutationKey: ["receiveNow"],
     mutationFn: () => call("receiveNow", {}),
-    onSuccess: async (received) => {
-      await queryClient.cancelQueries({ queryKey: ["receiveStatus"] });
-      queryClient.setQueryData(["receiveStatus"], received);
-      for (const key of ["listConversations", "unreadCount", "listMailboxes"]) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
-      }
-    },
   });
   // From the cache, so that receiving still under way, or how it ended, shows after leaving the
   // page and coming back.

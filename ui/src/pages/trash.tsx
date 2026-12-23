@@ -1,11 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { BackButton } from "@/back";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { BatchBar, Confirm } from "@/components/batch-bar";
-import { refreshMentors } from "@/components/mentor";
 import { MentorTable, Pager, pageParam, useLastPage } from "@/components/mentor-table";
 import { Loading } from "@/components/loading";
 import { Notice } from "@/components/notice";
@@ -27,7 +26,6 @@ export function TrashPage() {
     placeholderData: keepPreviousData,
   });
   const scroller = useKeptScroll<HTMLDivElement>(query);
-  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   useLastPage(query.isSuccess && !query.isFetching ? query.data.total : undefined, page, (n) =>
     navigate({ search: { page: n > 1 ? n : undefined }, replace: true }),
@@ -36,7 +34,6 @@ export function TrashPage() {
     mutationFn: ({ op, ids }: { op: "restoreMentors" | "deleteMentors"; ids: number[] }) => call(op, { ids }),
     // Only these: others may have been ticked while it ran.
     onSuccess: (_, { ids }) => setSelected((s) => new Set([...s].filter((id) => !ids.includes(id)))),
-    onSettled: () => refreshMentors(queryClient),
   });
   const failed = act.variables?.op === "restoreMentors" ? "未能恢复" : "未能永久删除";
 

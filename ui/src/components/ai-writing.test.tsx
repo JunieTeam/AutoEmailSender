@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { CallError, Letter, ModelConfig, ReplyTarget } from "@/api/types";
 import { dropDrafts } from "./mentor";
 import { FactCheckStatus, ModelAction, useFactCheck, useReplyWritingTarget, useWriting } from "./ai-writing";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(
   (): {
@@ -59,14 +60,13 @@ it("asks once for every provider the work reaches, AI 核对's included", async 
     features: id === 3 ? ["check"] : [],
   }));
   let resumed = false;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <ModelAction
             feature="writing"
             modelIds={[2]}
@@ -92,13 +92,13 @@ it("asks once for every provider the work reaches, AI 核对's included", async 
     expect(remote.models.map((m) => m.agreed)).toEqual([false, true, true]);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
 
 function CheckedDraft() {
-  const check = useFactCheck(["getFirstDraft", 7], "checkFirstDraft", async () => {});
+  const check = useFactCheck(["getFirstDraft", 7], async () => {});
   return (
     <>
       <FactCheckStatus check={check} stored={null} />
@@ -110,15 +110,14 @@ function CheckedDraft() {
 it("shows neither a failed check nor the way to try again once AI 核对 is turned off", async () => {
   remote.factCheck = true;
   remote.models = [];
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(["getFirstDraft", 7], { id: 1 });
+  queryClient.setQueryData(["getFirstDraft", 7], { id: 1 });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <CheckedDraft />
         </QueryClientProvider>,
       ),
@@ -128,11 +127,11 @@ it("shows neither a failed check nor the way to try again once AI 核对 is turn
     expect(button("重试")).toBeTruthy();
     // As the switch in the settings sets it once saved.
     remote.factCheck = false;
-    await act(async () => client.setQueryData(["getAiFactCheck"], false));
+    await act(async () => queryClient.setQueryData(["getAiFactCheck"], false));
     await vi.waitFor(() => expect(container.textContent).toBe("核对"));
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
@@ -172,14 +171,13 @@ it("keeps an empty reply's AI target and result on return, and discards canceled
       complete = resolve;
     });
   };
-  const client = new QueryClient();
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   const render = (fallback: ReplyTarget | null) =>
     act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           {fallback && <WritingComposer fallback={fallback} />}
         </QueryClientProvider>,
       ),
@@ -208,7 +206,7 @@ it("keeps an empty reply's AI target and result on return, and discards canceled
     expect(container.textContent).not.toContain("pending");
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
     remote.write = undefined;
   }
@@ -216,16 +214,15 @@ it("keeps an empty reply's AI target and result on return, and discards canceled
 
 it("withdraws every AI request still waiting for the mentors whose drafts are dropped", async () => {
   remote.canceled = [];
-  const client = new QueryClient();
-  const cache = client.getMutationCache();
+  const cache = queryClient.getMutationCache();
   const waiting = (mutationKey: unknown[], request: string) =>
-    void cache.build(client, { mutationKey, mutationFn: () => new Promise(() => {}) }).execute({ request });
+    void cache.build(queryClient, { mutationKey, mutationFn: () => new Promise(() => {}) }).execute({ request });
   waiting(["writeReply", 7, "<a@example.edu.cn>"], "a");
   waiting(["writeReply", 7, "<b@example.edu.cn>"], "b");
   waiting(["writeFollowUp", 7, 3], "c");
   waiting(["writeReply", 8, "<c@example.edu.cn>"], "d");
   await vi.waitFor(() => expect(cache.findAll({ status: "pending" })).toHaveLength(4));
-  dropDrafts(client, [7]);
+  dropDrafts(queryClient, [7]);
   expect(remote.canceled).toEqual(["a", "b", "c"]);
   expect(cache.findAll()).toHaveLength(1);
 });

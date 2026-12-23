@@ -40,10 +40,11 @@ import { Attachments } from "@/components/attachments";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { dropDrafts } from "@/components/mentor";
 import { usePlaceholders } from "@/components/template-dialog";
+import { refresh } from "@/query-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { DateTimeDialog, refreshSchedule } from "@/components/schedule";
+import { DateTimeDialog } from "@/components/schedule";
 import { letterHtml, letterText } from "@/letter";
 
 /** Writing the first email to a mentor on their page (docs/ui.md#交互). */
@@ -142,7 +143,12 @@ function Composer({
     queryKey: ["getFirstDraft", mentorId],
     queryFn: () => call("getFirstDraft", { id: mentorId }),
   }).data;
-  const changed = useChangedElsewhere(stored, last, sameLetter);
+  const approveKey = ["approveFirstEmail", mentorId];
+  // An approval still waiting for the saves before it holds the letter even after leaving and coming
+  // back, so that no second email can be written and approved meanwhile.
+  const approving = useMutationState({ filters: { mutationKey: approveKey, status: "pending" } }).length > 0;
+  // Approving takes the draft, which the letter on its way out goes on showing.
+  const changed = useChangedElsewhere(approving ? undefined : stored, last, sameLetter);
   if (changed !== undefined) {
     const next = edited(mentorId, changed);
     setTouched(true);
@@ -161,7 +167,7 @@ function Composer({
   // the user has since written something; otherwise it is compared with what replacing would change.
   const fills = drafting && (!touched || !isWritten(letter));
   const review = answer && !fills ? { before: letter, after: answer } : undefined;
-  const factCheck = useFactCheck(["getFirstDraft", mentorId], "checkFirstDraft", flush);
+  const factCheck = useFactCheck(["getFirstDraft", mentorId], flush);
   const fill = useEffectEvent((drafted: Letter) => {
     writing.forget();
     rewrite({ ...letter, ...drafted });
@@ -181,7 +187,6 @@ function Composer({
     address,
   );
   const { problems } = checks;
-  const approveKey = ["approveFirstEmail", mentorId];
   const approve = useMutation({
     mutationKey: approveKey,
     scope,
@@ -193,16 +198,12 @@ function Composer({
       return call("approveFirstEmail", email);
     },
     onSuccess: async () => {
-      // The correspondence takes this composer's place first, so that it does not show the draft emptied.
-      await queryClient.invalidateQueries({ queryKey: ["listCorrespondence", mentorId] });
+      // The correspondence takes this composer's place before the draft goes.
+      await refresh();
       dropDrafts(queryClient, [mentorId], "first");
-      refreshSchedule(queryClient);
       setScheduleOpen(false);
     },
   });
-  // An approval still waiting for the saves before it holds the letter even after leaving and coming
-  // back, so that no second email can be written and approved meanwhile.
-  const approving = useMutationState({ filters: { mutationKey: approveKey, status: "pending" } }).length > 0;
   const sending = approving || approve.isSuccess;
   const uploading = useUploading(mentorId);
   const locked = sending || busy || uploading || review !== undefined;

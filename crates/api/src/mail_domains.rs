@@ -23,18 +23,18 @@ enum State {
 pub struct MailDomains {
     results: Arc<Mutex<BTreeMap<String, State>>>,
     limit: Arc<Semaphore>,
-}
-
-impl Default for MailDomains {
-    fn default() -> Self {
-        Self {
-            results: Default::default(),
-            limit: Arc::new(Semaphore::new(8)),
-        }
-    }
+    writes: db::Writes,
 }
 
 impl MailDomains {
+    pub(crate) fn new(writes: db::Writes) -> Self {
+        Self {
+            results: Default::default(),
+            limit: Arc::new(Semaphore::new(8)),
+            writes,
+        }
+    }
+
     fn results(&self) -> MutexGuard<'_, BTreeMap<String, State>> {
         self.results.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -69,6 +69,10 @@ impl MailDomains {
                     let servers = problem.is_none();
                     domains.results().insert(queried, State::Known(servers));
                     answer.send_replace(servers);
+                    // Lists count it as a problem of the drafts to its mentors.
+                    if !servers {
+                        domains.writes.mark_changed();
+                    }
                 }
                 Err(error) => {
                     tracing::warn!("looking up a mail domain: {error}");

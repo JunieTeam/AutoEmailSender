@@ -90,12 +90,12 @@ pub async fn given(
 }
 
 /// The server's pauses of the mailboxes `account`'s emails there go from, as it reports
-/// `on_server`. True when one changed.
+/// `on_server`.
 pub async fn synced(
     conn: &mut SqliteConnection,
     account: &str,
     on_server: &[cloud_send::Mailbox],
-) -> Result<bool, sqlx::Error> {
+) -> Result<(), sqlx::Error> {
     let mine = sqlx::query!(
         r#"SELECT DISTINCT m.id, m.address, m.cloud_paused_until,
             m.cloud_pause_reason AS "cloud_pause_reason: Json<Failure>"
@@ -105,7 +105,6 @@ pub async fn synced(
     )
     .fetch_all(&mut *conn)
     .await?;
-    let mut changed = false;
     for m in mine {
         let pause = on_server
             .iter()
@@ -127,7 +126,6 @@ pub async fn synced(
         )
         .execute(&mut *conn)
         .await?;
-        changed = true;
     }
-    Ok(changed)
+    Ok(())
 }

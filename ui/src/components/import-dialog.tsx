@@ -1,5 +1,5 @@
 import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { exportMentors } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
@@ -14,7 +14,6 @@ import type {
   TableFormat,
 } from "@/api/types";
 import { FIELD_NAMES } from "@/components/differences";
-import { refreshMentors } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -29,7 +28,6 @@ const EMPTY: Decisions = { take: [], matches: [], restore: [] };
 const fields = Object.keys(FIELD_NAMES).filter((value): value is Field => value in FIELD_NAMES);
 
 export function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (result: Imported) => void }) {
-  const queryClient = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<ImportFile | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -89,8 +87,6 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
   const save = useMutation({
     mutationFn: (input: ImportFile) => call("importMentors", { ...input, decisions }),
     onSuccess: (result) => {
-      refreshMentors(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["listTags"] });
       onImported(result);
       onClose();
     },

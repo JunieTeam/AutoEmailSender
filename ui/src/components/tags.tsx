@@ -1,4 +1,4 @@
-import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type MutationState, useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, TagIcon } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -39,13 +39,6 @@ export function useTags() {
   return useQuery(callQuery("listTags"));
 }
 
-/** After tags change, everything that shows them is out of date. */
-function refreshTags(queryClient: ReturnType<typeof useQueryClient>) {
-  for (const queryKey of [["listTags"], ["getMentor"], ["listMentors"], ["mentorFilterTags"], ["listTrash"]]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
-}
-
 /** Ticks a mentor's tags on and off, adds new ones, and opens the tag manager. */
 export function TagPicker({ mentorId, selected }: { mentorId: number; selected: Tag[] }) {
   const [managing, setManaging] = useState(false);
@@ -71,7 +64,23 @@ export function TagPicker({ mentorId, selected }: { mentorId: number; selected: 
 const savingKey = (mentorId: number) => ["tagMentors", mentorId];
 const creatingKey = (mentorId: number) => ["createTag", mentorId];
 
-type TagSave = { tagId: number; on: boolean };
+type TagSave = { tag: Tag; on: boolean };
+
+function useTagSaves(mentorId: number, status?: "pending") {
+  return useMutationState<MutationState<null, Error, TagSave>>({
+    filters: { mutationKey: savingKey(mentorId), status },
+    select: (m) => m.state,
+  });
+}
+
+/** The mentor's tags, with the ticks still being saved already in them. */
+export function useMentorTags({ id, tags }: MentorDetail): Tag[] {
+  return useTagSaves(id, "pending").reduce((shown, { variables }) => {
+    if (!variables) return shown;
+    const others = shown.filter((t) => t.id !== variables.tag.id);
+    return variables.on ? [...others, variables.tag] : others;
+  }, tags);
+}
 
 /**
  * The mentor's tag changes that failed: each tag's last change, and the last new tag. Read from the
@@ -80,15 +89,12 @@ type TagSave = { tagId: number; on: boolean };
  */
 export function TagSaveError({ mentorId }: { mentorId: number }) {
   const tags = useTags();
-  const saves = useMutationState<MutationState<null, Error, TagSave>>({
-    filters: { mutationKey: savingKey(mentorId) },
-    select: (m) => m.state,
-  });
+  const saves = useTagSaves(mentorId);
   const created = useMutationState({ filters: { mutationKey: creatingKey(mentorId) }, select: (m) => m.state }).at(-1);
   return (
     <>
       {tags.data?.map((t) => {
-        const last = saves.findLast((s) => s.variables?.tagId === t.id);
+        const last = saves.findLast((s) => s.variables?.tag.id === t.id);
         return (
           last?.status === "error" && (
             <FailureNote
@@ -114,43 +120,27 @@ function TagsFailed({ error }: { error: Error | null }) {
   );
 }
 
-/** Shows the mentor's tags from the page's cache, which each tick updates at once. */
 function TagChoices({ mentorId, selected, onManage }: { mentorId: number; selected: Tag[]; onManage: () => void }) {
-  const queryClient = useQueryClient();
   const tags = useTags();
-  const mutationKey = savingKey(mentorId);
   const save = useMutation({
-    mutationKey,
+    mutationKey: savingKey(mentorId),
     // One at a time, so ticking and unticking the same tag land in order.
     scope: { id: `tagMentors:${mentorId}` },
-    mutationFn: ({ tagId, on }: TagSave) => call("tagMentors", { tagId, mentorIds: [mentorId], on }),
-    // Reload after the last of a run of quick ticks, so a reload never undoes a later tick.
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey }) === 1) refreshTags(queryClient);
-    },
+    mutationFn: ({ tag, on }: TagSave) => call("tagMentors", { tagId: tag.id, mentorIds: [mentorId], on }),
   });
   const create = useMutation({
     mutationKey: creatingKey(mentorId),
     mutationFn: (tag: { name: string; color: string }) => call("createTag", { ...tag, mentorIds: [mentorId] }),
-    onSuccess: () => refreshTags(queryClient),
   });
-  async function toggle(tag: Tag) {
-    const queryKey = ["getMentor", mentorId];
-    // A load still under way read the tags before this tick, so it must not land afterwards.
-    await queryClient.cancelQueries({ queryKey });
-    const on = !queryClient.getQueryData<MentorDetail>(queryKey)?.tags.some((t) => t.id === tag.id);
-    queryClient.setQueryData<MentorDetail>(
-      queryKey,
-      (m) => m && { ...m, tags: on ? [...m.tags, tag] : m.tags.filter((t) => t.id !== tag.id) },
-    );
-    save.mutate({ tagId: tag.id, on });
-  }
   return (
     <div className="flex flex-col gap-1">
       <TagsFailed error={tags.error} />
       {tags.data?.map((t) => (
         <label key={t.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted">
-          <Checkbox checked={selected.some((s) => s.id === t.id)} onCheckedChange={() => void toggle(t)} />
+          <Checkbox
+            checked={selected.some((s) => s.id === t.id)}
+            onCheckedChange={(on) => save.mutate({ tag: t, on })}
+          />
           <TagChip tag={t} />
         </label>
       ))}
@@ -202,14 +192,12 @@ type AddTag = { tag: number | { name: string; color: string }; mentorIds: number
  * it. Lives in the page, so its error outlasts the popover and the ticks.
  */
 export function useAddTag() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ tag, mentorIds }: AddTag) => {
       // A new tag is created and put on the mentors in one step, so a failure leaves nothing behind.
       if (typeof tag === "number") await call("tagMentors", { tagId: tag, mentorIds, on: true });
       else await call("createTag", { ...tag, mentorIds });
     },
-    onSettled: () => refreshTags(queryClient),
   });
 }
 
@@ -268,7 +256,6 @@ export function AddTagButton({
 
 /** Renames, recolours, reorders and deletes tags, each change its own small write. */
 function TagManager({ onClose }: { onClose: () => void }) {
-  const queryClient = useQueryClient();
   const tags = useTags();
   // What is typed in each name field, kept after saving so the field does not flash back before the
   // reload. Saved on Enter or on leaving the field if typed in since the last save.
@@ -286,7 +273,6 @@ function TagManager({ onClose }: { onClose: () => void }) {
     scope: { id: "manageTags" },
     mutationFn: (op: () => Promise<unknown>) => op(),
     onError: (e) => setError(failureOf(e)),
-    onSettled: () => refreshTags(queryClient),
   });
   // The error stays until the user does something else: a later change that works says nothing
   // about an earlier one that failed.

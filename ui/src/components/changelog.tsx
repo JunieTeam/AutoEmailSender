@@ -53,7 +53,7 @@ export function UpdateChanges({ releases }: { releases: Release[] }) {
 
 /** Each version up to the running one, newest first. */
 export function ChangelogDialog({ onClose }: { onClose: () => void }) {
-  const releases = useQuery({ queryKey: ["changelog"], queryFn: changelog, staleTime: Infinity });
+  const releases = useQuery({ queryKey: ["changelog"], queryFn: changelog, staleTime: "static" });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[520px]">

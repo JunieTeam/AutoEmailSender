@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.email_tracking AS \"enabled: bool\", a.tracking_error\n        FROM profile p LEFT JOIN account a",
+  "query": "SELECT p.email_tracking AS \"enabled: bool\", a.tracking_error AS failure\n        FROM profile p LEFT JOIN account a",
   "describe": {
     "columns": [
       {
@@ -15,7 +15,7 @@
         }
       },
       {
-        "name": "tracking_error",
+        "name": "failure",
         "ordinal": 1,
         "type_info": "Text",
         "origin": {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "81bd8f7a215a9110efad06e5e921df254d946db45afe57db0218deda1ae5dd6e"
+  "hash": "2f8639d1a4913be28746db265cbee4478a8cfa821d75c298ef66b89dbe43aa78"
 }

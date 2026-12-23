@@ -126,6 +126,16 @@ pub struct Context {
 impl Context {
     /// `data` is the data directory.
     pub fn new(db: SqlitePool, net: net::Net, data: &std::path::Path) -> Self {
+        Self::with_writes(db, db::Writes::default(), net, data)
+    }
+
+    /// With the `writes` the database was opened with, which hear of its commits.
+    pub fn with_writes(
+        db: SqlitePool,
+        writes: db::Writes,
+        net: net::Net,
+        data: &std::path::Path,
+    ) -> Self {
         Self {
             account: account::Client::new(&net),
             library: Default::default(),
@@ -133,7 +143,8 @@ impl Context {
             agent_access: Default::default(),
             phones: Default::default(),
             crawler: Default::default(),
-            writes: Default::default(),
+            mail_domains: MailDomains::new(writes.clone()),
+            writes,
             db,
             net,
             cloud_backup: backup::cloud::CloudBackup::new(data),
@@ -151,7 +162,6 @@ impl Context {
             generator: Default::default(),
             turns: Default::default(),
             writings: Default::default(),
-            mail_domains: Default::default(),
         }
     }
 
@@ -594,10 +604,6 @@ pub async fn call_agent(
         }
     };
     log.success = result.is_ok();
-    if log.success {
-        ctx.agent_access.emit(agent::Event::Called);
-        ctx.phones.push(UiEvent::CalledElsewhere, "null");
-    }
     result
 }
 
@@ -617,8 +623,8 @@ operations! {
     "账号" {
         /// 从本机读取账号状态和邮箱，不连接服务器。
         "getAccount" [none] => get_account(Nothing) -> account::State;
-        /// 读取服务器上的 Plus 到期时间。
-        "getPlus" [none] => get_plus(Nothing) -> account::Plus;
+        /// 读取服务器上的 Plus 到期时间和邮件追踪额度。
+        "getPlus" [none] => get_plus(Nothing) -> accounts::PlusStatus;
         /// 读取可以买的 Plus 时长和邮件追踪额度包：价格（分）、现在买的话到期到哪天、能不能买、最多能买到哪天，以及这个账号是不是退过款。
         "getPlusItems" [none] => get_plus_items(Nothing) -> cloud_api::plus::Items;
         /// 下单购买一种 Plus 时长或额度包，返回订单编号和付款页地址；用户在浏览器里打开付款页完成付款。
@@ -664,7 +670,7 @@ operations! {
         "deleteCloudBackup" [confirm] => delete_cloud_backup(Nothing) -> ();
     }
     "邮件追踪" {
-        /// 读取开关、上次同步失败的原因和服务器上的 Plus 到期时间、追踪额度（读不到时带上原因）。
+        /// 读取开关和上次同步失败的原因。
         "getTracking" [none] => get_tracking(Nothing) -> tracking::Status;
         /// 打开或关闭邮件追踪；打开要已登录、Plus 有效。
         "setTracking" [none] => set_tracking(Switch) -> ();

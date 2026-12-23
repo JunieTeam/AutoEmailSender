@@ -1,4 +1,4 @@
-import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type MutationState, useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -65,18 +65,12 @@ const mutationKey = ["updateLetterStyle"];
  * saved, the style shows as the core has it, so that a change an Agent made since is not saved back.
  */
 function LetterStyleFields() {
-  const queryClient = useQueryClient();
   // Read here, not passed in, so that a render sees the style and the saves at the same moment.
   const saved = useQuery(callQuery("getLetterStyle")).data;
   const save = useMutation({
     mutationKey,
     scope: { id: "updateLetterStyle" },
     mutationFn: (s: LetterStyle) => call("updateLetterStyle", s),
-    // A load still under way may have read the style before this save, so it must not land afterwards.
-    onSuccess: async (_, s) => {
-      await queryClient.cancelQueries({ queryKey: ["getLetterStyle"] });
-      queryClient.setQueryData(["getLetterStyle"], s);
-    },
   });
   const last = useMutationState<MutationState<null, Error, LetterStyle>>({
     filters: { mutationKey },

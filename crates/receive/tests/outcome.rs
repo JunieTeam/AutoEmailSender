@@ -7,9 +7,8 @@ use model::queue::{Handle, Tools};
 use provider::{Provider, Response};
 use serde_json::Value;
 use sqlx::SqlitePool;
-use test_fixtures::provider;
+use test_fixtures::{Steps, provider};
 use tokio::{
-    sync::mpsc,
     task::JoinHandle,
     time::{Duration, timeout},
 };
@@ -22,7 +21,7 @@ const SWITCHED: i64 = 15 * DAY;
 
 struct Runner {
     processor: Handle,
-    changes: mpsc::UnboundedReceiver<()>,
+    steps: Steps,
     task: JoinHandle<()>,
 }
 impl Drop for Runner {
@@ -33,36 +32,28 @@ impl Drop for Runner {
 impl Runner {
     fn start(db: &SqlitePool, turns: model::background::Turns) -> Self {
         let processor = Handle::default();
-        let (tx, changes) = mpsc::unbounded_channel();
+        let writes = db::Writes::default();
+        let steps = Steps::of(&writes);
         let task = tokio::spawn(receive::outcome::run(
             Tools {
                 db: db.clone(),
-                writes: db::Writes::default(),
+                writes,
                 net: net::Net::new(vec![]).unwrap(),
                 turns,
             },
             processor.clone(),
-            move || {
-                let _ = tx.send(());
-            },
+            Default::default(),
         ));
         Self {
             processor,
-            changes,
+            steps,
             task,
         }
     }
     async fn until(&mut self, db: &SqlitePool, predicate: impl Fn(&ReplyProcessing) -> bool) {
-        timeout(Duration::from_secs(10), async {
-            loop {
-                if predicate(&queue::progress(db).await.unwrap()) {
-                    break;
-                }
-                self.changes.recv().await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
+        self.steps
+            .until(async || predicate(&queue::progress(db).await.unwrap()))
+            .await;
     }
 }
 async fn request(p: &mut Provider) -> provider::Request {
@@ -548,21 +539,16 @@ async fn late_model_results_and_errors_cannot_override_manual_changes_or_new_wor
     old.respond.send(Response::answer(VALID)).ok().unwrap();
     runner.until(&db, |p| p.remaining == 0).await;
     // The usage insert proves the delayed answer was consumed before checking the result.
-    timeout(Duration::from_secs(10), async {
-        loop {
-            if sqlx::query_scalar::<_, i64>("SELECT count(*) FROM usage")
+    runner
+        .steps
+        .until(async || {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM usage")
                 .fetch_one(&db)
                 .await
                 .unwrap()
                 == 1
-            {
-                break;
-            }
-            runner.changes.recv().await.unwrap();
-        }
-    })
-    .await
-    .unwrap();
+        })
+        .await;
     assert_eq!(outcome(&db, id).await.as_deref(), Some("declined"));
     let second = message(&db, m, "reply", 3, "第二封").await;
     runner.processor.wake();
@@ -653,7 +639,7 @@ async fn waiting_for_shared_capacity_reads_latest_model_and_consent(db: SqlitePo
         );
     }
     let mut runner = Runner::start(&db, turns);
-    runner.changes.recv().await.unwrap();
+    runner.steps.wait("claim (reply)").await;
     let mut new = Provider::start().await.unwrap();
     let c = config(&db, &new.address).await;
     sqlx::query("UPDATE model_config SET agreed=0 WHERE id=?")
@@ -696,7 +682,7 @@ async fn rate_limit_uses_retry_after_without_polling_on_controlled_time(db: Sqli
         }
     });
     tokio::time::pause();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     req.respond
         .send(Response::Refused {
             status: 429,
@@ -705,7 +691,7 @@ async fn rate_limit_uses_retry_after_without_polling_on_controlled_time(db: Sqli
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("reply").await;
     tokio::time::advance(Duration::from_secs(9)).await;
     runner.processor.wake();
     for _ in 0..20 {
@@ -751,13 +737,13 @@ async fn turning_processing_off_and_on_counts_limits_afresh_despite_an_old_call(
             .ok()
             .unwrap();
     };
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     // Held back for 590 seconds, short of pausing. The time passes with no call out, as no call
     // waits that long.
     refuse(first, 590);
     refuse(second, 590);
-    runner.changes.recv().await.unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("reply").await;
+    runner.steps.saved("reply").await;
     tokio::time::advance(Duration::from_secs(591)).await;
     tokio::time::resume();
     clock_guard.abort();
@@ -769,9 +755,9 @@ async fn turning_processing_off_and_on_counts_limits_afresh_despite_an_old_call(
     // The old round's call, limited now, makes way for the new round's.
     refuse(old, 1);
     let again = request(&mut p).await;
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     refuse(again, 20);
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("reply").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
 }
 
@@ -796,23 +782,18 @@ async fn model_work_never_exceeds_shared_capacity_and_restoration_wakes_retained
     for req in requests {
         req.respond.send(Response::answer(VALID)).ok().unwrap();
     }
-    timeout(Duration::from_secs(10), async {
-        loop {
-            if sqlx::query_scalar::<_, i64>(
+    runner
+        .steps
+        .until(async || {
+            sqlx::query_scalar::<_, i64>(
                 "SELECT count(*) FROM reply_processing WHERE state='running'",
             )
             .fetch_one(&db)
             .await
             .unwrap()
                 == 0
-            {
-                break;
-            }
-            runner.changes.recv().await.unwrap();
-        }
-    })
-    .await
-    .unwrap();
+        })
+        .await;
     mentor::trash::restore(&db, &[m], 8).await.unwrap();
     runner.processor.wake();
     for _ in 0..5 {
@@ -1223,21 +1204,16 @@ async fn todos_disabling_while_model_is_answering_discards_results_but_keeps_usa
         ))
         .ok()
         .unwrap();
-    timeout(Duration::from_secs(10), async {
-        loop {
-            if sqlx::query_scalar::<_, i64>("SELECT count(*) FROM usage")
+    runner
+        .steps
+        .until(async || {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM usage")
                 .fetch_one(&db)
                 .await
                 .unwrap()
                 == 1
-            {
-                break;
-            }
-            runner.changes.recv().await.unwrap();
-        }
-    })
-    .await
-    .unwrap();
+        })
+        .await;
     runner.until(&db, |p| p.remaining == 0).await;
     assert!(email::todos::for_mentor(&db, m).await.unwrap().is_empty());
 }

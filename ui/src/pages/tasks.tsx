@@ -6,7 +6,6 @@ import { BackButton, openSection, useBeforeLeave } from "@/back";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { waitForSaves } from "@/autosave";
-import { refreshTasks } from "@/components/task-cache";
 import { FailureNote } from "@/components/failure";
 import type {
   DraftFilter,
@@ -170,7 +169,6 @@ function TaskList() {
   const query = useQuery({
     queryKey: ["listTasks", page],
     queryFn: () => call("listTasks", { page }),
-    refetchInterval: 3000,
     placeholderData: keepPreviousData,
   });
   // Not the address, which also holds the sending plan's state.
@@ -287,11 +285,10 @@ export function TaskReviewPage() {
   });
   const filter = search.filter ?? "all";
   const page = search.page ?? 1;
-  const task = useQuery({ queryKey: ["getTask", id], queryFn: () => call("getTask", { id }), refetchInterval: 3000 });
+  const task = useQuery({ queryKey: ["getTask", id], queryFn: () => call("getTask", { id }) });
   const list = useQuery({
     queryKey: ["listTaskDrafts", id, filter, page],
     queryFn: () => call("listTaskDrafts", { taskId: id, filter, page }),
-    refetchInterval: 3000,
     placeholderData: keepPreviousData,
   });
   // The letters of the filter or page before stay on show until these arrive; they are not opened or
@@ -369,15 +366,13 @@ export function TaskReviewPage() {
       (list.data?.drafts ?? []).findIndex((d) => d.id === email),
     );
     const from = router.history.location.state.__TSR_key;
-    return () => {
-      refreshTasks(client);
+    return () =>
       turn(
         page,
         from,
         (shown) => (shown.drafts.slice(index).find(awaitingReview) ?? shown.drafts.find(awaitingReview))?.id ?? email,
         true,
       );
-    };
   }
   function move(delta: 1 | -1) {
     if (waiting) return;
@@ -420,11 +415,9 @@ export function TaskReviewPage() {
       else await call(op, { id });
       if (op === "deleteTask") await openSection(router, "/tasks");
     },
-    onSuccess: () => refreshTasks(client),
   });
   const withdrawCloud = useMutation({
     mutationFn: () => call("withdrawFromCloud", { task: id }),
-    onSettled: () => refreshTasks(client),
   });
   if (task.error) return <Notice title="任务未能加载" failure={failureOf(task.error)} />;
   const t = task.data;
@@ -699,7 +692,6 @@ function DraftDetail({
   const draft = useQuery({
     queryKey: ["getTaskDraft", id],
     queryFn: () => call("getTaskDraft", key),
-    refetchInterval: 3000,
   });
   const m = useQuery({
     queryKey: ["getMentor", draft.data?.mentorId],
@@ -718,14 +710,7 @@ function DraftDetail({
       else if (op === "retryTaskGeneration") await call(op, key);
       else await call(op, key);
       if (op === "regenerateTaskEmail") dropFactChecks(client, ["getTaskDraft", id]);
-      if (op === "reapplyTaskTemplate") {
-        const stored = await call("getTaskDraft", key);
-        await client.cancelQueries({ queryKey: ["getTaskDraft", id] });
-        // The composer shows it in place of the letter, all of whose saves are done.
-        client.setQueryData(["getTaskDraft", id], stored);
-      }
     },
-    onSuccess: () => refreshTasks(client),
   });
   const error = draft.error ?? m.error ?? materials.error ?? placeholders.error;
   const d = draft.data;
@@ -889,7 +874,6 @@ function DraftDetail({
   );
 }
 function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => void }) {
-  const client = useQueryClient();
   const [skip, setSkip] = useState(true);
   const drafts = useQuery({
     queryKey: ["prepareTaskApproval", task.id],
@@ -921,10 +905,7 @@ function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => voi
         })),
       });
     },
-    onSuccess: () => {
-      refreshTasks(client);
-      onClose();
-    },
+    onSuccess: onClose,
   });
   return (
     <Dialog open onOpenChange={(open) => !open && !approve.isPending && onClose()}>

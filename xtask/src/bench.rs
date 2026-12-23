@@ -20,7 +20,7 @@ pub async fn run(path: &Path) -> Result {
     // Start from an empty file; overwriting it leaves nothing to delete.
     std::fs::File::create(path)?;
     let started = Instant::now();
-    let db = db::open(path).await?;
+    let db = db::open(path, &Default::default()).await?;
     sample::fill(
         &db,
         Scale {
@@ -817,7 +817,7 @@ pub async fn run(path: &Path) -> Result {
             .bind(snapshot_path.as_ref())
             .execute(&db)
             .await?;
-        let copy = db::open(&snapshot).await?;
+        let copy = db::open(&snapshot, &Default::default()).await?;
         let started = Instant::now();
         let result = mentor::import::import(&copy, &sheets, &setup, &decisions, NOW).await?;
         times.push(started.elapsed());

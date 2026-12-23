@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState } from "@tanstack/react-query";
 import { CalendarDays, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -15,13 +15,6 @@ import { TimeSelect } from "@/components/ui/time-select";
 import { composing } from "@/composing";
 
 type Due = Pick<Todo, "dueDate" | "dueTime">;
-
-/** After a todo was added, changed or deleted, here or by the core. */
-export function refreshTodos(queryClient: QueryClient) {
-  for (const queryKey of [["listTodos"], ["listCorrespondence"]]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
-}
 
 function parseDate(date: string): Date {
   const [y, m, d] = date.split("-").map(Number);
@@ -57,11 +50,9 @@ export function dueTone({ dueDate, dueTime }: Due, done: boolean, now: number): 
 }
 
 export function TodoCheck({ todo }: { todo: Todo }) {
-  const queryClient = useQueryClient();
   const set = useMutation({
     mutationKey: ["setTodoDone", todo.id],
     mutationFn: (done: boolean) => call("setTodoDone", { id: todo.id, done }),
-    onSettled: () => refreshTodos(queryClient),
   });
   return (
     <Checkbox
@@ -88,15 +79,12 @@ export function TodoCheckError({ id }: { id: number }) {
 /** One todo in a mentor's correspondence: tick it, or click its text to change or delete it. */
 export function TodoItem({ todo, readOnly, now }: { todo: Todo; readOnly: boolean; now: number }) {
   const [editing, setEditing] = useState(false);
-  const queryClient = useQueryClient();
   const update = useMutation({
     mutationFn: (t: Pick<Todo, "text" | "dueDate" | "dueTime">) => call("updateTodo", { id: todo.id, ...t }),
     onSuccess: () => setEditing(false),
-    onSettled: () => refreshTodos(queryClient),
   });
   const remove = useMutation({
     mutationFn: () => call("deleteTodo", { id: todo.id }),
-    onSettled: () => refreshTodos(queryClient),
   });
   if (editing && !readOnly) {
     return (
@@ -255,11 +243,9 @@ export function TodoEditor({
 /** "添加待办" under a mentor's correspondence, which opens the editor in its place. */
 export function AddTodo({ mentorId }: { mentorId: number }) {
   const [adding, setAdding] = useState(false);
-  const queryClient = useQueryClient();
   const add = useMutation({
     mutationFn: (t: Pick<Todo, "text" | "dueDate" | "dueTime">) => call("addTodo", { mentorId, ...t }),
     onSuccess: () => setAdding(false),
-    onSettled: () => refreshTodos(queryClient),
   });
   if (!adding) {
     return (

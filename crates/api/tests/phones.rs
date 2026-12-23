@@ -16,7 +16,6 @@ const IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) App
 enum Seen {
     Pairing(Option<String>),
     Changed,
-    Called,
 }
 
 struct Setup {
@@ -50,7 +49,6 @@ impl Setup {
             let _ = seen.send(match event {
                 Event::Pairing(name) => Seen::Pairing(name),
                 Event::Changed => Seen::Changed,
-                Event::Called => Seen::Called,
             });
         });
         Self {
@@ -132,7 +130,6 @@ async fn an_allowed_phone_calls_what_the_window_may_and_hears_its_events(db: Sql
         .call("cancelWriting", json!({ "request": "r" }))
         .await
         .unwrap();
-    while setup.events.try_recv().is_ok() {}
     // A request longer than one Noise message arrives whole.
     let error = phone
         .call(
@@ -146,13 +143,11 @@ async fn an_allowed_phone_calls_what_the_window_may_and_hears_its_events(db: Sql
         let error = phone.call(op, json!({})).await.unwrap_err();
         assert_eq!(error["message"], "这个操作只能在电脑上完成");
     }
-    phone.call("listTags", json!({})).await.unwrap();
-    assert_eq!(setup.events.recv().await, Some(Seen::Called));
 
-    setup.ctx.phones.push(api::UiEvent::TasksChanged, "null");
+    setup.ctx.phones.push(api::UiEvent::Changed, "null");
     assert_eq!(
         phone.receive().await.unwrap(),
-        json!({ "event": "tasks-changed", "payload": null })
+        json!({ "event": "changed", "payload": null })
     );
 }
 

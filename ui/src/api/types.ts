@@ -103,7 +103,7 @@ export type CandidateSelection = { crawlId: number | null, processed: boolean, f
  */
 keyword?: string, };
 
-export type Capacity = { windows: number, emails: number, nextChangeAt: number | null, };
+export type Capacity = { windows: number, emails: number, };
 
 export type Change = { kind: ChangeKind, text: string, };
 
@@ -1184,6 +1184,8 @@ export type PlusOrderId = { order: number, };
 
 export type PlusOrderInput = { item: string, method: Method, };
 
+export type PlusStatus = { plusUntil: number | null, tracking: Quota, };
+
 export type Preview = { sheets: Array<string>, sheet: number, columns: Array<Column>, issue: string | null, created: number, supplemented: number, updated: number, unchanged: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
 
 export type PreviewImport = { decisions?: Decisions, fileName: string, data: string, setup: ImportSetup, };
@@ -1515,19 +1517,13 @@ export type TokenTotals = { input: number, cached: number, output: number, estim
 
 export type TokenUsage = { purposes: Array<PurposeUsage>, total: TokenTotals, };
 
-export type TrackingAccount = { "kind": "read", plusUntil: number | null, tracking: Quota, } | { "kind": "unreadable", reason: string, };
-
 export type TrackingState = "pending" | "tracked" | "no_quota" | "no_plus" | "expired";
 
 export type TrackingStatus = { enabled: boolean,
 /**
  * Why synchronizing last failed, until it succeeds again.
  */
-failure: string | null,
-/**
- * The account's Plus and quota on the server; None while logged out.
- */
-account: TrackingAccount | null, };
+failure: string | null, };
 
 export type TrashQuery = {
 /**
@@ -1588,11 +1584,11 @@ export const TAG_COLORS = ["#991b1b", "#c2410c", "#985a0c", "#2c7a4f", "#0e7490"
 
 export const FEEDBACK_CHARS = 2000;
 
-export type UiEvent = "account-changed" | "sending-changed" | "received" | "reply-processing-changed" | "todos-changed" | "matching-changed" | "tasks-changed" | "crawl-changed" | "tracking-changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "agent-requests-changed" | "called-elsewhere" | "phones-changed" | "phone-pairing" | "update-changed";
+export type UiEvent = "changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "phone-pairing";
 
 export interface Operations {
   getAccount: { input: Nothing; output: AccountState };
-  getPlus: { input: Nothing; output: Plus };
+  getPlus: { input: Nothing; output: PlusStatus };
   getPlusItems: { input: Nothing; output: Items };
   createPlusOrder: { input: PlusOrderInput; output: Created };
   getPlusOrder: { input: PlusOrderId; output: OrderState };

@@ -83,7 +83,6 @@ export function useWriting(
       return call(followUpId !== undefined ? "writeFollowUp" : "writeLetter", letter);
     },
     gcTime: Infinity,
-    onError: () => queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] }),
   });
   const latest = useMutationState<MutationState<Letter, Error, WritingEdit>>({
     filters: { mutationKey },
@@ -174,7 +173,6 @@ export function ModelAction({
   disabled: boolean;
   onWrite: () => void;
 }) {
-  const queryClient = useQueryClient();
   const models = useQuery(callQuery("listModelConfigs"));
   const providers = useModelProviders();
   const factCheck = useQuery({ ...aiFactCheck, enabled: checked === true });
@@ -184,7 +182,6 @@ export function ModelAction({
       Promise.all(
         ms.map((m) => call("agreeModel", { id: m.id, provider: m.provider, region: m.region, baseUrl: m.baseUrl })),
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] }),
   });
   const configs = models.data ?? [];
   const own = featureModel(configs, feature);
@@ -251,9 +248,9 @@ const aiFactCheck = { ...callQuery("getAiFactCheck") };
 /**
  * AI 核对 of a draft, after a letter AI wrote is put in it and saved, when the setting is on
  * (docs/design.md#联系). Like the writing, the check outlives the composer. The result is kept on
- * the draft, and what it found comes back with the checks named `checks`.
+ * the draft, and what it found comes back with the checks before sending.
  */
-export function useFactCheck(draftKey: readonly unknown[], checks: string, flush: () => Promise<void>) {
+export function useFactCheck(draftKey: readonly unknown[], flush: () => Promise<void>) {
   const queryClient = useQueryClient();
   const mutationKey = ["factCheckEmail", ...draftKey];
   const check = useMutation({
@@ -266,12 +263,6 @@ export function useFactCheck(draftKey: readonly unknown[], checks: string, flush
       const draft = queryClient.getQueryData<{ id: number } | null>(draftKey);
       return draft ? call("factCheckEmail", { id: draft.id }) : null;
     },
-    // Settles with the draft read again, so that a failure is not shown twice nor a result late.
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: draftKey }),
-        queryClient.invalidateQueries({ queryKey: [checks] }),
-      ]),
   });
   const latest = useMutationState<MutationState<FactCheck | null, Error, void>>({
     filters: { mutationKey },

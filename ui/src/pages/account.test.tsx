@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { CallError, Plus, TrackingStatus } from "@/api/types";
+import type { CallError, PlusStatus } from "@/api/types";
 import { AccountSection } from "./account";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => ({
-  getPlus: vi.fn<() => Promise<Plus>>(),
-  getTracking: vi.fn<() => Promise<TrackingStatus>>(),
+  getPlus: vi.fn<() => Promise<PlusStatus>>(),
   redeem: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -24,7 +24,6 @@ vi.mock("@/api/call", async (importOriginal) => ({
     if (op === "getPlus") return remote.getPlus();
     if (op === "getPlusItems") return { tiers: [], packs: [], latest: AFTER, refunded: false };
     if (op === "getInvite") return { status: "ineligible" };
-    if (op === "getTracking") return remote.getTracking();
     if (op === "redeemCode") {
       remote.redeem();
       return { days: 7, plusUntil: AFTER };
@@ -36,25 +35,25 @@ vi.mock("@/api/call", async (importOriginal) => ({
 
 const BEFORE = new Date(2030, 0, 1, 12).getTime();
 const AFTER = new Date(2030, 0, 8, 12).getTime();
+const QUOTA = { used: 0, limit: 500, packLeft: 3, packExpiresAt: AFTER };
 
 function button(text: string) {
   return Array.from(document.querySelectorAll("button")).find((item) => item.textContent === text);
 }
 
 it("shows the period after a redeem even when a read started before it answers last", async () => {
-  let answerOldRead!: (plus: Plus) => void;
+  let answerOldRead!: (plus: PlusStatus) => void;
   remote.getPlus
     .mockReset()
     .mockReturnValueOnce(new Promise((resolve) => (answerOldRead = resolve)))
-    .mockResolvedValue({ plusUntil: AFTER });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    .mockResolvedValue({ plusUntil: AFTER, tracking: QUOTA });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <AccountSection />
         </QueryClientProvider>,
       ),
@@ -68,36 +67,30 @@ it("shows the period after a redeem even when a read started before it answers l
     });
     await act(async () => button("兑换")?.click());
     await vi.waitFor(() => expect(remote.redeem).toHaveBeenCalled());
-    await act(async () => answerOldRead({ plusUntil: BEFORE }));
+    await act(async () => answerOldRead({ plusUntil: BEFORE, tracking: QUOTA }));
     await vi.waitFor(() => expect(container.textContent).toContain("兑换成功，Plus 增加 7 天"));
     expect(container.textContent).toContain("1月8日");
     expect(container.textContent).not.toContain("1月1日");
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
 
 it("keeps the account from being deleted while what is given up cannot be read again", async () => {
-  remote.getPlus.mockReset().mockResolvedValue({ plusUntil: AFTER });
-  remote.getTracking
+  remote.getPlus
     .mockReset()
     .mockRejectedValue({ code: "external", message: "手机的连接已断开。", details: null } satisfies CallError);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Read once before, with Plus and a pack left.
-  client.setQueryData<TrackingStatus>(["getTracking", "lisi@163.com"], {
-    enabled: true,
-    failure: null,
-    account: { kind: "read", plusUntil: AFTER, tracking: { used: 0, limit: 500, packLeft: 3, packExpiresAt: AFTER } },
-  });
+  queryClient.setQueryData<PlusStatus>(["getPlus", "lisi@163.com"], { plusUntil: AFTER, tracking: QUOTA });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <AccountSection />
         </QueryClientProvider>,
       ),
@@ -114,7 +107,7 @@ it("keeps the account from being deleted while what is given up cannot be read a
     expect(submit.map((item) => [item.textContent, item.disabled])).toEqual([["注销账号", true]]);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

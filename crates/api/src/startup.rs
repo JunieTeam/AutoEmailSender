@@ -41,11 +41,12 @@ pub async fn open(dir: &Path) -> Result<(Context, bool), Error> {
     if restored {
         tracing::info!("installed the confirmed restore");
     }
-    let db = db::open(&dir.join("app.db"))
+    let writes = db::Writes::default();
+    let db = db::open(&dir.join("app.db"), &writes)
         .await
         .map_err(Error::Database)?;
     let net = net::Net::new(fake_mail_root(dir).map_err(Error::DataDir)?).map_err(Error::Net)?;
-    Ok((Context::new(db, net, dir), restored))
+    Ok((Context::with_writes(db, writes, net, dir), restored))
 }
 
 /// The authority of `cargo xtask fake`'s mail servers, which a development build trusts once the

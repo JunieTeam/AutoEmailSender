@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -30,7 +30,7 @@ import { UNITS } from "@/format";
 export function useModelProviders() {
   return useQuery({
     ...callQuery("listModelProviders"),
-    staleTime: Infinity,
+    staleTime: "static",
   });
 }
 
@@ -139,14 +139,8 @@ export function ModelDialog({
       undefined,
     ),
   }));
-  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (f: Form) => (config ? call("updateModelConfig", { ...f, id: config.id }) : call("addModelConfig", f)),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] });
-      onSaved?.();
-      onClose();
-    },
   });
   const test = useMutation({ mutationFn: (t: ModelTest) => call("testModel", t) });
   const models = useMutation({ mutationFn: (s: ModelSource) => call("listProviderModels", s) });
@@ -219,7 +213,13 @@ export function ModelDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate(form);
+            // Once the list behind shows it.
+            save.mutate(form, {
+              onSuccess: () => {
+                onSaved?.();
+                onClose();
+              },
+            });
           }}
         >
           <DialogHeader>{config ? "编辑模型" : "添加模型"}</DialogHeader>

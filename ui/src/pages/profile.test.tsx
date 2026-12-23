@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { defaultScheduler, notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { defaultScheduler, notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { Profile, ProfileForm } from "@/api/types";
 import { ProfileFields } from "./profile";
 import { WelcomePage } from "./welcome";
+import { queryClient, refresh } from "@/query-client";
 
 const remote = vi.hoisted(() => {
   const profile: Profile = {
@@ -34,6 +35,8 @@ vi.mock("@/api/call", async (importOriginal) => ({
     if (op === "updateProfile") return remote.save(form);
     if (op === "finishOnboarding") return remote.finish();
     if (op === "getProfile") return structuredClone(remote.profile);
+    if (["listMailboxes", "listModelConfigs", "listMaterials", "listTemplates"].includes(op)) return [];
+    if (op === "listMentors" || op === "listTasks") return { items: [], total: 0 };
     throw new Error(`unexpected operation: ${op}`);
   },
   errorMessage: (error: Error) => error.message,
@@ -74,16 +77,16 @@ it("keeps the last edit across navigation and uses the saved profile after queue
   const first = deferredProfile();
   const second = deferredProfile();
   remote.save.mockReset().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["getProfile"], initial);
+  remote.profile = initial;
+  queryClient.setQueryData(["getProfile"], initial);
   const oldQuery = deferredProfile();
-  void client.fetchQuery({ queryKey: ["getProfile"], queryFn: () => oldQuery.promise });
+  void queryClient.fetchQuery({ queryKey: ["getProfile"], queryFn: () => oldQuery.promise });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   const render = (visible: boolean) =>
     act(async () =>
-      root.render(<QueryClientProvider client={client}>{visible && <ProfileFields />}</QueryClientProvider>),
+      root.render(<QueryClientProvider client={queryClient}>{visible && <ProfileFields />}</QueryClientProvider>),
     );
   try {
     await render(true);
@@ -94,18 +97,20 @@ it("keeps the last edit across navigation and uses the saved profile after queue
     await render(true);
     expect(nameInput()?.value).toBe("最后一次");
     expect(remote.save).toHaveBeenCalledTimes(1);
-    await act(async () => first.resolve({ ...initial, name: "核心第一次保存值" }));
+    remote.profile = { ...initial, name: "核心第一次保存值" };
+    await act(async () => first.resolve(remote.profile));
     await vi.waitFor(() => expect(remote.save).toHaveBeenCalledTimes(2));
     const saved = { ...initial, name: "核心最后保存值", onboarded: true };
+    remote.profile = saved;
     await act(async () => second.resolve(saved));
-    await vi.waitFor(() => expect(client.getQueryData(["getProfile"])).toEqual(saved));
+    await vi.waitFor(() => expect(queryClient.getQueryData(["getProfile"])).toEqual(saved));
     await act(async () => oldQuery.resolve(initial));
     await render(false);
     await render(true);
     expect(nameInput()?.value).toBe(saved.name);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
@@ -125,15 +130,9 @@ it("finishes onboarding after an in-flight profile save and keeps the completed 
     remote.profile = { ...remote.profile, onboarded: true };
     return null;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(["getProfile"], initial);
-  for (const key of ["listMailboxes", "listModelConfigs", "listMaterials", "listTemplates"]) {
-    client.setQueryData([key], []);
-  }
-  client.setQueryData(["listMentors", {}], { items: [], total: 0 });
-  client.setQueryData(["listTasks", 1], { items: [], total: 0 });
+  remote.profile = initial;
   remote.navigate.mockReset().mockImplementation(async () => {
-    expect(client.getQueryData<Profile>(["getProfile"])?.onboarded).toBe(true);
+    expect(queryClient.getQueryData<Profile>(["getProfile"])?.onboarded).toBe(true);
   });
   const container = document.createElement("div");
   document.body.append(container);
@@ -141,11 +140,12 @@ it("finishes onboarding after an in-flight profile save and keeps the completed 
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <WelcomePage />
         </QueryClientProvider>,
       ),
     );
+    await vi.waitFor(() => expect(nameInput()).not.toBeNull());
     await edit("林晓");
     await vi.waitFor(() => expect(remote.save).toHaveBeenCalledTimes(1));
     const finish = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "完成");
@@ -158,10 +158,10 @@ it("finishes onboarding after an in-flight profile save and keeps the completed 
       expect(remote.navigate).toHaveBeenCalledWith(expect.objectContaining({ href: "/mentors", replace: true })),
     );
     expect(remote.finish).toHaveBeenCalledTimes(1);
-    expect(client.getQueryData<Profile>(["getProfile"])?.onboarded).toBe(true);
+    expect(queryClient.getQueryData<Profile>(["getProfile"])?.onboarded).toBe(true);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
@@ -180,26 +180,25 @@ it("saves only what is typed and not saved yet, and shows what an Agent saved", 
     remote.profile = { ...remote.profile, ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()])) };
     return remote.profile;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["getProfile"], initial);
+  queryClient.setQueryData(["getProfile"], initial);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <ProfileFields />
         </QueryClientProvider>,
       ),
     );
     await edit("视觉\n", "#profile-research");
-    await vi.waitFor(() => expect(client.getQueryData<Profile>(["getProfile"])?.researchInterests).toBe("视觉"));
+    await vi.waitFor(() => expect(queryClient.getQueryData<Profile>(["getProfile"])?.researchInterests).toBe("视觉"));
     // Still as typed, so the next line starts where the user left off.
     expect(research()).toBe("视觉\n");
     // An Agent saves while the page is open.
     remote.profile = { ...remote.profile, researchInterests: "多模态学习" };
-    await act(async () => client.setQueryData(["getProfile"], remote.profile));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(research()).toBe("多模态学习"));
     await edit("林晓晓");
     await vi.waitFor(() => expect(remote.profile.name).toBe("林晓晓"));
@@ -207,7 +206,7 @@ it("saves only what is typed and not saved yet, and shows what an Agent saved", 
     expect(research()).toBe("多模态学习");
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });
@@ -225,8 +224,7 @@ it("does not send a field again whose save finished before the page heard of it"
     remote.profile = { ...remote.profile, ...form };
     return remote.profile;
   });
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["getProfile"], initial);
+  queryClient.setQueryData(["getProfile"], initial);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -234,7 +232,7 @@ it("does not send a field again whose save finished before the page heard of it"
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <ProfileFields />
         </QueryClientProvider>,
       ),
@@ -242,7 +240,7 @@ it("does not send a field again whose save finished before the page heard of it"
     // The page renders again only when told, as when the next key comes before that.
     notifyManager.setScheduler((notify) => held.push(notify));
     await edit("视觉", "#profile-research");
-    await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("success"));
+    await vi.waitFor(() => expect(queryClient.getMutationCache().getAll().at(-1)?.state.status).toBe("success"));
     remote.profile = { ...remote.profile, researchInterests: "多模态学习" };
     await edit("林晓晓");
     expect(remote.save).toHaveBeenLastCalledWith({ name: "林晓晓" });
@@ -250,7 +248,7 @@ it("does not send a field again whose save finished before the page heard of it"
     notifyManager.setScheduler(defaultScheduler);
     for (const notify of held) notify();
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PlanEmail } from "@/api/types";
 import { SendingPlan } from "./sending-plan";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => ({ confirmed: false }));
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -50,20 +51,19 @@ const email: PlanEmail = {
   byCloud: false,
   opens: null,
 };
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const container = document.createElement("div");
 document.body.append(container);
 const root = createRoot(container);
 afterEach(async () => {
   await act(async () => root.unmount());
-  client.clear();
+  queryClient.clear();
   container.remove();
 });
 
 it("shows cancellation and requires confirmation before finishing uncertain mail without resending", async () => {
   await act(async () => {
     root.render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={queryClient}>
         <SendingPlan />
       </QueryClientProvider>,
     );

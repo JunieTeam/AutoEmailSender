@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { DraftEdit, FirstDraft, FirstDraftEdit, MentorDetail, TaskDraft, TaskSummary } from "@/api/types";
 import { FirstLetter } from "./first-letter";
 import { TaskLetter } from "./task-letter";
+import { queryClient, refresh } from "@/query-client";
 
 const remote = vi.hoisted(
   (): {
@@ -116,20 +117,21 @@ function letter(draft: TaskDraft) {
 }
 
 function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   return {
-    client,
-    render: (node: ReactNode) =>
-      act(async () => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)),
+    async render(node: ReactNode) {
+      await act(async () => root.render(<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>));
+      // On a busy machine the first editor alone takes seconds.
+      await vi.waitFor(() => expect(container.querySelector(".tiptap")).not.toBeNull(), 20_000);
+    },
     editor: () => container.querySelector(".tiptap"),
     body: () => container.querySelector(".tiptap")?.textContent,
     subjectShown: () => container.querySelector<HTMLInputElement>('input[aria-label="主题"]')?.value,
     /** Waits for the last save to end, and for what it brings to be shown. */
     async saved() {
-      await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("success"));
+      await vi.waitFor(() => expect(queryClient.getMutationCache().getAll().at(-1)?.state.status).toBe("success"));
       await act(async () => {});
     },
     async subject(value: string) {
@@ -142,7 +144,7 @@ function mount() {
     },
     async close() {
       await act(async () => root.unmount());
-      client.clear();
+      queryClient.clear();
       container.remove();
       remote.first = null;
       remote.task = null;
@@ -159,7 +161,7 @@ it("shows a first letter an Agent saved and does not save the old text back", as
     await view.render(<FirstLetter mentor={mentor} />);
     await vi.waitFor(() => expect(view.body()).toBe("原正文"));
     remote.first = { ...remote.first, bodyMd: "Agent 改的正文" };
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getFirstDraft", mentor.id] }));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(view.body()).toBe("Agent 改的正文"));
     await view.subject("申请读研究生");
     await vi.waitFor(() =>
@@ -177,7 +179,7 @@ it("shows a first letter an Agent cleared and does not save the old text back", 
     await view.render(<FirstLetter mentor={mentor} />);
     await vi.waitFor(() => expect(view.body()).toBe("原正文"));
     remote.first = null;
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getFirstDraft", mentor.id] }));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(view.body()).toBe(""));
     expect(view.subjectShown()).toBe("");
     await view.subject("新的主题");
@@ -194,7 +196,7 @@ it("shows a task draft an Agent saved and does not save the old text back", asyn
     await view.render(letter(taskDraft));
     await vi.waitFor(() => expect(view.body()).toBe("原正文"));
     remote.task = { ...taskDraft, bodyMd: "Agent 改的正文" };
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getTaskDraft", taskDraft.id] }));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(view.body()).toBe("Agent 改的正文"));
     await view.subject("申请读研究生");
     await vi.waitFor(() =>
@@ -217,10 +219,10 @@ it("shows a task draft an Agent changed back to what this page saved", async () 
     await view.saved();
     const saved = remote.task;
     remote.task = { ...saved, bodyMd: "Agent 改的正文" };
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getTaskDraft", taskDraft.id] }));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(view.body()).toBe("Agent 改的正文"));
     remote.task = saved;
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getTaskDraft", taskDraft.id] }));
+    await act(async () => refresh());
     await vi.waitFor(() => expect(view.body()).toBe("原正文"));
   } finally {
     await view.close();
@@ -241,7 +243,7 @@ it("keeps the letter being typed in when an Agent changed it while a save was un
     await view.subject("申请读研究生");
     const agent = { ...taskDraft, bodyMd: "Agent 改的正文" };
     remote.task = agent;
-    await act(async () => view.client.invalidateQueries({ queryKey: ["getTaskDraft", taskDraft.id] }));
+    await act(async () => refresh());
     // The review page has read the Agent's letter, and has yet to read the one this save stores over it.
     await view.render(letter(agent));
     release?.();

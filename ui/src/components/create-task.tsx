@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useState } from "react";
@@ -77,7 +77,6 @@ function TaskSteps({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const client = useQueryClient();
   const [step, setStep] = useState(0);
   const [openedAt] = useState(() => Date.now());
   const [excluded, setExcluded] = useState<number[]>([]);
@@ -130,7 +129,6 @@ function TaskSteps({
   const create = useMutation({
     mutationFn: () => call("createTask", { ...form, ids: eligible.map((m) => m.id) }),
     onSuccess: ({ id }) => {
-      void client.invalidateQueries({ queryKey: ["listTasks"] });
       onClose();
       void navigate({ to: "/tasks/$id", params: { id } });
     },

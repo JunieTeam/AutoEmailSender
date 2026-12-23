@@ -1,4 +1,4 @@
-import { type MutationState, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type MutationState, useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BackButton, openSection } from "@/back";
@@ -19,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, ExpandChevron } from "@/components/ui/collapsible";
 import { desktop } from "@/host";
 import { letterHtml, letterText } from "@/letter";
+import { refresh } from "@/query-client";
 import { JoinQqGroup, QQ_GROUP } from "@/components/qq-group";
 import { findSearch } from "./find-search";
 import { AddMaterial, MaterialRow } from "./materials";
@@ -39,7 +40,6 @@ const SEND_TEST_LETTER = ["sendTestLetter"];
  * letter, which leaves none, counts as done once sent in this run of the app.
  */
 export function WelcomePage() {
-  const queryClient = useQueryClient();
   const router = useRouter();
   const profile = useQuery(callQuery("getProfile"));
   const mailboxes = useQuery(callQuery("listMailboxes"));
@@ -56,7 +56,7 @@ export function WelcomePage() {
     scope: { id: "updateProfile" },
     mutationFn: () => call("finishOnboarding", {}),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["getProfile"] });
+      await refresh();
       await openSection(router, "/mentors");
     },
   });
@@ -67,7 +67,6 @@ export function WelcomePage() {
   });
   const askPermission = useMutation({
     mutationFn: requestNotificationPermission,
-    onSuccess: (state) => queryClient.setQueryData(["notificationPermission"], state),
   });
   const askFirst = permission.data === "not_asked";
   // macOS asks the user on its own; onboarding ends whatever they choose (docs/design.md#桌面应用).
@@ -412,7 +411,6 @@ function TestLetterPreview({ mailbox, materials }: { mailbox: Mailbox; materials
 }
 
 function AddMentors() {
-  const queryClient = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
   return (
@@ -436,10 +434,7 @@ function AddMentors() {
           action="添加"
           initial={EMPTY_FORM}
           save={(form) => call("addMentor", form)}
-          onSaved={async () => {
-            await queryClient.invalidateQueries({ queryKey: ["listMentors"] });
-            setAdding(false);
-          }}
+          onSaved={() => setAdding(false)}
           onClose={() => setAdding(false)}
         />
       )}

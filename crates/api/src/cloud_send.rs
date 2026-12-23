@@ -39,9 +39,8 @@ impl CloudSend {
     }
 }
 
-/// Syncs at startup, when woken, when who is logged in changes and every few minutes, calling
-/// `notify` when what the UI shows may differ.
-pub async fn run(ctx: Arc<Context>, notify: impl Fn()) {
+/// Syncs at startup, when woken, when who is logged in changes and every few minutes.
+pub async fn run(ctx: Arc<Context>) {
     let mut ticks = tokio::time::interval(EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut account = ctx.account.subscribe();
@@ -52,27 +51,13 @@ pub async fn run(ctx: Arc<Context>, notify: impl Fn()) {
             Ok(()) = account.changed() => {}
         }
         let _busy = ctx.cloud_send.busy.lock().await;
-        let ctx = &ctx;
-        let mut attempts = 0;
         // Before it asks the server anything, a round the database cuts short runs again.
-        let (changed, result) = ctx
-            .writes
-            .retry("cloud sending synchronization", || {
-                attempts += 1;
-                async move {
-                    let mut changed = false;
-                    match sync(ctx, crate::now(), &mut changed).await {
-                        Err(account::Error::Database(error)) => Err(error),
-                        result => Ok((changed, result)),
-                    }
-                }
-            })
-            .await;
-        // Also when it failed after writing some down, as a try cut short may have.
-        if changed || attempts > 1 {
-            ctx.sender.wake();
-            notify();
-        }
+        let result = until_saved(&ctx.writes, "cloud sending synchronization", || {
+            sync(&ctx, crate::now())
+        })
+        .await;
+        // What came back may be due, also when it failed after writing some down.
+        ctx.sender.wake();
         if let Err(error) = result {
             tracing::warn!(
                 error = error.message(),
@@ -84,17 +69,16 @@ pub async fn run(ctx: Arc<Context>, notify: impl Fn()) {
 
 /// Withdraws what was cut short or canceled, gives the server what changed of their mailboxes,
 /// and brings back what became of the rest, all as the login saved at the start: only that
-/// account's emails, the others waiting for theirs. Sets `changed` once what the UI shows changes,
-/// even when it then fails. Asks the server nothing when it has nothing of the account's. Why it
-/// failed is kept for the login until it succeeds; what the server answered is written down in
-/// place while the database cannot be written.
-pub async fn sync(ctx: &Context, now: i64, changed: &mut bool) -> Result<(), account::Error> {
+/// account's emails, the others waiting for theirs. Asks the server nothing when it has nothing
+/// of the account's. Why it failed is kept for the login until it succeeds; what the server
+/// answered is written down in place while the database cannot be written.
+pub async fn sync(ctx: &Context, now: i64) -> Result<(), account::Error> {
     let login = match account::saved_login(&ctx.db).await {
         Ok(login) => login,
         Err(account::Error::SignedOut) => return Ok(()),
         Err(error) => return Err(error),
     };
-    let result = exchange(ctx, &login, now, changed).await;
+    let result = exchange(ctx, &login, now).await;
     // The database's own failures show while they are waited for.
     if !matches!(result, Err(account::Error::Database(_))) {
         let failure = result.as_ref().err().map(account::Error::message);
@@ -108,22 +92,16 @@ pub async fn sync(ctx: &Context, now: i64, changed: &mut bool) -> Result<(), acc
 
 /// Once the server has been asked anything, the database is waited for in place throughout, so
 /// as not to ask it again.
-async fn exchange(
-    ctx: &Context,
-    login: &account::Login,
-    now: i64,
-    changed: &mut bool,
-) -> Result<(), account::Error> {
+async fn exchange(ctx: &Context, login: &account::Login, now: i64) -> Result<(), account::Error> {
     let db = &ctx.db;
     let account = &login.email;
-    *changed |= !settle_left(ctx, login, now).await?.is_empty();
+    settle_left(ctx, login, now).await?;
     for cloud_id in email::cloud::to_withdraw(&mut *db.acquire().await?, account, now).await? {
         let answer = ask_back(ctx, login, &cloud_id).await?;
         until_saved(&ctx.writes, "note a cloud email taken back", || {
             note_back(ctx, login, &cloud_id, &answer, now)
         })
         .await?;
-        *changed |= !matches!(answer, Withdrawal::Sending);
     }
     // Before the results, which then carry the end of a pause a new secret brings.
     // Giving the server a mailbox takes the current terms; getting emails back does not.
@@ -174,7 +152,7 @@ async fn exchange(
             .account
             .authenticated_as(db, login, Method::POST, RESULTS, Some(&Ids { ids }))
             .await?;
-        *changed |= until_saved(&ctx.writes, "record cloud sending results", || {
+        until_saved(&ctx.writes, "record cloud sending results", || {
             results(ctx, login, &handed, &answer, now)
         })
         .await?;
@@ -205,27 +183,25 @@ async fn exchange(
 }
 
 /// Writes down the results the server answered for those `handed`, and the pauses of its
-/// mailboxes; whether any changed.
+/// mailboxes.
 async fn results(
     ctx: &Context,
     login: &account::Login,
     handed: &[String],
     answer: &Results,
     now: i64,
-) -> Result<bool, account::Error> {
+) -> Result<(), account::Error> {
     // Durable, as the server is then told to delete them.
     let mut conn = db::durable(&ctx.db).await?;
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
     same_login(&mut tx, login).await?;
     // Only those asked about: an acknowledged id is deleted on the server.
-    let mut recorded = false;
     for r in answer.results.iter().filter(|r| handed.contains(&r.id)) {
         record(&mut tx, &r.id, &r.outcome, &login.email, now).await?;
-        recorded = true;
     }
-    recorded |= mailbox::cloud::synced(&mut tx, &login.email, &answer.mailboxes).await?;
+    mailbox::cloud::synced(&mut tx, &login.email, &answer.mailboxes).await?;
     tx.commit().await?;
-    Ok(recorded)
+    Ok(())
 }
 
 /// Keeps why synchronizing failed for the login that failed, or clears it once it succeeded.

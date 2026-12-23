@@ -17,9 +17,6 @@ use transport::{Letter, SendStatus};
 
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
-/// How often at most the window hears about emails going out back to back.
-const TELL_EVERY: Duration = Duration::from_secs(5);
-
 /// Wakes the sender, so that an email approved or retried goes out without waiting.
 #[derive(Clone, Default)]
 pub struct Sender(Arc<Notify>);
@@ -31,57 +28,43 @@ impl Sender {
 }
 
 /// Sends emails as they come due, for as long as the app runs, with the files of the materials
-/// attached from `materials`. `changed` runs once emails have been sent or failed.
+/// attached from `materials`. `dealt` runs each time one has been sent or failed.
 pub async fn run(
     db: SqlitePool,
     writes: db::Writes,
     net: Net,
     materials: PathBuf,
     sender: Sender,
-    changed: impl Fn() + Send + 'static,
+    dealt: impl Fn() + Send + 'static,
 ) {
     writes
         .retry("recover interrupted emails", || recover(&db, db::now()))
         .await;
-    let dealt = Notify::new();
-    let sending = async {
-        loop {
-            let next = writes
-                .retry("find emails to send", || {
-                    step(&db, &writes, &net, &materials, db::now)
-                })
-                .await;
-            let wait = match next {
-                Next::Now => {
-                    dealt.notify_one();
-                    continue;
-                }
-                Next::At(at) => Some(at - db::now()),
-                Next::Idle => None,
-            };
-            match wait {
-                // Looks again within a minute: the timer stands still while the computer sleeps.
-                Some(ms) => tokio::select! {
-                    () = tokio::time::sleep(Duration::from_millis(
-                        ms.clamp(0, MINUTE).unsigned_abs(),
-                    )) => {}
-                    () = sender.0.notified() => {}
-                },
-                None => sender.0.notified().await,
+    loop {
+        let next = writes
+            .retry("find emails to send", || {
+                step(&db, &writes, &net, &materials, db::now)
+            })
+            .await;
+        let wait = match next {
+            Next::Now => {
+                dealt();
+                continue;
             }
+            Next::At(at) => Some(at - db::now()),
+            Next::Idle => None,
+        };
+        match wait {
+            // Looks again within a minute: the timer stands still while the computer sleeps.
+            Some(ms) => tokio::select! {
+                () = tokio::time::sleep(Duration::from_millis(
+                    ms.clamp(0, MINUTE).unsigned_abs(),
+                )) => {}
+                () = sender.0.notified() => {}
+            },
+            None => sender.0.notified().await,
         }
-    };
-    // Each telling makes the window read its lists and statistics again, so emails dealt with back
-    // to back, such as many failing at once, are told of together: the first at once, the rest
-    // when a few seconds have passed, however long the email being sent then takes.
-    let telling = async {
-        loop {
-            dealt.notified().await;
-            changed();
-            tokio::time::sleep(TELL_EVERY).await;
-        }
-    };
-    tokio::join!(sending, telling);
+    }
 }
 
 /// Emails the last run left being sent may have gone out, so they are marked maybe sent, and their

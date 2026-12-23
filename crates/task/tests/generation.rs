@@ -6,7 +6,7 @@ use task::{
     NewTask, Writer,
     generation::{self, DraftsFinished},
 };
-use test_fixtures::provider;
+use test_fixtures::{Steps, provider};
 use tokio::{
     sync::mpsc,
     task::JoinHandle,
@@ -20,7 +20,7 @@ const MATCH: &str =
 struct Runner {
     handle: Handle<i64>,
     writes: db::Writes,
-    changes: mpsc::UnboundedReceiver<()>,
+    steps: Steps,
     done: mpsc::UnboundedReceiver<DraftsFinished>,
     worker: JoinHandle<()>,
 }
@@ -32,9 +32,9 @@ impl Drop for Runner {
 impl Runner {
     fn start(db: &SqlitePool, turns: model::background::Turns) -> Self {
         let handle = Handle::default();
-        let (tx, changes) = mpsc::unbounded_channel();
         let (done_tx, done) = mpsc::unbounded_channel();
         let writes = db::Writes::default();
+        let steps = Steps::of(&writes);
         let worker = tokio::spawn(generation::run(
             Tools {
                 db: db.clone(),
@@ -43,9 +43,6 @@ impl Runner {
                 turns,
             },
             handle.clone(),
-            move || {
-                let _ = tx.send(());
-            },
             move |r| {
                 let _ = done_tx.send(r);
             },
@@ -53,22 +50,15 @@ impl Runner {
         Self {
             handle,
             writes,
-            changes,
+            steps,
             done,
             worker,
         }
     }
     async fn until(&mut self, db: &SqlitePool, id: i64, p: impl Fn(&task::TaskSummary) -> bool) {
-        timeout(GUARD_TIMEOUT, async {
-            loop {
-                if p(&task::get(db, id).await.unwrap().unwrap()) {
-                    return;
-                }
-                self.changes.recv().await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
+        self.steps
+            .until(async || p(&task::get(db, id).await.unwrap().unwrap()))
+            .await;
     }
     async fn finished(&mut self) -> DraftsFinished {
         timeout(GUARD_TIMEOUT, self.done.recv())
@@ -459,7 +449,7 @@ async fn retry_after_uses_controlled_time_and_does_not_mark_a_failure(db: Sqlite
         }
     });
     tokio::time::pause();
-    while run.changes.try_recv().is_ok() {}
+    run.steps.skip();
     r.respond
         .send(Response::Refused {
             status: 429,
@@ -468,19 +458,14 @@ async fn retry_after_uses_controlled_time_and_does_not_mark_a_failure(db: Sqlite
         })
         .ok()
         .unwrap();
-    // Wait for the response's persisted requeue and the scheduler's change event.
-    loop {
-        run.changes.recv().await.unwrap();
-        let queued = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM email WHERE generation_queued_at IS NOT NULL",
-        )
-        .fetch_one(&db)
-        .await
-        .unwrap();
-        if queued == 1 {
-            break;
-        }
-    }
+    run.steps.saved("draft").await;
+    let queued = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM email WHERE generation_queued_at IS NOT NULL",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(queued, 1);
     assert_eq!(
         task::get(&db, id)
             .await
@@ -585,7 +570,6 @@ async fn matching_and_writing_share_three_actual_model_calls(db: SqlitePool) {
             turns,
         },
         Handle::default(),
-        || {},
         |_| {},
     ));
     let mut active = vec![];
@@ -1111,13 +1095,11 @@ async fn stopped_or_paused_tasks_skip_checks_after_writing(db: SqlitePool) {
         } else {
             task::pause(&db, id, 2).await.unwrap();
         }
-        while run.changes.try_recv().is_ok() {}
+        run.steps.skip();
         writing.respond.send(Response::answer(LETTER)).ok().unwrap();
         timeout(GUARD_TIMEOUT, async {
             tokio::select! {
-                changed = run.changes.recv() => {
-                    changed.unwrap();
-                }
+                () = run.steps.saved("draft") => {}
                 request = p.requests.recv() => {
                     request
                         .unwrap()
@@ -1181,7 +1163,7 @@ async fn stopped_or_paused_tasks_do_not_ask_the_check_again(db: SqlitePool) {
         } else {
             task::pause(&db, id, 2).await.unwrap();
         }
-        while run.changes.try_recv().is_ok() {}
+        run.steps.skip();
         check
             .respond
             .send(Response::answer("不是 JSON"))
@@ -1189,9 +1171,7 @@ async fn stopped_or_paused_tasks_do_not_ask_the_check_again(db: SqlitePool) {
             .unwrap();
         timeout(GUARD_TIMEOUT, async {
             tokio::select! {
-                changed = run.changes.recv() => {
-                    changed.unwrap();
-                }
+                () = run.steps.saved("draft") => {}
                 request = p.requests.recv() => {
                     request
                         .unwrap()
@@ -1265,7 +1245,7 @@ async fn fact_check_rate_limit_cools_the_queue_without_regenerating_the_letter(d
         }
     });
     tokio::time::pause();
-    while run.changes.try_recv().is_ok() {}
+    run.steps.skip();
     check
         .respond
         .send(Response::Refused {
@@ -1275,12 +1255,7 @@ async fn fact_check_rate_limit_cools_the_queue_without_regenerating_the_letter(d
         })
         .ok()
         .unwrap();
-    loop {
-        run.changes.recv().await.unwrap();
-        if task::get(&db, id).await.unwrap().unwrap().progress.review == 1 {
-            break;
-        }
-    }
+    run.until(&db, id, |t| t.progress.review == 1).await;
     let drafts = task::pending(&db, id, 1, |_| None).await.unwrap();
     assert_eq!(drafts[0].draft.body_md, "王老师：您好，我希望申请读研。");
     assert!(matches!(&drafts[0].draft.fact_check,

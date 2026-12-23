@@ -17,7 +17,6 @@ pub async fn run(
     db: SqlitePool,
     writes: db::Writes,
     scheduler: Scheduler,
-    changed: impl Fn() + Send + 'static,
     notify: impl Fn(String) + Send + 'static,
 ) {
     loop {
@@ -29,7 +28,6 @@ pub async fn run(
         for message in result.messages {
             notify(message);
         }
-        changed();
         tokio::select! {
             () = scheduler.0.notified() => {},
             () = async {

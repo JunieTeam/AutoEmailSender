@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BackButton } from "@/back";
 import { Activity } from "lucide-react";
@@ -9,13 +9,11 @@ import { callQuery } from "@/api/query";
 import { ModelAction } from "@/components/ai-writing";
 import { FailureDetails, FailureNote } from "@/components/failure";
 import { LibraryUpdatesDialog } from "@/components/library";
-import { refreshMentors, refreshReplyOutcomes } from "@/components/mentor";
 import { Notice } from "@/components/notice";
 import { scheduledAt } from "@/components/schedule";
-import { refreshTasks } from "@/components/task-cache";
 import { Button } from "@/components/ui/button";
 import { useReceive } from "@/pages/conversations";
-import { crawlName, refreshCrawls, ResumeCrawl } from "@/pages/crawls";
+import { crawlName, ResumeCrawl } from "@/pages/crawls";
 import { findSearch } from "@/pages/find-search";
 import { useResume } from "@/pages/mailboxes";
 
@@ -29,60 +27,24 @@ function localToday() {
 }
 
 export function useBackground() {
-  const tasks = useQuery({
-    ...callQuery("taskWork"),
-    refetchInterval: 3000,
-  });
-  const matching = useQuery({
-    ...callQuery("matchingProgress"),
-    refetchInterval: 3000,
-  });
+  const tasks = useQuery(callQuery("taskWork"));
+  const matching = useQuery(callQuery("matchingProgress"));
   const crawls = useQuery({
     queryKey: ["crawlWork"],
     queryFn: () => call("crawlWork", localToday()),
-    refetchInterval: 3000,
   });
   const done = useQuery({
     queryKey: ["todayWork"],
     queryFn: () => call("todayWork", localToday()),
-    refetchInterval: 3000,
   });
-  const scheduled = useQuery({
-    ...callQuery("scheduledWork"),
-    refetchInterval: 3000,
-  });
-  const replies = useQuery({
-    ...callQuery("replyProcessing"),
-    refetchInterval: 3000,
-  });
-  const mailboxes = useQuery({
-    ...callQuery("listMailboxes"),
-    refetchInterval: 3000,
-  });
-  const library = useQuery({
-    ...callQuery("libraryUpdateCount"),
-    // Only a synchronization, at most hourly, adds to it; changes the user makes refresh it directly.
-    refetchInterval: 60_000,
-  });
-  const cloud = useQuery({
-    ...callQuery("getCloudBackup"),
-    // Backups run at most hourly; the backup page refreshes it after its own.
-    refetchInterval: 60_000,
-  });
-  const libraryFailure = useQuery({
-    ...callQuery("libraryFailure"),
-    // Synchronization runs at most hourly.
-    refetchInterval: 60_000,
-  });
-  const cloudSendFailure = useQuery({
-    ...callQuery("cloudSendFailure"),
-    // Synchronization runs every few minutes.
-    refetchInterval: 60_000,
-  });
-  const storage = useQuery({
-    ...callQuery("storageFailure"),
-    refetchInterval: 3000,
-  });
+  const scheduled = useQuery(callQuery("scheduledWork"));
+  const replies = useQuery(callQuery("replyProcessing"));
+  const mailboxes = useQuery(callQuery("listMailboxes"));
+  const library = useQuery(callQuery("libraryUpdateCount"));
+  const cloud = useQuery(callQuery("getCloudBackup"));
+  const libraryFailure = useQuery(callQuery("libraryFailure"));
+  const cloudSendFailure = useQuery(callQuery("cloudSendFailure"));
+  const storage = useQuery(callQuery("storageFailure"));
   const queries = [
     tasks,
     matching,
@@ -182,23 +144,18 @@ function lasting(failure: { since: number; message: string } | null | undefined,
 /** docs/ui.md#后台: what runs in the background and what of it waits for the user, each leading to where it is. */
 export function BackgroundPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const work = useBackground();
   const crawl = useMutation({
     mutationFn: ({ op, id }: { op: "pauseCrawl" | "resumeCrawl"; id: number }) => call(op, { id }),
-    onSuccess: () => refreshCrawls(queryClient),
   });
   const matching = useMutation({
     mutationFn: (op: "pauseMatching" | "resumeMatching") => call(op, {}),
-    onSettled: () => refreshMentors(queryClient),
   });
   const task = useMutation({
     mutationFn: ({ op, id }: { op: "pauseTask" | "resumeTask"; id: number }) => call(op, { id }),
-    onSuccess: () => refreshTasks(queryClient),
   });
   const resumeReplies = useMutation({
     mutationFn: () => call("resumeReplyProcessing", {}),
-    onSuccess: () => refreshReplyOutcomes(queryClient),
   });
   const resume = useResume();
   const { receive, receiving, receiveError, received } = useReceive();

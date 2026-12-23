@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { MentorFilters } from "./mentor-filters";
+import { queryClient } from "@/query-client";
 
 vi.mock("@/api/call", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/call")>()),
@@ -15,14 +16,13 @@ vi.mock("@/api/call", async (importOriginal) => ({
 }));
 
 it("names the tags in the menu as the filter lists them, whatever else failed", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <MentorFilters search={{}} filter={{}} onChange={() => undefined} />
         </QueryClientProvider>,
       ),
@@ -32,7 +32,7 @@ it("names the tags in the menu as the filter lists them, whatever else failed", 
     await vi.waitFor(() => expect(document.body.textContent).toContain("待联系"));
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

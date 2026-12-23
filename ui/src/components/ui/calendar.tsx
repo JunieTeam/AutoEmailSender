@@ -28,7 +28,7 @@ export function Calendar({ className, ...props }: ComponentProps<typeof DayPicke
   // The table is the app's own: it never changes while the app runs.
   const holidays = useQuery({
     ...callQuery("listHolidays"),
-    staleTime: Infinity,
+    staleTime: "static",
     select: holidayDays,
   });
   return (

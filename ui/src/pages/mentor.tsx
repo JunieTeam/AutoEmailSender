@@ -12,17 +12,8 @@ import { Confirm } from "@/components/batch-bar";
 import { FailureNote } from "@/components/failure";
 import { Correspondence } from "@/components/correspondence";
 import { fieldsOf, formOf, MentorDialog } from "@/components/mentor-dialog";
-import {
-  Avatar,
-  ContactLabel,
-  dropDrafts,
-  BASIS_CHANGED,
-  ExternalLink,
-  Missing,
-  placeOf,
-  refreshMentors,
-} from "@/components/mentor";
-import { TagChip, TagPicker, TagSaveError } from "@/components/tags";
+import { Avatar, ContactLabel, dropDrafts, BASIS_CHANGED, ExternalLink, Missing, placeOf } from "@/components/mentor";
+import { TagChip, TagPicker, TagSaveError, useMentorTags } from "@/components/tags";
 import { LIBRARY_STATUS } from "@/components/library";
 import { AiIcon } from "@/components/ai-writing";
 import { MatchButton } from "@/components/matching";
@@ -73,7 +64,6 @@ export function MentorPage() {
       if (op === "trashMentors") dropDrafts(queryClient, [mentorId]);
       if (op === "deleteMentors") await navigate({ to: "/mentors/trash", replace: true });
     },
-    onSettled: () => refreshMentors(queryClient),
   });
   if (query.isPending) return <Loading />;
   if (query.isError) {
@@ -144,16 +134,7 @@ export function MentorPage() {
           返回往来
         </Button>
         <Profile mentor={m} />
-        <Section title="标签" action={<TagPicker mentorId={m.id} selected={m.tags} />}>
-          {m.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {m.tags.map((t) => (
-                <TagChip key={t.id} tag={t} />
-              ))}
-            </div>
-          )}
-          <TagSaveError mentorId={m.id} />
-        </Section>
+        <Tags mentor={m} />
         <Analysis mentor={m} />
         {m.papers.length > 0 && (
           <Section title="代表论文">
@@ -330,7 +311,6 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
 }
 
 function Profile({ mentor: m }: { mentor: MentorDetail }) {
-  const queryClient = useQueryClient();
   // The mentor as the edit began; the core refuses the edit if it has changed since.
   const [editing, setEditing] = useState<MentorDetail | null>(null);
   const [enriching, setEnriching] = useState(false);
@@ -365,24 +345,8 @@ function Profile({ mentor: m }: { mentor: MentorDetail }) {
           title="编辑资料"
           action="保存"
           initial={formOf(editing)}
-          save={(form) =>
-            call("updateMentor", { id: editing.id, before: fieldsOf(editing), ...form }).catch(
-              async (error: unknown) => {
-                // Opening again starts from what the mentor has now, so the error waits for it.
-                await queryClient.invalidateQueries({ queryKey: ["getMentor", editing.id] });
-                throw error;
-              },
-            )
-          }
-          onSaved={async (saved) => {
-            // A load still under way may have read the mentor before this save.
-            await queryClient.cancelQueries({ queryKey: ["getMentor", m.id] });
-            queryClient.setQueryData(["getMentor", m.id], saved);
-            // An edited profile may now agree with a library update, which then no longer waits.
-            for (const queryKey of [["listMentors"], ["listLibraryUpdates"], ["libraryUpdateCount"]])
-              void queryClient.invalidateQueries({ queryKey });
-            setEditing(null);
-          }}
+          save={(form) => call("updateMentor", { id: editing.id, before: fieldsOf(editing), ...form })}
+          onSaved={() => setEditing(null)}
           onClose={() => setEditing(null)}
         />
       )}
@@ -449,6 +413,22 @@ function libraryNote(m: MentorDetail): string {
   return verified > 0 ? `来自导师库，核实于 ${day(verified)}` : "来自导师库";
 }
 
+function Tags({ mentor }: { mentor: MentorDetail }) {
+  const tags = useMentorTags(mentor);
+  return (
+    <Section title="标签" action={<TagPicker mentorId={mentor.id} selected={tags} />}>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {tags.map((t) => (
+            <TagChip key={t.id} tag={t} />
+          ))}
+        </div>
+      )}
+      <TagSaveError mentorId={mentor.id} />
+    </Section>
+  );
+}
+
 /** What the library says of a mentor no longer there to write to; a merged mentor may have several records. */
 function LibraryNotice({ mentor: m }: { mentor: MentorDetail }) {
   const status = (["deceased", "departed", "retired"] as const).find((s) => m.library.some((r) => r.status === s));
@@ -463,19 +443,11 @@ function LibraryNotice({ mentor: m }: { mentor: MentorDetail }) {
 
 /** docs/ui.md#交互: which of the user's mailboxes writes to this mentor, once there is a choice. */
 function SendingMailbox({ mentor: m }: { mentor: MentorDetail }) {
-  const queryClient = useQueryClient();
   const mailboxes = useQuery(callQuery("listMailboxes"));
   const saveKey = ["setMentorMailbox", m.id];
   const save = useMutation({
     mutationKey: saveKey,
     mutationFn: (mailboxId: number | null) => call("setMentorMailbox", { id: m.id, mailboxId }),
-    // By the saved mentor: the page may show another one by the time it lands.
-    onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: ["getMentor", saved.id] });
-      queryClient.setQueryData(["getMentor", saved.id], saved);
-    },
-    // The mailbox may have been deleted since the list was loaded.
-    onError: () => queryClient.invalidateQueries({ queryKey: ["listMailboxes"] }),
   });
   // A slower earlier save must not land after a later one, even one made after leaving and coming back.
   const saving = useMutationState({ filters: { mutationKey: saveKey, status: "pending" } }).length > 0;

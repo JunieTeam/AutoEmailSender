@@ -9,7 +9,7 @@ use provider::{Provider, Response};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::time::Duration;
-use test_fixtures::provider;
+use test_fixtures::{Steps, provider};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
@@ -304,27 +304,18 @@ fn targeted(email: &str) -> Value {
         "next": []
     })
 }
-async fn changed_until(
-    db: &SqlitePool,
-    id: i64,
-    events: &mut mpsc::UnboundedReceiver<()>,
-    state: &str,
-) {
-    tokio::time::timeout(GUARD_TIMEOUT, async {
-        loop {
-            let actual = sqlx::query_scalar::<_, String>("SELECT state FROM crawl WHERE id=?")
+/// Waits until the crawl is in `state`.
+async fn reaches(db: &SqlitePool, id: i64, steps: &mut Steps, state: &str) {
+    steps
+        .until(async || {
+            sqlx::query_scalar::<_, String>("SELECT state FROM crawl WHERE id=?")
                 .bind(id)
                 .fetch_one(db)
                 .await
-                .unwrap();
-            if actual == state {
-                break;
-            }
-            events.recv().await.unwrap();
-        }
-    })
-    .await
-    .unwrap();
+                .unwrap()
+                == state
+        })
+        .await;
 }
 #[tokio::test]
 async fn home_categories_pagination_profiles_evidence_and_retry_end_to_end() {
@@ -421,20 +412,18 @@ async fn home_categories_pagination_profiles_evidence_and_retry_end_to_end() {
     });
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
     let runner = Handle::default();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let (done, mut finished) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         runner.clone(),
-        move || {
-            tx.send(()).ok();
-        },
         move |r| {
             done.send(r).ok();
         },
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     let result = finished.recv().await.unwrap();
     assert!(result.message.contains("3 位候选"));
     assert!(result.message.contains("2 个页面未打开"));
@@ -501,7 +490,7 @@ async fn home_categories_pagination_profiles_evidence_and_retry_end_to_end() {
         .id;
     assert_eq!(queue::retry(&db, crawl, Some(failed), 2).await.unwrap(), 1);
     runner.wake();
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     let detail = queue::detail(&db, crawl, 1, false).await.unwrap().unwrap();
     assert_eq!(
         detail.pages.iter().find(|p| p.id == failed).unwrap().status,
@@ -921,19 +910,12 @@ async fn crawling_matching_and_drafting_share_three_actual_calls() {
         tools(&db, &turns),
         Pages::local(site.port),
         Handle::default(),
-        || {},
         |_| {},
     ));
-    let matching = tokio::spawn(matching::run(
-        tools(&db, &turns),
-        Handle::default(),
-        || {},
-        |_| {},
-    ));
+    let matching = tokio::spawn(matching::run(tools(&db, &turns), Handle::default(), |_| {}));
     let writing = tokio::spawn(task::generation::run(
         tools(&db, &turns),
         Handle::default(),
-        || {},
         |_| {},
     ));
     let mut active = Vec::new();
@@ -1011,14 +993,12 @@ async fn going_on_after_a_lasting_limit_paused_the_crawl_asks_again_at_once(db: 
         .await
         .unwrap();
     let handle = Handle::default();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         handle.clone(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
     p.requests
@@ -1032,7 +1012,7 @@ async fn going_on_after_a_lasting_limit_paused_the_crawl_asks_again_at_once(db: 
             retry_after: Some(601),
         })
         .ok();
-    changed_until(&db, id, &mut events, "paused").await;
+    reaches(&db, id, &mut steps, "paused").await;
     queue::control(&db, id, "resume", 3).await.unwrap();
     handle.restart(id);
     tokio::time::timeout(GUARD_TIMEOUT, p.requests.recv())
@@ -1052,19 +1032,14 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
         .await
         .unwrap();
     let handle = Handle::default();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    let start = |tx: mpsc::UnboundedSender<()>| {
-        tokio::spawn(run_with_pages(
-            tools(&db, &Turns::default()),
-            Pages::local(site.port),
-            handle.clone(),
-            move || {
-                tx.send(()).ok();
-            },
-            |_| {},
-        ))
+    let start = || {
+        let tools = tools(&db, &Turns::default());
+        let steps = Steps::of(&tools.writes);
+        let pages = Pages::local(site.port);
+        let task = tokio::spawn(run_with_pages(tools, pages, handle.clone(), |_| {}));
+        (task, steps)
     };
-    let task = start(tx.clone());
+    let (task, _) = start();
     let old = p.requests.recv().await.unwrap();
     queue::control(&db, id, "pause", 2).await.unwrap();
     handle.wake();
@@ -1075,7 +1050,7 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
     handle.restart(id);
     let interrupted = p.requests.recv().await.unwrap();
     task.abort();
-    let task = start(tx);
+    let (task, mut steps) = start();
     let current = p.requests.recv().await.unwrap();
     interrupted
         .respond
@@ -1087,7 +1062,7 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
         }
     });
     tokio::time::pause();
-    while events.try_recv().is_ok() {}
+    steps.skip();
     current
         .respond
         .send(Response::Refused {
@@ -1096,19 +1071,15 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
             retry_after: Some(60),
         })
         .ok();
-    loop {
-        events.recv().await.unwrap();
-        let queued = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM crawl_page WHERE crawl_id=? AND work_state='queued'",
-        )
-        .bind(id)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-        if queued == 1 {
-            break;
-        }
-    }
+    steps.saved("crawl").await;
+    let queued = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM crawl_page WHERE crawl_id=? AND work_state='queued'",
+    )
+    .bind(id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(queued, 1);
     tokio::time::advance(Duration::from_secs(59)).await;
     assert!(p.requests.try_recv().is_err());
     tokio::time::advance(Duration::from_secs(2)).await;
@@ -1129,7 +1100,7 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
             &person("Geoffrey Hinton", "geoffrey.hinton@gmail.com").to_string(),
         ))
         .ok();
-    changed_until(&db, id, &mut events, "done").await;
+    reaches(&db, id, &mut steps, "done").await;
     let candidates = review::list(
         &db,
         &CandidateQuery {
@@ -1505,13 +1476,12 @@ async fn read_for_zhang(
 ) -> usize {
     let mut provider = Provider::start().await.unwrap();
     let id = config(db, &provider.address).await;
-    let (saved, seen) = watch::channel(());
     let read = Arc::new(Mutex::new(0));
     let model = {
         let (db, read) = (db.clone(), read.clone());
         tokio::spawn(async move {
             while let Some(r) = provider.requests.recv().await {
-                let (db, read, mut seen) = (db.clone(), read.clone(), seen.clone());
+                let (db, read) = (db.clone(), read.clone());
                 let emails = emails.clone();
                 tokio::spawn(async move {
                     let system = r.body["messages"][0]["content"].as_str().unwrap();
@@ -1542,7 +1512,7 @@ async fn read_for_zhang(
                         .unwrap()
                             == 0
                         {
-                            seen.changed().await.unwrap();
+                            tokio::time::sleep(Duration::from_millis(1)).await;
                         }
                         json!({"people": [listed("张三", Some(1), vec![])]})
                     } else {
@@ -1555,18 +1525,15 @@ async fn read_for_zhang(
         })
     };
     let crawl = queue::start(db, &[site.url("/")], id, 1).await.unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-            saved.send_replace(());
-        },
         |_| {},
     ));
-    changed_until(db, crawl, &mut events, "done").await;
+    reaches(db, crawl, &mut steps, "done").await;
     task.abort();
     model.abort();
     *read.lock().unwrap()
@@ -1704,17 +1671,15 @@ async fn a_teacher_listed_under_several_categories_is_one_unless_told_apart() {
         }
     });
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     task.abort();
     model.abort();
     let candidates: Vec<(String, String)> =
@@ -1840,17 +1805,15 @@ async fn a_teacher_s_page_leaving_their_research_to_a_page_of_its_own_is_read_wi
         }
     });
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     task.abort();
     model.abort();
     let candidates: Vec<(String, String, Option<String>)> =
@@ -1925,17 +1888,15 @@ async fn a_teacher_s_page_started_from_is_read_with_the_page_giving_their_resear
     let crawl = queue::start(&db, &[site.url("/t/zhang/index.htm")], id, 1)
         .await
         .unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     task.abort();
     model.abort();
     let candidates: Vec<(String, String, Option<String>)> =
@@ -2189,17 +2150,15 @@ async fn a_site_read_over_http_after_https_failed_reads_its_start_once() {
     let crawl = queue::start(&db, std::slice::from_ref(&https), id, 1)
         .await
         .unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     let urls: Vec<String> = sqlx::query_scalar("SELECT url FROM crawl_page ORDER BY id")
         .fetch_all(&db)
         .await
@@ -2265,17 +2224,15 @@ async fn a_list_routing_takes_for_a_teacher_s_page_is_read_as_a_list() {
         }
     });
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
+    let tools = tools(&db, &Turns::default());
+    let mut steps = Steps::of(&tools.writes);
     let task = tokio::spawn(run_with_pages(
-        tools(&db, &Turns::default()),
+        tools,
         Pages::local(site.port),
         Handle::default(),
-        move || {
-            tx.send(()).ok();
-        },
         |_| {},
     ));
-    changed_until(&db, crawl, &mut events, "done").await;
+    reaches(&db, crawl, &mut steps, "done").await;
     let names: Vec<String> = sqlx::query_scalar("SELECT name FROM candidate ORDER BY id")
         .fetch_all(&db)
         .await

@@ -58,9 +58,7 @@ export function TaskLetter({
     draft.id,
     async (input) => {
       await call("saveTaskDraft", input);
-      const stored = await call("getTaskDraft", { taskId: task.id, id: draft.id });
-      void client.invalidateQueries({ queryKey: ["listTaskDrafts", task.id] });
-      return stored;
+      return call("getTaskDraft", { taskId: task.id, id: draft.id });
     },
   );
   const restored = last?.status !== "success" ? last?.variables : undefined;
@@ -109,7 +107,7 @@ export function TaskLetter({
     await waitForSaves(client, ["uploadLetterMaterial", mentor.id], false);
     await flush();
   }
-  const factCheck = useFactCheck(["getTaskDraft", draft.id], "checkTaskDraft", saved);
+  const factCheck = useFactCheck(["getTaskDraft", draft.id], saved);
   const approve = useMutation({
     mutationKey: approveKey,
     scope,

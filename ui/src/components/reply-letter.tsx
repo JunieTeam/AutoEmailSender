@@ -203,11 +203,9 @@ function Composer({
   const discard = useMutation({
     scope,
     mutationFn: () => (followUpId !== null ? call("discardFollowUpDraft", { id: followUpId }) : Promise.resolve()),
-    onSuccess: async () => {
+    onSuccess: () => {
       writing.forget();
       factCheck.forget();
-      await queryClient.invalidateQueries({ queryKey: [draftQuery, mentorId] });
-      await queryClient.invalidateQueries({ queryKey: ["listCorrespondence", mentorId] });
     },
   });
   const uploading = useUploading(mentorId);
@@ -226,7 +224,7 @@ function Composer({
     answer && !fills
       ? { before: { subject: "", bodyMd: letter.bodyMd }, after: { ...answer, subject: "" } }
       : undefined;
-  const factCheck = useFactCheck([draftQuery, mentorId], followUp ? "checkFollowUpDraft" : "checkReplyDraft", flush);
+  const factCheck = useFactCheck([draftQuery, mentorId], flush);
   const fill = useEffectEvent(() => {
     if (answer) {
       writing.forget();
@@ -296,11 +294,9 @@ function Composer({
         text: letterText(current.bodyMd),
       });
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: [draftQuery, mentorId] });
+    onSuccess: () => {
       writing.forget();
       factCheck.forget();
-      await queryClient.invalidateQueries({ queryKey: ["listCorrespondence", mentorId] });
     },
   });
   function edit(next: ReplyDraftEdit) {

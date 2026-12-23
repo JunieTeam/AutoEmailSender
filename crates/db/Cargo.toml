@@ -14,7 +14,7 @@ testing = []
 [dependencies]
 libsqlite3-sys.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]

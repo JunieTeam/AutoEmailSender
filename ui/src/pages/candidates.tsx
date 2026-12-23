@@ -21,7 +21,7 @@ import type {
 } from "@/api/types";
 import { BatchBar } from "@/components/batch-bar";
 import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
-import { Missing, refreshMentors, placeOf } from "@/components/mentor";
+import { Missing, placeOf } from "@/components/mentor";
 import { useLastPage } from "@/components/mentor-table";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -34,7 +34,7 @@ import { useKeptScroll } from "@/kept-scroll";
 import { COMPACT } from "@/layout";
 import { pageKey } from "@/page-keys";
 import { SearchBox } from "@/components/search-box";
-import { crawlName, refreshCrawls, Pages } from "@/pages/crawls";
+import { crawlName, Pages } from "@/pages/crawls";
 import { ENRICH_FIELDS, SkippedEnrich, EnrichCandidatesDialog } from "@/pages/enrich";
 import { findSearch } from "@/pages/find-search";
 
@@ -84,7 +84,6 @@ export function Candidates() {
   const list = useQuery({
     queryKey: ["listCandidates", q],
     queryFn: () => call("listCandidates", q),
-    refetchInterval: 3000,
     placeholderData: keepPreviousData,
   });
   // The lines of the filter or page before stay on show, with its counts, until these arrive; they
@@ -167,10 +166,7 @@ export function Candidates() {
    */
   function reviewing(id: number) {
     const index = items.findIndex((c) => c.id === id);
-    return () => {
-      refreshCrawls(client);
-      turn(s.page, (shown) => (shown.candidates[index] ?? shown.candidates.at(-1))?.id);
-    };
+    return () => turn(s.page, (shown) => (shown.candidates[index] ?? shown.candidates.at(-1))?.id);
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -195,7 +191,6 @@ export function Candidates() {
     onSuccess: (_, ids) => {
       const gone = new Set(ids);
       setSelected((old) => new Set([...old].filter((id) => !gone.has(id))));
-      refreshCrawls(client);
     },
   });
   const change = (part: Partial<typeof s>) => {
@@ -384,7 +379,6 @@ export function Candidates() {
             setEnrichResult(result);
             setEnrich(null);
             setSelected(new Set());
-            refreshCrawls(client);
           }}
         />
       )}
@@ -396,8 +390,6 @@ export function Candidates() {
           onDone={() => {
             setSelected(new Set());
             setReview(null);
-            refreshCrawls(client);
-            refreshMentors(client);
           }}
         />
       )}
@@ -496,13 +488,9 @@ function CandidatePane({
   onReview: () => () => void;
   onEnrich: () => void;
 }) {
-  const client = useQueryClient();
   const detail = useQuery({
     queryKey: ["getCandidate", id],
     queryFn: () => call("getCandidate", { id }),
-    // What enrichment finds fills them in meanwhile.
-    refetchInterval: (query) =>
-      query.state.data?.enrich === "queued" || query.state.data?.enrich === "running" ? 3000 : false,
   });
   const d = detail.data;
   const pending = d?.review === "pending";
@@ -517,9 +505,7 @@ function CandidatePane({
     mutationFn: () => call("acceptCandidates", { ids: [id], decisions }),
     onMutate: onReview,
     onSuccess: (r, _, next) => {
-      refreshMentors(client);
       if (r.accepted > 0) next();
-      else void preview.refetch();
     },
   });
   const reject = useMutation({
@@ -721,7 +707,6 @@ function ReviewDialog({
     mutationFn: () => call("acceptCandidates", { ids, decisions }),
     onSuccess: (r) => {
       if (r.skipped > 0) {
-        void preview.refetch();
         setResult(`已接受 ${r.accepted} 位，另有 ${r.skipped} 位尚未接受，请查看原因`);
       } else {
         onDone();

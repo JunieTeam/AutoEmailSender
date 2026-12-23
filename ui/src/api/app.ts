@@ -91,12 +91,12 @@ export function restoreBackup(exportedAt: number): Promise<void> {
   return invoke<void>("restore_backup", { exportedAt });
 }
 
-/** Current desktop update state; refresh on update-changed. */
+/** The desktop app's update state. */
 export function updateStatus(): Promise<UpdateStatus> {
   return invoke<UpdateStatus>("update_status");
 }
 
-/** Whether the official server has turned this version away; refresh on update-changed. */
+/** Whether the official server has turned this version away. */
 export function serviceOutdated(): Promise<boolean> {
   return invoke<boolean>("service_outdated");
 }

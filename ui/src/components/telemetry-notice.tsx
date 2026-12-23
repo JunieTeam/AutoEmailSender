@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -37,15 +37,9 @@ function Points({ title, items }: { title: string; items: string[] }) {
  * until then.
  */
 export function TelemetryNotice() {
-  const queryClient = useQueryClient();
   const [send, setSend] = useState(true);
   const choose = useMutation({
     mutationFn: () => call("setTelemetry", { enabled: send }),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["getProfile"] }),
-        queryClient.invalidateQueries({ queryKey: ["getTelemetry"] }),
-      ]),
   });
   return (
     <Dialog open>

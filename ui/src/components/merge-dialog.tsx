@@ -4,7 +4,7 @@ import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { FailureNote } from "@/components/failure";
 import type { DraftKind, MentorDetail, MergePreview } from "@/api/types";
-import { ContactLabel, dropDrafts, placeOf, refreshMentors } from "@/components/mentor";
+import { ContactLabel, dropDrafts, placeOf } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 
@@ -26,12 +26,9 @@ export function MergeDialog({ ids, onClose }: { ids: [number, number]; onClose: 
   });
   const merge = useMutation({
     mutationFn: (pair: { keep: number; other: number; discardedDrafts: DraftKind[] }) => call("mergeMentors", pair),
-    // Drafts changed since the preview: the new one shows before merging can be tried again.
-    onError: () => queryClient.invalidateQueries({ queryKey: ["previewMerge"] }),
     onSuccess: async (_, pair) => {
       queryClient.removeQueries({ queryKey: ["getMentor", pair.other] });
       dropDrafts(queryClient, [pair.keep, pair.other]);
-      refreshMentors(queryClient);
       onClose();
       await navigate({ to: "/mentors/$mentorId", params: { mentorId: pair.keep } });
     },

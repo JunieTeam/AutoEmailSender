@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { listen } from "@/api/events";
 import { useEffect, useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -46,24 +46,14 @@ export function PhonesRow() {
 }
 
 function Phones() {
-  const queryClient = useQueryClient();
   const access = useQuery(callQuery("getPhoneAccess"));
   const enabled = access.data?.enabled ?? false;
   const phones = useQuery({ ...callQuery("listPhones"), enabled });
-  useEffect(() => {
-    const stop = listen("phones-changed", () => {
-      void queryClient.invalidateQueries({ queryKey: ["getPhoneAccess"] });
-      void queryClient.invalidateQueries({ queryKey: ["listPhones"] });
-    });
-    return () => void stop.then((f) => f());
-  }, [queryClient]);
   const save = useMutation({
     mutationFn: (on: boolean) => call("setPhoneAccess", { enabled: on }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["getPhoneAccess"] }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => call("revokePhone", { id }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listPhones"] }),
   });
   const add = useMutation({ mutationFn: () => call("addPhone", {}) });
   // Leaving the page, or the account, leaves the code on screen too.
@@ -81,7 +71,7 @@ function Phones() {
         control={
           <SwitchButton
             label="允许手机连接"
-            checked={enabled}
+            checked={save.isPending ? save.variables : enabled}
             disabled={access.data === undefined || save.isPending}
             onClick={() => save.mutate(!enabled)}
           />
@@ -179,7 +169,6 @@ function PairingDialog({
   onRegenerate: () => void;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
   const [now, setNow] = useState(Date.now);
   // The phone that scanned it asks under this name; it left when the core says null.
   const [asking, setAsking] = useState<string | null>(null);
@@ -200,7 +189,6 @@ function PairingDialog({
     onSuccess: (_, allow) => {
       if (!allow) onClose();
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listPhones"] }),
   });
   const paired = answer.isSuccess && answer.variables;
   const close = () => {

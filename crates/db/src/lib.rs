@@ -10,7 +10,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 
 mod writes;
-pub use writes::Writes;
+pub use writes::{Changes, Writes};
 
 pub static MIGRATOR: LazyLock<Migrator> = LazyLock::new(|| {
     initialize_sqlite();
@@ -120,8 +120,8 @@ impl std::fmt::Display for OpenError {
 impl std::error::Error for OpenError {}
 
 /// Opens the database at `path`, creating it if needed, and brings its schema up to date. An
-/// existing database is first copied into `backups` beside it.
-pub async fn open(path: &Path) -> Result<SqlitePool, OpenError> {
+/// existing database is first copied into `backups` beside it. `writes` hears of every commit.
+pub async fn open(path: &Path, writes: &Writes) -> Result<SqlitePool, OpenError> {
     initialize_sqlite();
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -159,7 +159,18 @@ pub async fn open(path: &Path) -> Result<SqlitePool, OpenError> {
         let version = MIGRATOR.iter().map(|m| m.version).max();
         tracing::info!(version, "upgraded the database");
     }
+    let writes = writes.clone();
     SqlitePoolOptions::new()
+        .after_connect(move |conn, _| {
+            let writes = writes.clone();
+            Box::pin(async move {
+                conn.lock_handle().await?.set_commit_hook(move || {
+                    writes.committing();
+                    true
+                });
+                Ok(())
+            })
+        })
         .connect_with(options)
         .await
         .map_err(OpenError::Open)

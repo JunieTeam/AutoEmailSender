@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { CallError, FeedbackInput } from "@/api/types";
 import { FeedbackDialog } from "./feedback";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => {
   const submitted: FeedbackInput[] = [];
@@ -57,21 +58,20 @@ afterEach(() => {
 });
 
 function render() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const open = () =>
     act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <FeedbackDialog onClose={() => {}} />
         </QueryClientProvider>,
       ),
     );
   const close = async () => {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
   };
-  return { client, root, open, close };
+  return { root, open, close };
 }
 
 it("keeps what was written through closing and a failed try, and shows the log the next one sends", async () => {
@@ -110,7 +110,7 @@ it("keeps what was written through closing and a failed try, and shows the log t
 });
 
 it("says the reply goes to the account that sent the feedback, though another has logged in since", async () => {
-  const { client, open, close } = render();
+  const { open, close } = render();
   remote.fail = false;
   let answer: (() => void) | undefined;
   remote.answered = new Promise((resolve) => (answer = resolve));
@@ -121,7 +121,7 @@ it("says the reply goes to the account that sent the feedback, though another ha
     await act(async () => button("提交")?.click());
     await vi.waitFor(() => expect(button("正在提交…")).toBeDefined());
     remote.email = "wangwu@qq.com";
-    await act(() => client.invalidateQueries({ queryKey: ["getAccount"] }));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["getAccount"] }));
     await vi.waitFor(() => expect(document.body.textContent).toContain("回复会发到你的账号邮箱 w***@qq.com"));
     await act(async () => answer?.());
     await vi.waitFor(() => expect(document.body.textContent).toContain("已发给开发者，回复会发到 l***@163.com"));

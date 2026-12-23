@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { CallError, Holidays } from "@/api/types";
 import { Calendar } from "./calendar";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => ({ failures: 0, answered: Promise.resolve() }));
 vi.mock("@/api/call", async (importOriginal) => ({
@@ -27,19 +28,19 @@ afterEach(async () => {
 });
 
 async function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   await act(async () =>
     root.render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={queryClient}>
         <Calendar mode="single" defaultMonth={new Date(2026, 9, 1)} />
       </QueryClientProvider>,
     ),
   );
   unmounts.push(async () => {
     await act(async () => root.unmount());
+    queryClient.clear();
     container.remove();
   });
   return {

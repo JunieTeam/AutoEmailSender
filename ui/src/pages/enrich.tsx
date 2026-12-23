@@ -1,10 +1,4 @@
-import {
-  type UseMutationResult,
-  type UseQueryResult,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type UseMutationResult, type UseQueryResult, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ErrorAlert } from "@/components/failure";
 import { type ReactNode } from "react";
@@ -16,7 +10,7 @@ import { featureModel } from "@/components/model-dialog";
 import { Button } from "@/components/ui/button";
 import { costAt, hoursNote, money, UNITS } from "@/format";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
-import { PAGE, PAGE_TOKENS, refreshCrawls } from "@/pages/crawls";
+import { PAGE, PAGE_TOKENS } from "@/pages/crawls";
 import { findSearch } from "@/pages/find-search";
 
 export const ENRICH_FIELDS: Record<EnrichField, string> = {
@@ -78,14 +72,12 @@ export function EnrichCandidatesDialog({
 
 /** docs/design.md#导师: what is found for mentors already in the list waits as candidates for review. */
 export function EnrichMentorsDialog({ ids, onClose }: { ids: number[]; onClose: () => void }) {
-  const client = useQueryClient();
   const preview = useQuery({
     queryKey: ["previewEnrichMentors", ids],
     queryFn: () => call("previewEnrichMentors", { ids }),
   });
   const start = useMutation({
     mutationFn: () => call("enrichMentors", { ids }),
-    onSuccess: () => refreshCrawls(client),
   });
   const started = start.data;
   return (
@@ -143,7 +135,6 @@ function EnrichDialog({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const client = useQueryClient();
   const models = useQuery(callQuery("listModelConfigs"));
   const chosen = models.data && featureModel(models.data, "crawl");
   const count = preview.data?.ids.length ?? 0;
@@ -184,9 +175,7 @@ function EnrichDialog({
           <ModelAction
             feature="crawl"
             disabled={!preview.data || count === 0 || start.isPending || start.isSuccess}
-            onWrite={() =>
-              start.mutate(undefined, { onError: () => client.invalidateQueries({ queryKey: ["listModelConfigs"] }) })
-            }
+            onWrite={() => start.mutate()}
           >
             <AiIcon />
             {start.isPending ? "正在安排…" : "开始补全"}

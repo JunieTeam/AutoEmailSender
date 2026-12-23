@@ -56,23 +56,6 @@ export function crawlName(c: Pick<CrawlOption, "kind" | "url" | "university" | "
   );
 }
 
-export function refreshCrawls(client: ReturnType<typeof useQueryClient>) {
-  for (const key of [
-    "listCrawls",
-    "crawlOptions",
-    "crawlWork",
-    "getCrawl",
-    "crawlUsage",
-    "listCandidates",
-    "getCandidate",
-    "previewCandidates",
-    "previewEnrich",
-    "previewEnrichMentors",
-    "stats",
-  ])
-    void client.invalidateQueries({ queryKey: [key] });
-}
-
 export function Crawls() {
   const s = useSearch({ from: "/find" });
   const navigate = useNavigate({ from: "/find" });
@@ -94,7 +77,6 @@ export function Crawls() {
   const records = useQuery({
     queryKey: ["listCrawls", s.recordPage],
     queryFn: () => call("listCrawls", { page: s.recordPage }),
-    refetchInterval: 2000,
     placeholderData: keepPreviousData,
   });
   // The address also holds the other tabs' state.
@@ -107,10 +89,8 @@ export function Crawls() {
       if (!chosen) throw new UiError("请在设置中添加模型");
       return call("startCrawl", { urls, modelId: chosen.id });
     },
-    onError: () => client.invalidateQueries({ queryKey: ["listModelConfigs"] }),
     onSuccess: (r) => {
       setUrls("");
-      refreshCrawls(client);
       void navigate({ search: (old) => ({ ...old, recordPage: 1, detail: r.id }), replace: true });
     },
   });
@@ -255,12 +235,9 @@ export function ResumeCrawl({
 
 /** docs/ui.md#找导师: what can be done with a crawl now; its row offers only the next step, its details all. */
 function CrawlActions({ crawl: c, row = false }: { crawl: CrawlSummary; row?: boolean }) {
-  const client = useQueryClient();
   const navigate = useNavigate({ from: "/find" });
   const mutation = useMutation({
     mutationFn: (action: "pauseCrawl" | "resumeCrawl" | "cancelCrawl") => call(action, { id: c.id }),
-    onSuccess: () => refreshCrawls(client),
-    onError: () => client.invalidateQueries({ queryKey: ["listModelConfigs"] }),
   });
   const going = c.state === "running" || c.state === "paused";
   return (
@@ -314,7 +291,6 @@ function CrawlActions({ crawl: c, row = false }: { crawl: CrawlSummary; row?: bo
 
 /** docs/ui.md#找导师: all about one crawl, opened from its row as a step that going back closes. */
 function CrawlDialog({ id }: { id: number }) {
-  const client = useQueryClient();
   const navigate = useNavigate({ from: "/find" });
   const [editing, setEditing] = useState(false);
   const close = () => void navigate({ search: (s) => ({ ...s, detail: undefined }), replace: true });
@@ -322,7 +298,6 @@ function CrawlDialog({ id }: { id: number }) {
   const detail = useQuery({
     queryKey: ["getCrawl", id, page, true],
     queryFn: () => call("getCrawl", { id, page, failed: true }),
-    refetchInterval: 2000,
     placeholderData: keepPreviousData,
   });
   const c = detail.data?.summary;
@@ -330,14 +305,10 @@ function CrawlDialog({ id }: { id: number }) {
     queryKey: ["crawlUsage", id],
     queryFn: () => call("crawlUsage", { id }),
     enabled: c?.kind === "site",
-    // Also once the crawl stops: the calls under way then are paid for as they answer.
-    refetchInterval: 2000,
   });
   const now = useNow();
   const retry = useMutation({
     mutationFn: (target: number | null) => call("retryCrawl", { id, page: target }),
-    onSuccess: () => refreshCrawls(client),
-    onError: () => client.invalidateQueries({ queryKey: ["listModelConfigs"] }),
   });
   const exported = useMutation({ mutationFn: () => exportCrawlLog(id) });
   const remove = useMutation({
@@ -349,7 +320,6 @@ function CrawlDialog({ id }: { id: number }) {
           s.crawl === id ? { ...s, detail: undefined, crawl: undefined, page: 1 } : { ...s, detail: undefined },
         replace: true,
       });
-      refreshCrawls(client);
     },
   });
   const d = detail.data;
@@ -506,7 +476,6 @@ function elapsed(runs: CrawlRun[], now: number): string {
  * which its candidates still to review follow.
  */
 function CrawlUnit({ crawl: c, onEditing }: { crawl: CrawlSummary; onEditing: (editing: boolean) => void }) {
-  const client = useQueryClient();
   const [form, setForm] = useState<{ university: string; school: string } | null>(null);
   const edit = (next: typeof form) => {
     setForm(next);
@@ -515,10 +484,7 @@ function CrawlUnit({ crawl: c, onEditing }: { crawl: CrawlSummary; onEditing: (e
   const save = useMutation({
     mutationFn: (unit: { university: string; school: string }) =>
       call("setCrawlUnit", { id: c.id, university: unit.university, school: unit.school.trim() || null }),
-    onSuccess: () => {
-      edit(null);
-      refreshCrawls(client);
-    },
+    onSuccess: () => edit(null),
   });
   if (!form) {
     const unit = c.university && (c.school ? `${c.university} ${c.school}` : `${c.university}（全校）`);
@@ -604,7 +570,6 @@ function AllPages({ id, total }: { id: number; total: number }) {
     queryKey: ["getCrawl", id, page, false],
     queryFn: () => call("getCrawl", { id, page, failed: false }),
     enabled: open,
-    refetchInterval: 2000,
     placeholderData: keepPreviousData,
   });
   return (

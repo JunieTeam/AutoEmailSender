@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -10,7 +10,7 @@ import type {
   CloudSendUnfitReason,
   CloudWithdraw,
 } from "@/api/types";
-import { refreshSchedule, scheduledAt } from "@/components/schedule";
+import { scheduledAt } from "@/components/schedule";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
@@ -55,7 +55,6 @@ export function CloudSendButton({ task }: { task?: number }) {
 }
 
 export function CloudSendDialog({ task, onClose }: { task?: number; onClose: () => void }) {
-  const client = useQueryClient();
   // Read afresh each time it opens, then kept as it is while open: forgotten once closed.
   const all = useQuery({
     queryKey: ["cloudSendPreview", task ?? null],
@@ -83,10 +82,6 @@ export function CloudSendDialog({ task, onClose }: { task?: number; onClose: () 
         emails: chosen.emails.map(({ id, mailboxId, at }) => ({ id, mailboxId, at })),
         consents,
       }),
-    onSettled: () => {
-      refreshSchedule(client);
-      void client.invalidateQueries({ queryKey: ["listMailboxes"] });
-    },
   });
   const missing = plan?.mailboxes.filter((m) => m.needsConsent && !consents.includes(m.id)) ?? [];
   const busy = handOff.isPending || some.isLoading;
@@ -249,14 +244,9 @@ function HandedOff({ result }: { result: CloudHandedOff }) {
 
 /** "撤回到本地": back to approved here; one being sent that moment comes back with the next sync. */
 export function WithdrawFromCloud({ withdraw, onDone }: { withdraw: CloudWithdraw; onDone?: () => void }) {
-  const client = useQueryClient();
   const action = useMutation({
     mutationFn: () => call("withdrawFromCloud", withdraw),
     onSuccess: () => onDone?.(),
-    onSettled: () => {
-      refreshSchedule(client);
-      void client.invalidateQueries({ queryKey: ["listMailboxes"] });
-    },
   });
   return (
     <>

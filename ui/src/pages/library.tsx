@@ -69,14 +69,15 @@ function Library() {
   const s = useSearch({ from: "/find" });
   const navigate = useNavigate({ from: "/find" });
   const client = useQueryClient();
-  const orgs = useQuery(callQuery("getLibraryOrgs"));
+  const orgs = useQuery({ ...callQuery("getLibraryOrgs"), meta: { kept: true } });
   const list = useQuery({
     queryKey: ["listLibraryMentors", s.org, s.q, s.libraryPage],
     queryFn: () => call("listLibraryMentors", { org: s.org, q: s.q, page: s.libraryPage }),
     placeholderData: keepPreviousData,
+    meta: { kept: true },
   });
   const scroller = useKeptScroll<HTMLDivElement>(list, `${s.org} ${s.q} ${s.libraryPage}`);
-  const quota = useQuery(callQuery("getLibraryQuota"));
+  const quota = useQuery({ ...callQuery("getLibraryQuota"), meta: { kept: true } });
   // Ticked records, and whether each was taken before and so does not count toward today's number.
   const [selected, setSelected] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -482,6 +483,7 @@ function Preview({ id }: { id: string }) {
   const preview = useQuery({
     queryKey: ["previewLibraryMentor", id],
     queryFn: () => call("previewLibraryMentor", { id }),
+    meta: { kept: true },
   });
   if (preview.error)
     return (

@@ -34,10 +34,9 @@ pub struct Written {
 pub async fn run(
     tools: Tools,
     generator: Handle<i64>,
-    changed: impl Fn() + Send,
     finished: impl Fn(DraftsFinished) + Send + Sync + 'static,
 ) {
-    model::queue::run(Generating { finished }, tools, generator, changed).await;
+    model::queue::run(Generating { finished }, tools, generator).await;
 }
 
 struct Generating<F> {

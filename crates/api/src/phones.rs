@@ -31,8 +31,6 @@ pub enum Event {
     Pairing(Option<String>),
     /// The connection to the relay, the paired phones or which of them are online changed.
     Changed,
-    /// A phone's call went through; what it changed may be on screen.
-    Called,
 }
 
 #[derive(Default)]
@@ -978,9 +976,8 @@ async fn call(ctx: &Context, op: &str, input: Value) -> Result<Value, CallError>
     } else {
         crate::call(ctx, op, input).await
     };
-    match &result {
-        Ok(_) => ctx.phones.emit(Event::Called),
-        Err(e) => e.record(op, crate::Caller::Phone),
+    if let Err(e) = &result {
+        e.record(op, crate::Caller::Phone);
     }
     result
 }

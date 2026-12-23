@@ -1,7 +1,7 @@
 //! Updates stay in the application process, including when all windows are hidden.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
@@ -18,7 +18,6 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const PATIENCE: Duration = Duration::from_secs(20);
 /// A download from GitHub whose pace would take longer than this in all moves to the mirror.
 const SLOW_DOWNLOAD: Duration = Duration::from_secs(5 * 60);
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
 pub struct Updater {
@@ -148,7 +147,7 @@ impl Updater {
 }
 
 fn changed(app: &AppHandle) {
-    crate::refresh(app, api::UiEvent::UpdateChanged);
+    app.state::<Arc<api::Context>>().writes.mark_changed();
 }
 
 /// Checks at launch and then every few hours, and at once when the official server turns this
@@ -402,16 +401,12 @@ async fn mirror_release(app: &AppHandle, version: &str) -> Option<Update> {
 /// Shows how far a download, from its start, has got.
 fn progress(app: &AppHandle) -> impl FnMut(usize, Option<u64>) + '_ {
     let mut downloaded = 0;
-    let mut last_event = Instant::now();
     move |chunk, total| {
         downloaded += chunk as u64;
         app.state::<Updater>()
             .phase()
             .set_progress(downloaded, total);
-        if last_event.elapsed() >= PROGRESS_INTERVAL {
-            changed(app);
-            last_event = Instant::now();
-        }
+        changed(app);
     }
 }
 

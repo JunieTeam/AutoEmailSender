@@ -363,14 +363,9 @@ struct Kept {
     limited: Limited,
 }
 
-/// Works through the queue as long as the app runs, calling `changed` when what the UI shows of it
-/// may differ. The queue, not the view, owns the work: leaving a page does not interrupt it.
-pub async fn run<Q: Queue>(
-    queue: Q,
-    tools: Tools,
-    handle: Handle<Q::Key>,
-    changed: impl Fn() + Send,
-) {
+/// Works through the queue as long as the app runs. The queue, not the view, owns the work:
+/// leaving a page does not interrupt it.
+pub async fn run<Q: Queue>(queue: Q, tools: Tools, handle: Handle<Q::Key>) {
     let queue = Arc::new(queue);
     let (db, writes) = (&tools.db, &tools.writes);
     let step = |what: &str| format!("{what} ({})", Q::NAME);
@@ -413,7 +408,6 @@ pub async fn run<Q: Queue>(
                 queue.work(call, &claimed).await
             });
             claims.insert(worker.id(), claim);
-            changed();
             continue;
         }
         tokio::select! {
@@ -462,7 +456,6 @@ pub async fn run<Q: Queue>(
                         Err(_) => kept.tally.failed += 1,
                     }
                 }
-                changed();
             }
             () = handle.wake.notified() => {}
             () = async {
@@ -614,7 +607,7 @@ mod tests {
             };
             let handle = Handle::default();
             Self {
-                task: tokio::spawn(run(queue.clone(), tools, handle.clone(), || {})),
+                task: tokio::spawn(run(queue.clone(), tools, handle.clone())),
                 queue,
                 handle,
                 started: Instant::now(),

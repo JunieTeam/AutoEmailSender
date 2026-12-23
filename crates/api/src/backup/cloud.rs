@@ -51,6 +51,31 @@ impl CloudBackup {
     }
 }
 
+/// Held by the backup, restore or deletion that is running, which the page shows.
+struct Running<'a> {
+    /// Let go before the page is told.
+    held: Option<tokio::sync::MutexGuard<'a, ()>>,
+    writes: &'a db::Writes,
+}
+
+impl<'a> Running<'a> {
+    async fn start(ctx: &'a Context) -> Self {
+        let held = Some(ctx.cloud_backup.running.lock().await);
+        ctx.writes.mark_changed();
+        Self {
+            held,
+            writes: &ctx.writes,
+        }
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.held = None;
+        self.writes.mark_changed();
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Account(account::Error),
@@ -350,7 +375,7 @@ pub async fn disable(db: &SqlitePool) -> Result<()> {
 pub async fn delete(ctx: &Context) -> Result<()> {
     // The account the user was asked about, even if another logs in while a backup holds the lock.
     let login = account::saved_login(&ctx.db).await?;
-    let _running = ctx.cloud_backup.running.lock().await;
+    let _running = Running::start(ctx).await;
     ctx.account
         .send(
             &ctx.db,
@@ -382,7 +407,7 @@ pub async fn delete(ctx: &Context) -> Result<()> {
 
 /// Backs up now, recording the outcome for the backup page.
 pub async fn back_up(ctx: &Context, now: i64) -> Result<()> {
-    let _running = ctx.cloud_backup.running.lock().await;
+    let _running = Running::start(ctx).await;
     let login = account::saved_login(&ctx.db).await?;
     let key = login.backup_key;
     if !enabled(&ctx.db, &key).await? {
@@ -795,7 +820,7 @@ fn megabytes(size: u64) -> String {
 /// Downloads every object first, then decrypts them into the stage of an ordinary restore, which
 /// checks the result like a local backup.
 pub async fn prepare_restore(ctx: &Context, dir: &Path) -> Result<RestoreInfo> {
-    let _running = ctx.cloud_backup.running.lock().await;
+    let _running = Running::start(ctx).await;
     let login = account::saved_login(&ctx.db).await?;
     let key = login.backup_key;
     let current = remote(ctx, &login).await?.current.ok_or(Error::NotFound)?;

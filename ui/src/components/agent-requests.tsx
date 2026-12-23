@@ -1,6 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { listen } from "@/api/events";
-import { useEffect, useMemo } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
@@ -16,17 +15,10 @@ import { letterHtml, letterText } from "@/letter";
 /**
  * What an Agent asked to do that needs the user's say (docs/ui.md 设置 › 应用 › 手机和 Agent), one
  * request at a time, oldest first. The core drops a request after five minutes or when its Agent
- * goes away, and says so with the same event.
+ * goes away.
  */
 export function AgentRequests() {
-  const queryClient = useQueryClient();
   const requests = useQuery(callQuery("listAgentRequests"));
-  useEffect(() => {
-    const stop = listen("agent-requests-changed", () => {
-      void queryClient.invalidateQueries({ queryKey: ["listAgentRequests"] });
-    });
-    return () => void stop.then((f) => f());
-  }, [queryClient]);
   const [request, ...queued] = requests.data ?? [];
   return request ? <RequestDialog key={request.id} request={request} queued={queued.length} /> : null;
 }
@@ -35,7 +27,6 @@ export function AgentRequests() {
 const SHOWN = 5;
 
 function RequestDialog({ request, queued }: { request: AgentRequest; queued: number }) {
-  const queryClient = useQueryClient();
   const style = useQuery(callQuery("getLetterStyle"));
   const { action, targets, letters } = request.description;
   // What goes out is exactly the letter shown here, rendered as the app renders every letter.
@@ -46,7 +37,6 @@ function RequestDialog({ request, queued }: { request: AgentRequest; queued: num
   const answer = useMutation({
     mutationFn: (allow: boolean) =>
       call("answerAgentRequest", { id: request.id, allow, rendered: allow ? rendered : undefined }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listAgentRequests"] }),
   });
   // An answered request stays on screen until the list comes back without it.
   const busy = answer.isPending || answer.isSuccess;

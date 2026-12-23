@@ -164,17 +164,11 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
     }
     let (ctx, restored) = api::startup::open(&dir).await.map_err(StartupError::Core)?;
     let ctx = Arc::new(ctx);
-    let mut account_changed = ctx.account.subscribe();
-    let ui = app.clone();
-    tauri::async_runtime::spawn(async move {
-        while account_changed.changed().await.is_ok() {
-            refresh(&ui, UiEvent::AccountChanged);
-        }
-    });
-    let ui = app.clone();
-    let agent = api::agent::start(ctx.clone(), dir, move |event| match event {
-        api::agent::Event::Requested(description) => {
-            refresh(&ui, UiEvent::AgentRequestsChanged);
+    tauri::async_runtime::spawn(tell_changes(app.clone(), ctx.clone()));
+    let (ui, writes) = (app.clone(), ctx.writes.clone());
+    let agent = api::agent::start(ctx.clone(), dir, move |event| {
+        writes.mark_changed();
+        if let api::agent::Event::Requested(description) = event {
             show(&ui);
             if let Err(e) = ui
                 .notification()
@@ -186,13 +180,11 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
                 tracing::warn!("agent confirmation notification: {e}");
             }
         }
-        api::agent::Event::RequestsChanged => refresh(&ui, UiEvent::AgentRequestsChanged),
-        api::agent::Event::Called => refresh(&ui, UiEvent::CalledElsewhere),
     })
     .await
     .map_err(StartupError::Agent)?;
     app.manage(agent);
-    let ui = app.clone();
+    let (ui, writes) = (app.clone(), ctx.writes.clone());
     api::phones::start(ctx.clone(), move |event| match event {
         api::phones::Event::Pairing(name) => {
             if name.is_some() {
@@ -202,8 +194,7 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
                 tracing::warn!("ask about a phone: {e}");
             }
         }
-        api::phones::Event::Changed => refresh(&ui, UiEvent::PhonesChanged),
-        api::phones::Event::Called => refresh(&ui, UiEvent::CalledElsewhere),
+        api::phones::Event::Changed => writes.mark_changed(),
     });
     for &event in UiEvent::ALL.iter().filter(|event| event.to_phones()) {
         let ctx = ctx.clone();
@@ -221,19 +212,29 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
     Ok((ctx, restored))
 }
 
-/// The jobs that run as long as the app does, each telling the window what it changed.
+/// Tells the window, and the phones through it, whenever what they show may have changed: at once,
+/// and again no sooner than a second later, as work in the background saves many times a second.
+async fn tell_changes(app: AppHandle, ctx: Arc<api::Context>) {
+    let mut changes = ctx
+        .writes
+        .retry("follow what changes", || ctx.writes.changes(&ctx.db))
+        .await;
+    loop {
+        changes.next().await;
+        if let Err(e) = app.emit(UiEvent::Changed.name(), ()) {
+            tracing::warn!("tell the window of a change: {e}");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+/// The jobs that run as long as the app does.
 fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     tauri::async_runtime::spawn(api::libraries::run(ctx.clone()));
     tauri::async_runtime::spawn(api::backup::cloud::run(ctx.clone()));
-    let ui = app.clone();
-    tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone(), move || {
-        refresh(&ui, UiEvent::SendingChanged)
-    }));
+    tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone()));
     tauri::async_runtime::spawn(api::telemetry::run(ctx.clone()));
-    let ui = app.clone();
-    tauri::async_runtime::spawn(api::tracking::run(ctx.clone(), move || {
-        refresh(&ui, UiEvent::TrackingChanged)
-    }));
+    tauri::async_runtime::spawn(api::tracking::run(ctx.clone()));
     let api::Context {
         writes,
         db,
@@ -248,7 +249,6 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
         generator,
         ..
     } = &**ctx;
-    let ui = app.clone();
     let tracking = ctx.clone();
     tauri::async_runtime::spawn(send::run(
         db.clone(),
@@ -256,22 +256,19 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
         net.clone(),
         materials.clone(),
         sender.clone(),
-        move || {
-            tracking.tracking.sent();
-            refresh(&ui, UiEvent::SendingChanged);
-        },
+        move || tracking.tracking.sent(),
     ));
     let ui = app.clone();
     let notifications_db = db.clone();
-    let received_processor = reply_processor.clone();
+    let (received_writes, received_processor) = (writes.clone(), reply_processor.clone());
     tauri::async_runtime::spawn(receive::run(
         db.clone(),
         net.clone(),
         receiver.clone(),
-        // The UI reads again what new mail may have changed.
         move |replies| {
+            // When mail was last received is kept in memory.
+            received_writes.mark_changed();
             received_processor.wake();
-            refresh(&ui, UiEvent::Received);
             if !replies.is_empty() {
                 let db = notifications_db.clone();
                 let app = ui.clone();
@@ -283,22 +280,16 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             }
         },
     ));
-    let ui = app.clone();
-    let changed_todos = todo_reminders.clone();
     tauri::async_runtime::spawn(receive::outcome::run(
         ctx.tools(),
         reply_processor.clone(),
-        move || {
-            changed_todos.wake();
-            refresh(&ui, UiEvent::ReplyProcessingChanged);
-        },
+        todo_reminders.clone(),
     ));
-    let (ui, notifications) = (app.clone(), app.clone());
+    let notifications = app.clone();
     tauri::async_runtime::spawn(receive::reminders::run(
         db.clone(),
         writes.clone(),
         todo_reminders.clone(),
-        move || refresh(&ui, UiEvent::TodosChanged),
         move |message| {
             if let Err(e) = notifications
                 .notification()
@@ -311,11 +302,9 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             }
         },
     ));
-    let ui = app.clone();
     tauri::async_runtime::spawn(matching::run(
         ctx.tools(),
         matcher.clone(),
-        move || refresh(&ui, UiEvent::MatchingChanged),
         finished(
             app,
             db,
@@ -330,11 +319,9 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             },
         ),
     ));
-    let ui = app.clone();
     tauri::async_runtime::spawn(task::generation::run(
         ctx.tools(),
         generator.clone(),
-        move || refresh(&ui, UiEvent::TasksChanged),
         finished(
             app,
             db,
@@ -347,12 +334,10 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             },
         ),
     ));
-    let ui = app.clone();
     tauri::async_runtime::spawn(crawl::runner::run(
         ctx.tools(),
         crawler.clone(),
         Some(std::sync::Arc::new(browser::Browser::new(app.clone()))),
-        move || refresh(&ui, UiEvent::CrawlChanged),
         finished(
             app,
             db,
@@ -366,13 +351,6 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
 fn count(app: &AppHandle, name: &[&'static str]) {
     if let Some(ctx) = app.try_state::<Arc<api::Context>>() {
         ctx.telemetry.count(api::telemetry::Name::new(name), 1);
-    }
-}
-
-/// Tells the window to read again what `event` names.
-fn refresh(ui: &AppHandle, event: UiEvent) {
-    if let Err(e) = ui.emit(event.name(), ()) {
-        tracing::warn!(event = event.name(), "tell the window: {e}");
     }
 }
 

@@ -15,6 +15,7 @@ import { day, fileSize } from "@/format";
 import { useNow } from "@/now";
 import { desktop } from "@/host";
 import { Row, Section, SwitchButton } from "./settings";
+import { refresh } from "@/query-client";
 import { countTelemetry } from "@/telemetry";
 
 /** Settings › 应用 › 备份 (docs/ui.md#交互). */
@@ -105,21 +106,18 @@ function CloudBackup({ email }: { email: string }) {
     queryFn: () => call("getCloudBackupServer", {}),
     enabled: local.data !== undefined,
     placeholderData: keepPreviousData,
+    meta: { kept: true },
   });
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["getCloudBackup"] }),
-      queryClient.invalidateQueries({ queryKey: ["getCloudBackupServer", email] }),
-    ]);
-  const backUp = useMutation({ mutationFn: () => call("backUpToCloud", {}), onSettled: refresh });
-  const disable = useMutation({ mutationFn: () => call("disableCloudBackup", {}), onSettled: refresh });
+  const askAgain = () => queryClient.invalidateQueries({ queryKey: ["getCloudBackupServer", email] });
+  const backUp = useMutation({ mutationFn: () => call("backUpToCloud", {}), onSettled: askAgain });
+  const disable = useMutation({ mutationFn: () => call("disableCloudBackup", {}) });
   const restore = useMutation({ mutationFn: prepareCloudRestore });
   const [dialog, setDialog] = useState<"enable" | "replace" | "delete" | null>(null);
 
   const unreadable = (error: Error) => (
     <div className="flex items-center gap-3">
       <FailureNote className="text-sm text-destructive" lead="云端备份未能读取：" failure={failureOf(error)} />
-      <Button variant="quiet" size="sm" onClick={() => void refresh()}>
+      <Button variant="quiet" size="sm" onClick={() => void Promise.all([refresh(), askAgain()])}>
         重试
       </Button>
     </div>
@@ -132,7 +130,7 @@ function CloudBackup({ email }: { email: string }) {
       <span className="text-sm">每天自动备份</span>
       <SwitchButton
         label="每天自动备份"
-        checked={status.enabled}
+        checked={status.enabled && !disable.isPending}
         disabled={disable.isPending}
         onClick={() => (status.enabled ? disable.mutate() : setDialog("enable"))}
       />
@@ -242,7 +240,7 @@ function CloudBackup({ email }: { email: string }) {
           onClose={() => setDialog(null)}
           onEnabled={() => {
             setDialog(null);
-            void refresh();
+            void askAgain();
             backUp.mutate();
           }}
         />
@@ -252,7 +250,7 @@ function CloudBackup({ email }: { email: string }) {
           onClose={() => setDialog(null)}
           onDeleted={() => {
             setDialog(null);
-            void refresh();
+            void askAgain();
           }}
         />
       )}

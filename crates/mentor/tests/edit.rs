@@ -291,7 +291,9 @@ async fn concurrent_saves_wait_their_turn() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
     std::fs::create_dir_all(&dir).unwrap();
-    let db = db::open(&dir.join("app.db")).await.unwrap();
+    let db = db::open(&dir.join("app.db"), &Default::default())
+        .await
+        .unwrap();
     let saves: Vec<_> = (0..8)
         .map(|i| {
             let db = db.clone();

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -39,11 +39,9 @@ export function MaterialsSection() {
 
 /** Picks a file and adds it as a material, on the settings page and in the first steps. */
 export function AddMaterial() {
-  const queryClient = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
   const add = useMutation({
     mutationFn: uploadMaterial,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["listMaterials"] }),
   });
   return (
     <>
@@ -74,13 +72,10 @@ const PURPOSES: [Purpose, string][] = [
 ];
 
 export function MaterialRow({ material: m }: { material: Material }) {
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["listMaterials"] });
   const purpose = useMutation({
     mutationFn: (input: MaterialPurpose) => call("setMaterialPurpose", input),
-    onSettled: refresh,
   });
-  const remove = useMutation({ mutationFn: () => call("deleteMaterial", { id: m.id }), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => call("deleteMaterial", { id: m.id }) });
   const [reading, setReading] = useState(false);
   const on: Record<Purpose, boolean> = {
     matching: m.forMatching,
@@ -145,7 +140,7 @@ function MaterialText({ id, fileName, onClose }: { id: number; fileName: string;
   const text = useQuery({
     queryKey: ["getMaterialText", id],
     queryFn: () => call("getMaterialText", { id }),
-    staleTime: Infinity,
+    staleTime: "static",
   });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

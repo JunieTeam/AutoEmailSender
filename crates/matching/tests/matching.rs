@@ -5,7 +5,7 @@ use model::queue::{Handle, Tools};
 use net::Net;
 use provider::{Provider, Response};
 use sqlx::SqlitePool;
-use test_fixtures::provider;
+use test_fixtures::{Steps, provider};
 use tokio::{
     sync::mpsc,
     task::JoinHandle,
@@ -16,7 +16,7 @@ const VALID: &str = "{\"score\":88,\"reason\":\"研究方向相近，有可迁�
 
 struct Runner {
     matcher: Handle,
-    changes: mpsc::UnboundedReceiver<()>,
+    steps: Steps,
     done: mpsc::UnboundedReceiver<MatchFinished>,
     task: JoinHandle<()>,
 }
@@ -32,26 +32,24 @@ impl Runner {
     /// A runner taking turns at calling models with whoever else holds `turns`.
     fn sharing(db: &SqlitePool, turns: model::background::Turns) -> Self {
         let matcher = Handle::default();
-        let (change_tx, changes) = mpsc::unbounded_channel();
+        let writes = db::Writes::default();
+        let steps = Steps::of(&writes);
         let (done_tx, done) = mpsc::unbounded_channel();
         let task = tokio::spawn(matching::run(
             Tools {
                 db: db.clone(),
-                writes: db::Writes::default(),
+                writes,
                 net: Net::new(Vec::new()).unwrap(),
                 turns,
             },
             matcher.clone(),
-            move || {
-                let _ = change_tx.send(());
-            },
             move |r| {
                 let _ = done_tx.send(r);
             },
         ));
         Self {
             matcher,
-            changes,
+            steps,
             done,
             task,
         }
@@ -61,16 +59,9 @@ impl Runner {
         db: &SqlitePool,
         predicate: impl Fn(&queue::MatchProgress) -> bool,
     ) {
-        timeout(Duration::from_secs(10), async {
-            loop {
-                if predicate(&queue::progress(db).await.unwrap()) {
-                    break;
-                }
-                self.changes.recv().await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
+        self.steps
+            .until(async || predicate(&queue::progress(db).await.unwrap()))
+            .await;
     }
     async fn finished(&mut self) -> MatchFinished {
         timeout(Duration::from_secs(10), self.done.recv())
@@ -335,7 +326,7 @@ async fn rate_limit_waits_for_retry_after_on_controlled_time(db: SqlitePool) {
         }
     });
     tokio::time::pause();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     req.respond
         .send(Response::Refused {
             status: 429,
@@ -344,7 +335,7 @@ async fn rate_limit_waits_for_retry_after_on_controlled_time(db: SqlitePool) {
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     tokio::time::advance(Duration::from_secs(9)).await;
     runner.matcher.wake();
     for _ in 0..20 {
@@ -377,10 +368,10 @@ async fn a_dropped_connection_is_tried_again_a_minute_later_without_pausing(db: 
         }
     });
     tokio::time::pause();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     // Closes the connection without answering, as when the network drops.
     drop(req);
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
     tokio::time::advance(Duration::from_secs(59)).await;
     runner.matcher.wake();
@@ -430,7 +421,7 @@ async fn a_rate_limit_lasting_past_ten_minutes_pauses_with_the_providers_words(d
     queue::resume(&db).await.unwrap();
     runner.matcher.restart(());
     let req = request(&mut p).await;
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     req.respond
         .send(Response::Refused {
             status: 429,
@@ -439,7 +430,7 @@ async fn a_rate_limit_lasting_past_ten_minutes_pauses_with_the_providers_words(d
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
 }
 
@@ -465,13 +456,13 @@ async fn going_on_after_a_pause_counts_limits_afresh_despite_an_old_call(db: Sql
             .ok()
             .unwrap();
     };
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     // Held back for 590 seconds, short of pausing. The time passes with no call out, as no call
     // waits that long.
     refuse(first, 590);
     refuse(second, 590);
-    runner.changes.recv().await.unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
+    runner.steps.saved("match").await;
     tokio::time::advance(Duration::from_secs(591)).await;
     tokio::time::resume();
     clock_guard.abort();
@@ -482,9 +473,9 @@ async fn going_on_after_a_pause_counts_limits_afresh_despite_an_old_call(db: Sql
     runner.matcher.restart(());
     refuse(old, 1);
     let again = request(&mut p).await;
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     refuse(again, 20);
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
 }
 
@@ -510,10 +501,10 @@ async fn going_on_after_limits_met_together_paused_asks_again_at_once(db: Sqlite
             .ok()
             .unwrap();
     };
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     // Short of pausing, it holds the next calls back for 590 seconds.
     refuse(first, 590);
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     tokio::time::advance(Duration::from_secs(1)).await;
     refuse(second, 600);
     runner.progress(&db, |p| p.pause.is_some()).await;
@@ -575,7 +566,7 @@ async fn a_call_that_waited_for_its_turn_past_going_on_counts_in_the_new_round(d
     }
     let mut runner = Runner::sharing(&db, shared);
     // Claimed, and waiting for a turn.
-    runner.changes.recv().await.unwrap();
+    runner.steps.wait("claim (match)").await;
     queue::pause(&db, 10, None).await.unwrap();
     queue::resume(&db).await.unwrap();
     runner.matcher.restart(());
@@ -745,12 +736,12 @@ async fn restored_mentor_discards_the_old_request_after_a_new_claim(db: SqlitePo
     queue::enqueue(&db, &ids, true, true, 5).await.unwrap();
     runner.matcher.restart(());
     let new = request(&mut p).await;
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::answer(&VALID.replace("88", "12")))
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     let m = mentor::get(&db, id).await.unwrap().unwrap();
     assert!(m.analysis.result.is_none());
     assert_eq!(m.analysis.state, Some(MatchState::Running));
@@ -776,7 +767,7 @@ async fn removed_claim_cannot_pause_an_empty_queue(db: SqlitePool) {
     let mut runner = Runner::start(&db);
     let old = request(&mut p).await;
     mentor::trash::trash(&db, &ids, 3).await.unwrap();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::Refused {
             status: 401,
@@ -785,7 +776,7 @@ async fn removed_claim_cannot_pause_an_empty_queue(db: SqlitePool) {
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     let p = queue::progress(&db).await.unwrap();
     assert_eq!((p.remaining, p.failed), (0, 0));
     assert!(p.pause.is_none());
@@ -803,7 +794,7 @@ async fn old_configuration_error_requeues_without_pausing_the_new_default(db: Sq
     profile::set_default_model(&db, configs[1].id)
         .await
         .unwrap();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::Refused {
             status: 401,
@@ -812,7 +803,7 @@ async fn old_configuration_error_requeues_without_pausing_the_new_default(db: Sq
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
     request(&mut new_provider)
         .await
@@ -858,7 +849,7 @@ async fn old_key_error_does_not_pause_the_updated_configuration(db: SqlitePool) 
             .await
             .unwrap()
     );
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::Refused {
             status: 401,
@@ -867,7 +858,7 @@ async fn old_key_error_does_not_pause_the_updated_configuration(db: SqlitePool) 
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     let progress = queue::progress(&db).await.unwrap();
     assert_eq!((progress.remaining, progress.failed), (1, 0));
     assert!(progress.pause.is_none());
@@ -916,7 +907,7 @@ async fn old_endpoint_error_does_not_pause_the_reconfirmed_configuration(db: Sql
             .agreed
     );
     assert!(model::agree(&db, config.id, &fields.source).await.unwrap());
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::Refused {
             status: 401,
@@ -925,7 +916,7 @@ async fn old_endpoint_error_does_not_pause_the_reconfirmed_configuration(db: Sql
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     let progress = queue::progress(&db).await.unwrap();
     assert_eq!((progress.remaining, progress.failed), (1, 0));
     assert!(progress.pause.is_none());
@@ -966,7 +957,7 @@ async fn old_model_name_error_does_not_pause_the_updated_configuration(db: Sqlit
     .check()
     .unwrap();
     model::update(&db, config.id, &fields, "").await.unwrap();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     old.respond
         .send(Response::Refused {
             status: 404,
@@ -987,7 +978,7 @@ async fn old_model_name_error_does_not_pause_the_updated_configuration(db: Sqlit
         })
         .ok()
         .unwrap();
-    runner.changes.recv().await.unwrap();
+    runner.steps.saved("match").await;
     assert!(queue::progress(&db).await.unwrap().pause.is_none());
     let req = request(&mut p).await;
     assert_eq!(req.body["model"], "new-default");
@@ -1005,7 +996,7 @@ async fn cancelled_inflight_errors_do_not_retry_or_fail(db: SqlitePool) {
         runner.matcher.restart(());
         let req = request(&mut p).await;
         queue::cancel(&db).await.unwrap();
-        while runner.changes.try_recv().is_ok() {}
+        runner.steps.skip();
         req.respond
             .send(Response::Refused {
                 status,
@@ -1014,7 +1005,7 @@ async fn cancelled_inflight_errors_do_not_retry_or_fail(db: SqlitePool) {
             })
             .ok()
             .unwrap();
-        runner.changes.recv().await.unwrap();
+        runner.steps.saved("match").await;
         let progress = queue::progress(&db).await.unwrap();
         assert_eq!(
             (progress.remaining, progress.failed),
@@ -1059,16 +1050,14 @@ async fn cancelled_invalid_answer_does_not_start_a_format_retry(db: SqlitePool) 
     let mut runner = Runner::start(&db);
     let req = request(&mut p).await;
     queue::cancel(&db).await.unwrap();
-    while runner.changes.try_recv().is_ok() {}
+    runner.steps.skip();
     req.respond
         .send(Response::answer("不是 JSON"))
         .ok()
         .unwrap();
     timeout(Duration::from_secs(10), async {
         tokio::select! {
-            change = runner.changes.recv() => {
-                change.unwrap();
-            }
+            () = runner.steps.saved("match") => {}
             _ = p.requests.recv() => panic!("cancelled analysis called the model again"),
         }
     })

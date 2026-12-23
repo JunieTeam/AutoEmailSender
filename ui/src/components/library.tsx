@@ -13,7 +13,6 @@ import type {
 } from "@/api/types";
 import { Differences } from "@/components/differences";
 import { IntakeChoices, IntakeSummary } from "@/components/intake-choices";
-import { refreshMentors } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { sameDifference } from "@/import-decisions";
@@ -37,10 +36,10 @@ const UPDATE_FIELDS: Record<LibraryUpdateField, string> = {
 
 const EMPTY: Decisions = { take: [], matches: [], restore: [] };
 
+/** What the server says of the library, once mentors were taken from it: who is on the list, and today's quota. */
 export function refreshLibrary(client: QueryClient) {
   for (const key of ["getLibraryOrgs", "listLibraryMentors", "previewLibraryMentor", "getLibraryQuota"])
     void client.invalidateQueries({ queryKey: [key] });
-  refreshMentors(client);
 }
 
 /** Whether adding these needs the user's choices first, as importing a table would. */
@@ -80,6 +79,7 @@ export function LibraryAddDialog({
     queryFn: () => call("previewLibraryAdd", { ids, decisions: decisions ?? undefined }),
     enabled: decisions !== null,
     placeholderData: keepPreviousData,
+    meta: { kept: true },
   });
   const preview = again.data ?? initial;
   // Until the preview of the current choices arrives, what shows is that of earlier ones.

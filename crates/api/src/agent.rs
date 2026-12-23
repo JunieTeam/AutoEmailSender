@@ -68,7 +68,6 @@ pub async fn describe_operation(
 pub enum Event {
     Requested(Description),
     RequestsChanged,
-    Called,
 }
 
 #[derive(Clone, serde::Serialize, TS)]

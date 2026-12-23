@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { WelcomePage } from "./welcome";
+import { queryClient } from "@/query-client";
 
 const opened = vi.hoisted((): string[] => []);
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -42,14 +43,13 @@ vi.mock("@/api/call", async (importOriginal) => ({
 }));
 
 it("opens a link in the test letter in the system's browser, not in place of the app", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <WelcomePage />
         </QueryClientProvider>,
       ),
@@ -65,7 +65,7 @@ it("opens a link in the test letter in the system's browser, not in place of the
     expect(opened).toEqual(["https://me.example.com/"]);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

@@ -1,12 +1,33 @@
 use std::{
     future::Future,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
-/// Shared by the host's background loops; failed operations keep their results until saved.
+use sqlx::{Connection, SqliteConnection, SqlitePool};
+use tokio::sync::Notify;
+#[cfg(feature = "testing")]
+use tokio::sync::mpsc;
+
+/// What becomes of the app's data, one for the whole host: that something changed, for the UI to
+/// read again, and why the background loops cannot save, whose failed operations keep their
+/// results until saved.
 #[derive(Clone, Default)]
-pub struct Writes(Arc<Mutex<State>>);
+pub struct Writes(Arc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    /// Something was committed, or changed in memory.
+    stirred: Notify,
+    /// Something kept only in memory changed.
+    changed: AtomicBool,
+    #[cfg(feature = "testing")]
+    steps: Mutex<Option<mpsc::UnboundedSender<String>>>,
+}
 
 #[derive(Default)]
 struct State {
@@ -15,8 +36,40 @@ struct State {
 }
 
 impl Writes {
+    /// Something the UI may show, which the app keeps only in memory, changed. What is in the
+    /// database is heard of by itself.
+    pub fn mark_changed(&self) {
+        self.0.changed.store(true, Ordering::Relaxed);
+        self.0.stirred.notify_one();
+    }
+
+    /// Called as a connection is about to commit.
+    pub(crate) fn committing(&self) {
+        self.0.stirred.notify_one();
+    }
+
+    /// What changes from now on, for the one loop that tells the UI.
+    pub async fn changes(&self, db: &SqlitePool) -> Result<Changes, sqlx::Error> {
+        let mut conn = db.acquire().await?.detach();
+        let version = version(&mut conn).await?;
+        Ok(Changes {
+            writes: self.clone(),
+            conn,
+            version,
+        })
+    }
+
     pub fn failure(&self) -> Option<&'static str> {
         self.state().reason
+    }
+
+    /// What the background loops do with the database from now on, as each step is done, by what
+    /// `retry` was told it is: a test follows them, also through steps that change nothing.
+    #[cfg(feature = "testing")]
+    pub fn steps(&self) -> mpsc::UnboundedReceiver<String> {
+        let (sender, steps) = mpsc::unbounded_channel();
+        *self.0.steps.lock().unwrap_or_else(PoisonError::into_inner) = Some(sender);
+        steps
     }
 
     pub async fn retry<T, F: Future<Output = Result<T, sqlx::Error>>>(
@@ -30,7 +83,15 @@ impl Writes {
         };
         loop {
             match write().await {
-                Ok(value) => return value,
+                Ok(value) => {
+                    #[cfg(feature = "testing")]
+                    if let Some(steps) =
+                        &*self.0.steps.lock().unwrap_or_else(PoisonError::into_inner)
+                    {
+                        let _ = steps.send(what.to_owned());
+                    }
+                    return value;
+                }
                 Err(error) => {
                     tracing::error!(
                         what,
@@ -45,6 +106,7 @@ impl Writes {
                         }
                         state.reason = Some(reason(&error));
                     }
+                    self.mark_changed();
                     tokio::time::sleep(Duration::from_secs(5)).await;
                 }
             }
@@ -52,8 +114,51 @@ impl Writes {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The app's data as it changes.
+pub struct Changes {
+    writes: Writes,
+    conn: SqliteConnection,
+    /// Of the data when last looked at.
+    version: i64,
+}
+
+impl Changes {
+    /// Returns once something has changed since the last time, and can be read. A commit that
+    /// changed no row is no change, so that what a change has read again cannot go on forever by
+    /// writing down what is there already.
+    pub async fn next(&mut self) {
+        loop {
+            self.writes.0.stirred.notified().await;
+            let in_memory = self.writes.0.changed.swap(false, Ordering::Relaxed);
+            let version = match version(&mut self.conn).await {
+                Ok(version) => version,
+                // The UI reads what there is to say about it.
+                Err(error) => {
+                    tracing::warn!("look for a change: {error}");
+                    return;
+                }
+            };
+            if in_memory || version != self.version {
+                self.version = version;
+                return;
+            }
+        }
+    }
+}
+
+/// Different once another connection changed the data. A commit is told of just before it takes
+/// effect, holding the lock for writing until it has, so this waits for the lock.
+async fn version(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
+    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+    let version = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.rollback().await?;
+    Ok(version)
 }
 
 // Cancellation must release the failure too, even if the next attempt never runs.
@@ -70,6 +175,8 @@ impl Drop for Pending<'_> {
             if state.failing == 0 {
                 state.reason = None;
             }
+            drop(state);
+            self.writes.mark_changed();
         }
     }
 }

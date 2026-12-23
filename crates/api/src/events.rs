@@ -31,29 +31,16 @@ macro_rules! ui_events {
     (@phones window) => { false };
 }
 
-// `phones`: phones show it too. `window`: only the window has it, or phones hear of it elsewhere.
+// `phones`: phones show it too. `window`: only the window has it.
 ui_events! {
-    AccountChanged = "account-changed" [phones];
-    SendingChanged = "sending-changed" [phones];
-    Received = "received" [phones];
-    ReplyProcessingChanged = "reply-processing-changed" [phones];
-    TodosChanged = "todos-changed" [phones];
-    MatchingChanged = "matching-changed" [phones];
-    TasksChanged = "tasks-changed" [phones];
-    CrawlChanged = "crawl-changed" [phones];
-    TrackingChanged = "tracking-changed" [phones];
+    /// Something of what the UI shows may have changed, so it reads that again.
+    Changed = "changed" [phones];
     /// With what finished, while the window is in front; otherwise the system notifies.
     CrawlFinished = "crawl-finished" [phones];
     DraftsFinished = "drafts-finished" [phones];
     MatchingFinished = "matching-finished" [phones];
-    AgentRequestsChanged = "agent-requests-changed" [window];
-    /// An Agent or a phone called an operation. Phones hear of an Agent's call where it is made,
-    /// so that a phone does not hear about its own.
-    CalledElsewhere = "called-elsewhere" [window];
-    PhonesChanged = "phones-changed" [window];
     /// With the name of the phone asking to pair, or null once it no longer asks.
     PhonePairing = "phone-pairing" [window];
-    UpdateChanged = "update-changed" [window];
 }
 
 /// The names, for the UI's `listen`.

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { OrderState, Tier } from "@/api/types";
 import { PayDialog } from "./plus";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted(() => ({
   ordered: vi.fn(),
@@ -20,8 +21,8 @@ vi.mock("@/api/call", async (importOriginal) => ({
       return { order: 7, payUrl: "https://pay.example/7" };
     }
     if (op === "getPlusOrder") return remote.order();
-    if (op === "getPlus") return { plusUntil: UNTIL };
-    if (op === "getPlusItems" || op === "getTracking") return null;
+    if (op === "getPlus") return { plusUntil: UNTIL, tracking: quota };
+    if (op === "getPlusItems") return null;
     throw new Error(`unexpected operation: ${op}`);
   },
   errorMessage: (error: Error) => error.message,
@@ -47,12 +48,11 @@ it("orders only after the Plus terms are agreed to, then waits for the payment t
     plusUntil: UNTIL,
     tracking: quota,
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <PayDialog email="lisi@163.com" purchase={{ tier }} onClose={() => {}} />
         </QueryClientProvider>,
       ),
@@ -69,19 +69,18 @@ it("orders only after the Plus terms are agreed to, then waits for the payment t
     expect(button("完成")).toBeDefined();
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
   }
 });
 
 it("stops waiting after 15 minutes without a payment", async () => {
   vi.useFakeTimers();
   remote.order.mockReset().mockResolvedValue({ state: "pending" });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <PayDialog email="lisi@163.com" purchase={{ tier }} onClose={() => {}} />
         </QueryClientProvider>,
       ),
@@ -95,6 +94,6 @@ it("stops waiting after 15 minutes without a payment", async () => {
     expect(remote.order.mock.calls.length).toBe(asked);
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
   }
 });

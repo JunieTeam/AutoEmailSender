@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { type MutationState, QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
+import { type MutationState, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { type Ref, act, createRef, useImperativeHandle } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { useAutosave } from "./autosave";
+import { queryClient } from "@/query-client";
 
 type Handle = {
   type: (text: string) => void;
@@ -33,7 +34,7 @@ function Box({
 
 /** Each save waits to be answered, as over a slow connection. */
 function setup() {
-  const client = new QueryClient();
+  queryClient.clear();
   const box = createRef<Handle>();
   const sent: { text: string; answer: (error?: Error) => void }[] = [];
   const approved: string[] = [];
@@ -44,13 +45,12 @@ function setup() {
   const onApprove = async (text: string) => void approved.push(text);
   act(() =>
     createRoot(document.createElement("div")).render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={queryClient}>
         <Box ref={box} persist={persist} onApprove={onApprove} />
       </QueryClientProvider>,
     ),
   );
   return {
-    client,
     sent,
     approved,
     last: () => box.current?.last,
@@ -69,7 +69,7 @@ it("sends only the latest of the edits that came in while a save was under way",
   await vi.waitFor(() => expect(box.last()).toMatchObject({ status: "pending", variables: "王老师好 " }));
   await box.answer(1);
   await vi.waitFor(() => expect(box.last()).toMatchObject({ status: "success", data: "王老师好" }));
-  expect(box.client.getQueryData(["text", 1])).toBe("王老师好");
+  expect(queryClient.getQueryData(["text", 1])).toBe("王老师好");
 });
 
 it("sends the latest edit after a save that failed, and approves only after it", async () => {

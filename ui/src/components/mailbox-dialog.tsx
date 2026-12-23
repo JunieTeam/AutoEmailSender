@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
@@ -15,7 +15,7 @@ import { Select } from "@/components/ui/select";
 
 /** The provider table from the core; it never changes while the app runs. */
 export function useProviders() {
-  return useQuery({ ...callQuery("listProviders"), staleTime: Infinity });
+  return useQuery({ ...callQuery("listProviders"), staleTime: "static" });
 }
 
 const CUSTOM = "custom";
@@ -96,14 +96,8 @@ type DialogProps = {
 function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogProps & { initial: NewMailbox }) {
   const [form, setForm] = useState(initial);
   const [serversOpen, setServersOpen] = useState(initial.provider === CUSTOM);
-  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (f: NewMailbox) => (mailbox ? call("updateMailbox", { ...f, id: mailbox.id }) : call("addMailbox", f)),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["listMailboxes"] });
-      onSaved?.();
-      onClose();
-    },
   });
   const sending = useMutation({ mutationFn: (t: MailboxTest) => call("testSending", t) });
   const receiving = useMutation({ mutationFn: (t: MailboxTest) => call("testReceiving", t) });
@@ -161,7 +155,13 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate(form);
+            // Once the list behind shows it.
+            save.mutate(form, {
+              onSuccess: () => {
+                onSaved?.();
+                onClose();
+              },
+            });
           }}
         >
           <DialogHeader>{mailbox ? "编辑邮箱" : "添加邮箱"}</DialogHeader>

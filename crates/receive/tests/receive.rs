@@ -143,7 +143,7 @@ async fn throttled_bounces_pause_the_original_sender_once(db: SqlitePool) {
     };
     let report = bounce("first", "<limited@example.com>", "wang@example.edu.cn");
     store.deliver("INBOX", T + MINUTE, &report);
-    assert!(round(&db, &net, T + MINUTE).await.changed);
+    round(&db, &net, T + MINUTE).await;
     assert!(matches!(
         email::list(&db, owner).await.unwrap()[0].delivery,
         Delivery::Bounced { .. }
@@ -190,7 +190,7 @@ async fn throttled_bounces_pause_the_original_sender_once(db: SqlitePool) {
         T + 3 * MINUTE,
         &bounce("deleted", "<deleted@example.com>", "li@example.edu.cn"),
     );
-    assert!(round(&db, &net, T + 3 * MINUTE).await.changed);
+    round(&db, &net, T + 3 * MINUTE).await;
     assert!(matches!(
         email::list(&db, deleted_owner).await.unwrap()[0].delivery,
         Delivery::Bounced { .. }
@@ -289,7 +289,7 @@ async fn pause_after_bounce(
              Message-ID: <original@example.com>\n--r--\n"
     );
     store.deliver("INBOX", received, &report);
-    assert!(round(db, &net, T + 3 * MINUTE).await.changed);
+    round(db, &net, T + 3 * MINUTE).await;
     assert!(matches!(
         email::list(db, owner).await.unwrap()[0].delivery,
         Delivery::Bounced { .. }
@@ -387,7 +387,6 @@ async fn mail_with_mentors_is_linked_to_them(db: SqlitePool) {
     assert_eq!(
         round(&db, &net, T + 10 * MINUTE).await,
         Round {
-            changed: true,
             more: false,
             replies: vec![
                 NewReply {

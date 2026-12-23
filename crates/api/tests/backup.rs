@@ -184,7 +184,9 @@ async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start
     assert!(!dir.path().join("restore.pending").exists());
     assert!(!dir.path().join("restore-old").exists());
     assert!(!dir.path().join("app.db-wal").exists());
-    let restored = db::open(&dir.path().join("app.db")).await.unwrap();
+    let restored = db::open(&dir.path().join("app.db"), &Default::default())
+        .await
+        .unwrap();
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM mentor")
             .fetch_one(&restored)
@@ -328,7 +330,9 @@ async fn added_missing_and_changed_schema_objects_are_rejected() {
     ];
     for change in changes {
         let dir = tempfile::tempdir().unwrap();
-        let db = db::open(&dir.path().join("app.db")).await.unwrap();
+        let db = db::open(&dir.path().join("app.db"), &Default::default())
+            .await
+            .unwrap();
         fixture(&db, dir.path()).await;
         let target = dir.path().join("backup.zip");
         sqlx::raw_sql(change).execute(&db).await.unwrap();
@@ -374,7 +378,9 @@ async fn older_database_is_upgraded_during_prepare_and_starts_after_confirmation
 
     let dir = tempfile::tempdir().unwrap();
     let _lock = api::startup::DataLock::acquire(dir.path()).unwrap();
-    let current = db::open(&dir.path().join("app.db")).await.unwrap();
+    let current = db::open(&dir.path().join("app.db"), &Default::default())
+        .await
+        .unwrap();
     let info = backup::prepare(dir.path(), &target).await.unwrap();
     assert_eq!((info.mentor_count, info.email_count), (1, 2));
     let mut staged = readonly(&dir.path().join("restore/app.db")).await;

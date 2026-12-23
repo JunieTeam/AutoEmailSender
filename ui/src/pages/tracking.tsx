@@ -1,11 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { call, failureOf } from "@/api/call";
+import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { Pack, Quota as TrackingQuota } from "@/api/types";
 import { TermsNotice, useAccount, useTermsOutdated } from "@/components/account";
-import { PayDialog, REFUNDED, usePlusItems, yuan } from "@/components/plus";
+import { PayDialog, REFUNDED, usePlus, usePlusItems, yuan } from "@/components/plus";
 import { TRACKING_CAVEAT } from "@/components/tracking";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { day, sentence } from "@/format";
@@ -21,14 +22,11 @@ import { countTelemetry } from "@/telemetry";
 export function TrackingSection() {
   const account = useAccount();
   const email = account.data?.kind === "loggedIn" ? account.data.email : null;
-  const queryClient = useQueryClient();
-  const status = useQuery({ queryKey: ["getTracking", email], queryFn: () => call("getTracking", {}) });
-  const save = useMutation({
-    mutationFn: (enabled: boolean) => call("setTracking", { enabled }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["getTracking"] }),
-  });
+  const status = useQuery(callQuery("getTracking"));
+  const onServer = usePlus(email);
+  const save = useMutation({ mutationFn: (enabled: boolean) => call("setTracking", { enabled }) });
   const now = useNow();
-  const { refetch } = status;
+  const { refetch } = onServer;
   useEffect(() => {
     const refresh = () => void refetch({ cancelRefetch: false });
     window.addEventListener("focus", refresh);
@@ -36,7 +34,8 @@ export function TrackingSection() {
   }, [refetch]);
   const outdated = useTermsOutdated();
   const data = status.data;
-  const server = data?.account?.kind === "read" ? data.account : null;
+  // A read that failed keeps the last data, which must not stand in for it.
+  const server = onServer.error ? undefined : onServer.data;
   const plusUntil = server?.plusUntil != null && server.plusUntil > now ? server.plusUntil : null;
   const plus = plusUntil !== null;
   const enabled = data?.enabled ?? false;
@@ -64,7 +63,7 @@ export function TrackingSection() {
         control={
           <SwitchButton
             label="邮件追踪"
-            checked={enabled}
+            checked={save.isPending ? save.variables : enabled}
             disabled={!data || save.isPending || (!enabled && (!plus || outdated))}
             onClick={() => save.mutate(!enabled)}
           />
@@ -75,9 +74,9 @@ export function TrackingSection() {
         )}
         {save.error && <FailureNote className="text-sm text-destructive" failure={failureOf(save.error)} />}
       </SwitchRow>
-      {data && !data.account && <Prompt text="登录并开通 Plus 后可使用" action="去登录" />}
-      {data?.account?.kind === "unreadable" && (
-        <p className="text-sm text-destructive">额度未能读取：{data.account.reason}</p>
+      {account.data && email === null && <Prompt text="登录并开通 Plus 后可使用" action="去登录" />}
+      {onServer.error && (
+        <FailureNote className="text-sm text-destructive" lead="额度未能读取：" failure={failureOf(onServer.error)} />
       )}
       {server && outdated && <TermsNotice />}
       {server && !outdated && !plus && (

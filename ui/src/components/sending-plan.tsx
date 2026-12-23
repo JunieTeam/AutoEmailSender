@@ -8,7 +8,7 @@ import { Segments } from "@/components/ui/segments";
 import { Confirm } from "@/components/batch-bar";
 import { CloudSendButton, WithdrawFromCloud } from "@/components/cloud-send";
 import { Pager } from "@/components/mentor-table";
-import { ScheduleActions, refreshSchedule, scheduledAt } from "@/components/schedule";
+import { ScheduleActions, scheduledAt } from "@/components/schedule";
 import { dropDrafts } from "@/components/mentor";
 import { day, sentence, time } from "@/format";
 import { Loading } from "@/components/loading";
@@ -36,10 +36,7 @@ export function SendingPlan() {
   const navigate = useNavigate({ from: "/tasks" });
   const selected = search.column ?? "pending";
   // On a phone only one column shows: what waits stays in sight on its tab, as on the desktop's column.
-  const pending = useQuery({
-    ...callQuery("scheduledWork"),
-    refetchInterval: 3000,
-  }).data?.pending;
+  const pending = useQuery(callQuery("scheduledWork")).data?.pending;
   return (
     <>
       <div className="mx-4 mb-3 hidden phone:block">
@@ -77,7 +74,6 @@ function PlanList({ column, label, hidden }: { column: PlanColumn; label: string
   const query = useQuery({
     queryKey: ["sendingPlan", column, page],
     queryFn: () => call("sendingPlan", { column, page }),
-    refetchInterval: 3000,
     placeholderData: keepPreviousData,
   });
   const scroller = useKeptScroll<HTMLDivElement>(query, `${column} ${page}`);
@@ -136,7 +132,6 @@ function PlanRow({ email: e, column }: { email: PlanEmail; column: PlanColumn })
     },
     onSuccess: (_, op) => {
       if (op === "withdrawEmail") dropDrafts(client, [e.mentorId], e.kind);
-      refreshSchedule(client);
     },
   });
   const link =

@@ -6,7 +6,7 @@ use tempfile::TempDir;
 /// Callers close the directory after the pool so cleanup failures cannot be ignored.
 pub async fn open() -> Result<(TempDir, SqlitePool), Box<dyn Error + Send + Sync>> {
     let dir = tempfile::tempdir()?;
-    let db = ::db::open(&dir.path().join("app.db")).await?;
+    let db = ::db::open(&dir.path().join("app.db"), &Default::default()).await?;
     Ok((dir, db))
 }
 

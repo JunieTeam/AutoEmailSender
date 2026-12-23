@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -46,12 +46,9 @@ export function TemplatesSection() {
 function TemplateRow({ template: t, placeholders }: { template: TemplateSummary; placeholders: string[] }) {
   // Each edit mounts its own loader, so it starts from the template as saved now.
   const [edit, setEdit] = useState(0);
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["listTemplates"] });
-  const remove = useMutation({ mutationFn: () => call("deleteTemplate", { id: t.id }), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => call("deleteTemplate", { id: t.id }) });
   const makeDefault = useMutation({
     mutationFn: () => call("setDefaultTemplate", { id: t.isDefault ? null : t.id }),
-    onSuccess: refresh,
   });
   return (
     <li className="flex flex-col gap-1.5 py-3">
@@ -96,7 +93,7 @@ function EditTemplate({ id, placeholders, onClose }: { id: number; placeholders:
   const template = useQuery({
     queryKey: ["getTemplate", id],
     queryFn: () => call("getTemplate", { id }),
-    staleTime: Infinity,
+    staleTime: "static",
     gcTime: 0,
   });
   if (template.error) {

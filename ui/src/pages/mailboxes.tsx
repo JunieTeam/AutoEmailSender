@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -13,16 +13,7 @@ import { Row, Section } from "./settings";
 
 /** Sends from a paused mailbox again at once (docs/design.md#多邮箱轮转). */
 export function useResume() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => call("resumeMailbox", { id }),
-    onSuccess: () =>
-      Promise.all(
-        ["listMailboxes", "sendingPlan", "scheduledWork"].map((key) =>
-          queryClient.invalidateQueries({ queryKey: [key] }),
-        ),
-      ),
-  });
+  return useMutation({ mutationFn: (id: number) => call("resumeMailbox", { id }) });
 }
 
 /** Settings › 邮件 › 邮箱 (docs/ui.md#交互). */
@@ -59,15 +50,10 @@ export function MailboxesSection() {
 
 /** docs/design.md#多邮箱轮转: how letters are spread over the mailboxes. */
 function RotationRow() {
-  const queryClient = useQueryClient();
   const query = useQuery(callQuery("getRotation"));
   const save = useMutation({
     mutationKey: ["setRotation"],
     mutationFn: (rotation: Rotation) => call("setRotation", rotation),
-    onSuccess: async (_, rotation) => {
-      await queryClient.cancelQueries({ queryKey: ["getRotation"] });
-      queryClient.setQueryData(["getRotation"], rotation);
-    },
   });
   // A slower earlier save must not land after a later one, even one made after leaving and coming back.
   const saving = useMutationState({ filters: { mutationKey: ["setRotation"], status: "pending" } }).length > 0;
@@ -104,11 +90,9 @@ function RotationRow() {
 
 function MailboxRow({ mailbox: m, providers }: { mailbox: Mailbox; providers: Provider[] }) {
   const [editing, setEditing] = useState(false);
-  const queryClient = useQueryClient();
   const test = useMutation({ mutationFn: () => call("sendTestMail", { id: m.id }) });
   const remove = useMutation({
     mutationFn: () => call("deleteMailbox", { id: m.id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["listMailboxes"] }),
   });
   const resume = useResume();
   // A mailbox with servers filled in by hand is known by its server.

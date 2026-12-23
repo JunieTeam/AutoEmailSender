@@ -17,7 +17,7 @@ async fn failed_upgrade_keeps_a_copy() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("app.db");
 
-    let db = db::open(&path).await.unwrap();
+    let db = db::open(&path, &Default::default()).await.unwrap();
     assert!(
         !dir.join("backups").exists(),
         "a new database has nothing to copy"
@@ -44,7 +44,7 @@ async fn failed_upgrade_keeps_a_copy() {
     let Err(db::OpenError::Upgrade {
         backup: Some(backup),
         ..
-    }) = db::open(&path).await
+    }) = db::open(&path, &Default::default()).await
     else {
         panic!("expected a failed upgrade with a copy");
     };
@@ -66,7 +66,7 @@ async fn a_database_a_newer_app_upgraded_is_left_alone() {
     }
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("app.db");
-    let db = db::open(&path).await.unwrap();
+    let db = db::open(&path, &Default::default()).await.unwrap();
     sqlx::query(
         "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
          VALUES (99999, 'from a newer app', 1, x'00', 0)",
@@ -76,6 +76,9 @@ async fn a_database_a_newer_app_upgraded_is_left_alone() {
     .unwrap();
     db.close().await;
 
-    assert!(matches!(db::open(&path).await, Err(db::OpenError::Newer)));
+    assert!(matches!(
+        db::open(&path, &Default::default()).await,
+        Err(db::OpenError::Newer)
+    ));
     assert!(!dir.join("backups").exists());
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { call } from "@/api/call";
@@ -8,14 +8,12 @@ import { AiIcon, ModelAction } from "@/components/ai-writing";
 import { Confirm } from "@/components/batch-bar";
 import { ErrorAlert, FailureNote } from "@/components/failure";
 import { costEstimate } from "@/format";
-import { refreshMentors } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 
 export function MatchingDialog({ ids, onClose }: { ids: number[]; onClose: () => void }) {
   const [redo, setRedo] = useState(false);
-  const queryClient = useQueryClient();
   const estimate = useQuery({
     queryKey: ["planMatching", ids, redo],
     queryFn: () => call("planMatching", { ids, redo }),
@@ -23,10 +21,6 @@ export function MatchingDialog({ ids, onClose }: { ids: number[]; onClose: () =>
   const start = useMutation({
     mutationFn: () => call("startMatching", { ids, redo }),
     onSuccess: onClose,
-    onSettled: () => {
-      refreshMentors(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] });
-    },
   });
   const data = estimate.data;
   return (
@@ -96,13 +90,8 @@ export function MatchingDialog({ ids, onClose }: { ids: number[]; onClose: () =>
 }
 
 export function MatchButton({ mentor: m }: { mentor: MentorDetail }) {
-  const queryClient = useQueryClient();
   const run = useMutation({
     mutationFn: () => call("matchMentor", { id: m.id }),
-    onSettled: () => {
-      refreshMentors(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] });
-    },
   });
   const insufficient = m.research === null && m.papers.length === 0;
   const busy = m.analysis.state?.state === "queued" || m.analysis.state?.state === "running";
@@ -119,14 +108,9 @@ export function MatchButton({ mentor: m }: { mentor: MentorDetail }) {
 }
 
 export function MatchingProgress() {
-  const queryClient = useQueryClient();
   const query = useQuery(callQuery("matchingProgress"));
   const action = useMutation({
     mutationFn: (op: "pauseMatching" | "resumeMatching" | "cancelMatching" | "retryMatching") => call(op, {}),
-    onSettled: () => {
-      refreshMentors(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["listModelConfigs"] });
-    },
   });
   const p = query.data;
   if (!p && !query.error) return null;

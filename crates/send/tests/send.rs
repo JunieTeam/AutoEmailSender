@@ -2706,7 +2706,9 @@ async fn cancellation_crash_child() {
     let Some(path) = std::env::var_os("AES_CANCELLATION_CRASH_DB") else {
         return;
     };
-    let db = db::open(Path::new(&path)).await.unwrap();
+    let db = db::open(Path::new(&path), &Default::default())
+        .await
+        .unwrap();
     let (net, inbox, envelope) = controlled_mailbox(&db).await;
     let (id, mentor) = sqlx::query_as::<_, (i64, i64)>("SELECT id, mentor_id FROM email")
         .fetch_one(&db)
@@ -2748,7 +2750,9 @@ async fn cancellation_survives_crash_recovery() {
     .await
     .unwrap();
     assert_eq!(status.code(), Some(73));
-    let db = db::open(db.connect_options().get_filename()).await.unwrap();
+    let db = db::open(db.connect_options().get_filename(), &Default::default())
+        .await
+        .unwrap();
     send::recover(&db, T + MINUTE).await.unwrap();
     assert!(matches!(
         first_email(&db, mentor).await.delivery,
@@ -3114,7 +3118,7 @@ async fn late_bounce_after_cleanup(
          From: {ADDRESS}\nTo: {address}\nMessage-ID: {message_id}\n--r--\n"
         ),
     );
-    assert!(receive::round(db, net, at + DAY).await.unwrap().changed);
+    receive::round(db, net, at + DAY).await.unwrap();
     assert_eq!(mailbox::list(db, T).await.unwrap()[0].receive_error, None);
     assert!(matches!(
         email::list(db, mentor)
@@ -3633,11 +3637,8 @@ async fn late_provider_copy_after_readding_same_mailbox(db: SqlitePool) {
             )
             .replace("\r\n", "\n");
         store.deliver("Sent", at, &copy);
-        let received = receive::round(&db, &receiving, at + DAY).await.unwrap();
+        receive::round(&db, &receiving, at + DAY).await.unwrap();
         assert_eq!(mailbox::list(&db, T).await.unwrap()[0].receive_error, None);
-        if state != "sent" {
-            assert!(received.changed, "the {state} email must become sent");
-        }
         assert_eq!(
             sqlx::query_as::<_, (String, String, Option<String>, Option<String>)>(
                 "SELECT state, message_id, copy_message_id, cancel_reason FROM email WHERE id = ?"
@@ -4295,7 +4296,7 @@ async fn sending_a_letter_again_leaves_the_time_its_tracking_image_has_to_be_reg
         .unwrap();
     // Synchronized a moment later than the deadline the first handover set.
     let mut conn = db.acquire().await.unwrap();
-    assert!(email::tracking::expire(&mut conn, T + 1).await.unwrap());
+    email::tracking::expire(&mut conn, T + 1).await.unwrap();
     drop(conn);
     assert_eq!(
         first_email(&db, hangup).await.tracking.map(|t| t.state),

@@ -10,6 +10,8 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 use std::collections::HashSet;
 
+use crate::reminders::Scheduler;
+
 const NO_MODEL: &str = "尚未添加模型。在“设置 › AI › 模型”里添加后继续回信处理。";
 const NOT_AGREED: &str = "请先在“设置 › AI › 模型”确认发给模型服务商的内容，再继续回信处理";
 const INVALID: &str = "模型未按要求标出回信结果，可重试或更换模型";
@@ -55,11 +57,13 @@ pub(crate) fn json_text(text: &str) -> Result<&str, &'static str> {
 }
 
 /// Works through the persisted queue of replies whose outcome and todos AI is to find.
-pub async fn run(tools: Tools, processor: Handle, changed: impl Fn() + Send) {
-    model::queue::run(Processing, tools, processor, changed).await;
+pub async fn run(tools: Tools, processor: Handle, reminders: Scheduler) {
+    model::queue::run(Processing { reminders }, tools, processor).await;
 }
 
-struct Processing;
+struct Processing {
+    reminders: Scheduler,
+}
 
 impl Queue for Processing {
     type Key = ();
@@ -136,7 +140,9 @@ impl Queue for Processing {
                 return queue::complete(db, claim, *answer).await;
             }
             Outcome::Done(Answer::Todos(todos)) => {
-                return email::todos::complete(db, claim, todos, db::now()).await;
+                let saved = email::todos::complete(db, claim, todos, db::now()).await?;
+                self.reminders.wake();
+                return Ok(saved);
             }
             Outcome::Failed(reason) => return queue::fail(db, claim, reason).await,
             Outcome::Pause(reason, blamed) => Some((reason, blamed)),

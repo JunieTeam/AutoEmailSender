@@ -2,7 +2,6 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Affiliation, Contact, ContactStatus, DraftKind, ReplyOutcome } from "@/api/types";
 import { forgetWriting } from "@/components/ai-writing";
-import { refreshTasks } from "@/components/task-cache";
 import { day } from "@/format";
 import { StatusLabel, type Tone } from "@/components/ui/status-dot";
 
@@ -95,44 +94,6 @@ export function contactDetail(contact: Contact): string | null {
 }
 
 export const BASIS_CHANGED = "材料或意向研究方向已修改，可重新分析";
-
-/** After a reply's outcome was set or marked, or its marking failed or was retried. */
-export function refreshReplyOutcomes(queryClient: QueryClient) {
-  for (const queryKey of [["replyProcessing"], ["listCorrespondence"], ["listMentors"]]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
-}
-
-/**
- * After mentors are trashed, restored or deleted, or new mail came, every view of them is out of
- * date, their correspondence too.
- */
-export function refreshMentors(queryClient: QueryClient) {
-  refreshTasks(queryClient);
-  for (const queryKey of [
-    ["matchingProgress"],
-    ["planMatching"],
-    ["listMentors"],
-    ["mentorFilterOptions"],
-    ["mentorFilterValues"],
-    ["mentorFilterTags"],
-    ["listTrash"],
-    ["getMentor"],
-    ["listCorrespondence"],
-    ["getReplyTarget"],
-    ["getReplyDraft"],
-    ["getFollowUpDraft"],
-    ["getFollowUpEntry"],
-    ["listConversations"],
-    ["listTodos"],
-    ["unreadCount"],
-    // Edited, trashed and merged mentors change which library updates still differ.
-    ["listLibraryUpdates"],
-    ["libraryUpdateCount"],
-  ]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
-}
 
 /**
  * Replaced drafts must not come back from the cache, a failed save or an AI answer. Withdrawal

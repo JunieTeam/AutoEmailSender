@@ -149,6 +149,7 @@ export function useLetterChecks(
     queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
     staleTime: Infinity,
     refetchOnReconnect: true,
+    meta: { kept: true },
   });
   return {
     problems: [...(checks.data ?? []), ...(domain.data ? [domain.data] : [])],

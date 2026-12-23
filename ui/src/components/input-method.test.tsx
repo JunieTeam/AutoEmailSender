@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { Tag } from "@/api/types";
 import { TagPicker } from "./tags";
 import { TodoEditor } from "./todos";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted((): { renames: string[] } => ({ renames: [] }));
 vi.mock("@/api/call", async (importOriginal) => ({
@@ -23,15 +24,14 @@ vi.mock("@/api/call", async (importOriginal) => ({
 const tag: Tag = { id: 1, name: "原标签", color: "#2563eb" };
 
 function mount(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   return {
-    render: () => act(async () => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)),
+    render: () => act(async () => root.render(<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>)),
     async close() {
       await act(async () => root.unmount());
-      client.clear();
+      queryClient.clear();
       container.remove();
     },
   };

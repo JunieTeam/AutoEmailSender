@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { MentorDetail } from "@/api/types";
 import { MentorPage } from "./mentor";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted((): { note: string | null; saves: string[] } => ({ note: "原备注", saves: [] }));
 vi.mock("@tanstack/react-router", () => ({
@@ -54,7 +55,6 @@ const mentor: MentorDetail = {
 };
 
 it("shows a note an Agent cleared or wrote and does not save the old one back", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -62,17 +62,17 @@ it("shows a note an Agent cleared or wrote and does not save the old one back", 
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <MentorPage />
         </QueryClientProvider>,
       ),
     );
     await vi.waitFor(() => expect(note()?.value).toBe("原备注"));
     remote.note = null;
-    await act(async () => client.invalidateQueries({ queryKey: ["getMentor", mentor.id] }));
+    await act(async () => queryClient.invalidateQueries({ queryKey: ["getMentor", mentor.id] }));
     await vi.waitFor(() => expect(note()?.value).toBe(""));
     remote.note = "Agent 写的备注";
-    await act(async () => client.invalidateQueries({ queryKey: ["getMentor", mentor.id] }));
+    await act(async () => queryClient.invalidateQueries({ queryKey: ["getMentor", mentor.id] }));
     await vi.waitFor(() => expect(note()?.value).toBe("Agent 写的备注"));
     await act(async () => {
       const box = note();
@@ -83,7 +83,7 @@ it("shows a note an Agent cleared or wrote and does not save the old one back", 
     await vi.waitFor(() => expect(remote.saves.at(-1)).toBe("Agent 写的备注。已读"));
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

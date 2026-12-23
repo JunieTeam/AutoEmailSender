@@ -13,7 +13,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { day, fileSize } from "@/format";
 
-/** The app's update state, refreshed by the shell on "update-changed" (docs/ui.md#交互). */
+/** The app's update state (docs/ui.md#交互). */
 export function useUpdate() {
   return useQuery({ queryKey: ["updateStatus"], queryFn: updateStatus });
 }
@@ -61,7 +61,7 @@ export function UpdateDialog({
 }) {
   const download = useMutation({ mutationFn: downloadUpdate });
   const restart = useMutation({ mutationFn: restartUpdate });
-  const current = useQuery({ queryKey: ["appVersion"], queryFn: getVersion, staleTime: Infinity }).data;
+  const current = useQuery({ queryKey: ["appVersion"], queryFn: getVersion, staleTime: "static" }).data;
   const outdated = useOutdated();
   const { update } = status;
   const failure = restart.error

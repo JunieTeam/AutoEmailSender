@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { call, failureOf } from "@/api/call";
 import { ErrorAlert, FailureNote } from "@/components/failure";
 import type { Schedule, TaskSummary } from "@/api/types";
@@ -11,7 +11,6 @@ import { TimeSelect } from "@/components/ui/time-select";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Confirm } from "@/components/batch-bar";
 import { day, time } from "@/format";
-import { refreshTasks } from "@/components/task-cache";
 
 export function localDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -31,34 +30,11 @@ export function scheduleValid(s: Schedule): boolean {
   );
 }
 export function useScheduleCapacity(schedule: Schedule) {
-  const enabled = schedule.kind === "window" && scheduleValid(schedule);
-  const capacity = useQuery({
+  return useQuery({
     queryKey: ["scheduleCapacity", schedule],
     queryFn: () => (schedule.kind === "window" ? call("scheduleCapacity", schedule) : null),
-    enabled,
-    refetchOnWindowFocus: "always",
+    enabled: schedule.kind === "window" && scheduleValid(schedule),
   });
-  const { refetch } = capacity;
-  const nextChangeAt = capacity.data?.nextChangeAt;
-  useEffect(() => {
-    if (!enabled || nextChangeAt == null) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refreshAtBoundary = () => {
-      const wait = nextChangeAt - Date.now();
-      // Browser timers cannot wait more than 2^31 - 1 ms in one go.
-      if (wait > 0) timer = setTimeout(refreshAtBoundary, Math.min(wait, 2_147_483_647));
-      else void refetch({ cancelRefetch: false });
-    };
-    refreshAtBoundary();
-    return () => clearTimeout(timer);
-  }, [enabled, nextChangeAt, refetch]);
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const refresh = () => void refetch({ cancelRefetch: false });
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [enabled, refetch]);
-  return capacity;
 }
 export function scheduledAt(at: number): string {
   return `${day(at)} ${time(at)}`;
@@ -153,7 +129,6 @@ export function ScheduleFields({
 }
 
 export function ChangeSchedule({ task, onClose }: { task: TaskSummary; onClose: () => void }) {
-  const client = useQueryClient();
   const [value, setValue] = useState(task.schedule);
   // The task's schedule as the dialog opened, then as last saved here; not what polling brings.
   const [base, setBase] = useState(task.schedule);
@@ -164,7 +139,6 @@ export function ChangeSchedule({ task, onClose }: { task: TaskSummary; onClose: 
       setBase(schedule);
       // Changed again while it saved: what is shown now is not saved yet.
       if (schedule === value) setSaved(n);
-      refreshSchedule(client);
     },
   });
   const dirty = JSON.stringify(value) !== JSON.stringify(base);
@@ -270,23 +244,14 @@ export function DateTimeDialog({
   );
 }
 
-export function refreshSchedule(client: QueryClient) {
-  refreshTasks(client);
-  void client.invalidateQueries({ queryKey: ["listCorrespondence"] });
-}
 export function ScheduleActions({ id, initial }: { id: number; initial?: number }) {
-  const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const action = useMutation({
     mutationFn: () => call("sendEmailNow", { id }),
-    onSuccess: () => refreshSchedule(client),
   });
   const reschedule = useMutation({
     mutationFn: (plannedAt: number) => call("rescheduleEmail", { id, plannedAt }),
-    onSuccess: () => {
-      setOpen(false);
-      refreshSchedule(client);
-    },
+    onSuccess: () => setOpen(false),
   });
   return (
     <>

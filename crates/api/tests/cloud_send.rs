@@ -137,13 +137,8 @@ impl Setup {
         .unwrap();
     }
 
-    /// Whether what the UI shows changed.
-    async fn sync(&self) -> bool {
-        let mut changed = false;
-        cloud_send::sync(&self.ctx, NOW, &mut changed)
-            .await
-            .unwrap();
-        changed
+    async fn sync(&self) {
+        cloud_send::sync(&self.ctx, NOW).await.unwrap();
     }
 
     fn server(&self) -> std::sync::MutexGuard<'_, State> {
@@ -298,13 +293,7 @@ async fn what_became_of_the_emails_comes_back_once(db: SqlitePool) {
         server.fail_ack = true;
     }
     // Written down before the server is told: told again next time, they change nothing.
-    let mut changed = false;
-    assert!(
-        cloud_send::sync(&setup.ctx, NOW, &mut changed)
-            .await
-            .is_err()
-    );
-    assert!(changed);
+    assert!(cloud_send::sync(&setup.ctx, NOW).await.is_err());
     assert_eq!(setup.email(sent).await, ("sent".into(), None, true));
     assert_eq!(setup.email(failed).await, ("failed".into(), None, true));
     assert_eq!(setup.email(waiting).await.0, "cloud");
@@ -330,7 +319,7 @@ async fn what_became_of_the_emails_comes_back_once(db: SqlitePool) {
     setup.sync().await;
     assert!(!setup.server().emails.contains_key(&sent_id));
     assert!(!setup.server().emails.contains_key(&failed_id));
-    assert!(!setup.sync().await);
+    setup.sync().await;
     // Counted for usage statistics once each, as they came back.
     let counts: Vec<(String, i64)> =
         sqlx::query_as("SELECT name, n FROM telemetry_count WHERE name LIKE 'sen%' ORDER BY name")
@@ -503,7 +492,7 @@ async fn one_whose_outcome_the_server_no_longer_has_may_have_gone(db: SqlitePool
         .execute(&setup.ctx.db)
         .await
         .unwrap();
-    assert!(setup.sync().await);
+    setup.sync().await;
     assert_eq!(
         setup.email(restored).await,
         ("maybe_sent".into(), None, true)
@@ -511,10 +500,7 @@ async fn one_whose_outcome_the_server_no_longer_has_may_have_gone(db: SqlitePool
     assert_eq!(setup.email(away).await.0, "cloud");
 
     // Past its latest time it is asked about too.
-    let mut changed = false;
-    cloud_send::sync(&setup.ctx, NOW + 2 * DAY, &mut changed)
-        .await
-        .unwrap();
+    cloud_send::sync(&setup.ctx, NOW + 2 * DAY).await.unwrap();
     assert_eq!(setup.email(away).await, ("maybe_sent".into(), None, true));
 }
 
@@ -532,7 +518,7 @@ async fn what_a_deleted_account_handed_over_may_have_gone(db: SqlitePool) {
         server.mailboxes.clear();
     }
     setup.log_in("student@example.invalid", 2).await;
-    assert!(setup.sync().await);
+    setup.sync().await;
     assert_eq!(setup.email(id).await, ("maybe_sent".into(), None, true));
 }
 
@@ -558,7 +544,7 @@ async fn emails_wait_for_the_account_that_handed_them_over(db: SqlitePool) {
         .unwrap();
     assert!(withdrawn().await.contains("student@example.invalid"));
     setup.log_in("other@example.invalid", 2).await;
-    assert!(!setup.sync().await);
+    setup.sync().await;
     assert_eq!(setup.email(id).await.0, "cloud");
     // Its mailbox goes from the server for that account until then.
     let mine = setup.scheduled("李娜", NOW + 2 * DAY).await;
@@ -584,7 +570,7 @@ async fn emails_wait_for_the_account_that_handed_them_over(db: SqlitePool) {
     assert!(withdrawn().await.contains("student@example.invalid"));
 
     setup.log_in("student@example.invalid", 1).await;
-    assert!(setup.sync().await);
+    setup.sync().await;
     assert_eq!(setup.email(id).await.0, "sent");
 }
 
@@ -602,7 +588,7 @@ async fn logging_in_again_brings_back_what_became_of_them_at_once(db: SqlitePool
         .await
         .unwrap();
     let ctx = std::sync::Arc::new(setup.ctx);
-    let running = tokio::spawn(cloud_send::run(ctx.clone(), || {}));
+    let running = tokio::spawn(cloud_send::run(ctx.clone()));
     ctx.account
         .login(
             &ctx.db,
@@ -751,15 +737,13 @@ async fn a_result_waits_to_be_written_down_without_asking_the_server_again(db: S
         BEGIN SELECT RAISE(FAIL, 'storage unavailable'); END",
     )
     .await;
-    let mut changed = false;
     test_fixtures::db::waits_for_storage(
         &setup.ctx.writes,
-        cloud_send::sync(&setup.ctx, NOW, &mut changed),
+        cloud_send::sync(&setup.ctx, NOW),
         unblock(&setup.ctx.db),
     )
     .await
     .unwrap();
-    assert!(changed);
     assert_eq!(setup.email(id).await, ("sent".into(), None, true));
     assert_eq!(setup.server().results_asked, 1);
 }
@@ -774,10 +758,9 @@ async fn a_read_after_the_results_waits_without_asking_the_server_again(db: Sqli
         .execute(&setup.ctx.db)
         .await
         .unwrap();
-    let mut changed = false;
     test_fixtures::db::waits_for_storage(
         &setup.ctx.writes,
-        cloud_send::sync(&setup.ctx, NOW, &mut changed),
+        cloud_send::sync(&setup.ctx, NOW),
         async {
             assert_eq!(setup.server().results_asked, 1);
             sqlx::query("ALTER TABLE cloud_ack_away RENAME TO cloud_ack")
@@ -807,10 +790,9 @@ async fn an_edited_mailbox_waits_to_be_written_down_without_another_server_login
         BEGIN SELECT RAISE(FAIL, 'storage unavailable'); END",
     )
     .await;
-    let mut changed = false;
     test_fixtures::db::waits_for_storage(
         &setup.ctx.writes,
-        cloud_send::sync(&setup.ctx, NOW, &mut changed),
+        cloud_send::sync(&setup.ctx, NOW),
         unblock(&setup.ctx.db),
     )
     .await
@@ -845,7 +827,7 @@ async fn a_synchronization_the_database_stops_shows_why_and_runs_again(db: Sqlit
         .execute(&ctx.db)
         .await
         .unwrap();
-    let running = tokio::spawn(cloud_send::run(ctx.clone(), || {}));
+    let running = tokio::spawn(cloud_send::run(ctx.clone()));
     // Its first synchronization starts at once, on a timer paused time would hold back.
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while ctx.writes.failure().is_none() {
@@ -898,13 +880,8 @@ async fn a_failing_synchronization_shows_since_when_until_one_succeeds(db: Sqlit
             .await
             .unwrap()
     };
-    let mut changed = false;
     for now in [NOW, NOW + DAY] {
-        assert!(
-            cloud_send::sync(&setup.ctx, now, &mut changed)
-                .await
-                .is_err()
-        );
+        assert!(cloud_send::sync(&setup.ctx, now).await.is_err());
     }
     assert_eq!(
         failure().await,

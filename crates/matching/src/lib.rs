@@ -195,10 +195,9 @@ struct Answered {
 pub async fn run(
     tools: Tools,
     matcher: Handle,
-    changed: impl Fn() + Send,
     finished: impl Fn(MatchFinished) + Send + Sync + 'static,
 ) {
-    model::queue::run(Matching { finished }, tools, matcher, changed).await;
+    model::queue::run(Matching { finished }, tools, matcher).await;
 }
 
 struct Matching<F> {

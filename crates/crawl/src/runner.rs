@@ -1795,7 +1795,6 @@ pub async fn run(
     tools: Tools,
     crawler: Handle<i64>,
     browser: Option<Arc<dyn Browser>>,
-    changed: impl Fn() + Clone + Send + Sync + 'static,
     finished: impl Fn(CrawlFinished) + Send + Sync + 'static,
 ) {
     let pages = Pages {
@@ -1804,35 +1803,24 @@ pub async fn run(
         recognize: ocr::recognize,
         answered: Default::default(),
     };
-    run_with_pages(tools, pages, crawler, changed, finished).await;
+    run_with_pages(tools, pages, crawler, finished).await;
 }
 
 async fn run_with_pages(
     tools: Tools,
     pages: Pages,
     crawler: Handle<i64>,
-    changed: impl Fn() + Clone + Send + Sync + 'static,
     finished: impl Fn(CrawlFinished) + Send + Sync + 'static,
 ) {
-    let crawling = Crawling {
-        pages,
-        changed: changed.clone(),
-        finished,
-    };
-    model::queue::run(crawling, tools, crawler, changed).await;
+    model::queue::run(Crawling { pages, finished }, tools, crawler).await;
 }
 
-struct Crawling<C, F> {
+struct Crawling<F> {
     pages: Pages,
-    changed: C,
     finished: F,
 }
 
-impl<C, F> Queue for Crawling<C, F>
-where
-    C: Fn() + Send + Sync + 'static,
-    F: Fn(CrawlFinished) + Send + Sync + 'static,
-{
+impl<F: Fn(CrawlFinished) + Send + Sync + 'static> Queue for Crawling<F> {
     /// A crawl.
     type Key = i64;
     type Claim = Claim;
@@ -1860,7 +1848,6 @@ where
     /// quit, or had no page to read from the start.
     async fn left(&self, db: &SqlitePool) -> Result<HashSet<i64>, sqlx::Error> {
         for result in finish(db, now()).await? {
-            (self.changed)();
             (self.finished)(result);
         }
         let running: HashSet<i64> = queue::running(db).await?.into_iter().collect();

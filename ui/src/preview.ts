@@ -39,7 +39,7 @@ async function invoke(command: string, args?: InvokeArgs): Promise<unknown> {
       if (response.ok) return response.json();
       const error: CallError = await response.json();
       // The desktop app hears this from the core when it clears the rejected token.
-      if (error.code === "signed_out") void emit("account-changed");
+      if (error.code === "signed_out") void emit("changed");
       throw error;
     }
     case "startup_failure":

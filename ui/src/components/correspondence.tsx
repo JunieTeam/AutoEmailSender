@@ -1,7 +1,7 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { call, failureOf } from "@/api/call";
 import type { Email, Entry, Failure, MentorDetail, Message, FollowUpEntry, ReplyOutcome, Todo } from "@/api/types";
 import { Attachments } from "@/components/attachments";
@@ -10,19 +10,11 @@ import { Confirm } from "@/components/batch-bar";
 import { WithdrawFromCloud } from "@/components/cloud-send";
 import { FollowUpLetter, ReplyLetter } from "@/components/reply-letter";
 import { FirstLetter } from "@/components/first-letter";
-import {
-  contactDetail,
-  dropDrafts,
-  OUTCOME_ORDER,
-  OUTCOMES,
-  OutcomeChip,
-  refreshMentors,
-  refreshReplyOutcomes,
-} from "@/components/mentor";
+import { contactDetail, dropDrafts, OUTCOME_ORDER, OUTCOMES, OutcomeChip } from "@/components/mentor";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ScheduleActions, refreshSchedule, scheduledAt } from "@/components/schedule";
+import { ScheduleActions, scheduledAt } from "@/components/schedule";
 import { AddTodo, TodoItem } from "@/components/todos";
 import { TrackingNote } from "@/components/tracking";
 import { day, sentence, sentFor, time } from "@/format";
@@ -42,7 +34,6 @@ export function followUpActions(entry: FollowUpEntry, now: number) {
 
 /** The middle of a mentor's page: the correspondence, or the first email being written (docs/ui.md#交互). */
 export function Correspondence({ mentor }: { mentor: MentorDetail }) {
-  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<{ id: number; version: number } | null>(null);
   const [replyVersion, setReplyVersion] = useState(0);
   const [openedAt] = useState(() => Date.now());
@@ -50,21 +41,9 @@ export function Correspondence({ mentor }: { mentor: MentorDetail }) {
   const entries = useQuery({
     queryKey: ["listCorrespondence", mentor.id],
     queryFn: () => call("listCorrespondence", { id: mentor.id }),
-    // Follows emails on their way out until they are out.
-    refetchInterval: (query) => (query.state.data?.some((e) => "email" in e && onTheWay(e.email)) ? 1000 : false),
   });
-  // An email going out changes the mentor's contact status in the header and the list. Counted, as
-  // one may go out between two reads and never be seen on its way.
-  const out = entries.data?.filter(
-    (e) => "email" in e && (e.email.state === "sent" || e.email.state === "maybe_sent" || e.email.state === "bounced"),
-  ).length;
   const emailCount = entries.data?.filter((e) => "email" in e).length;
   const newLetter = openedFirst?.mentorId === mentor.id && openedFirst.count === emailCount;
-  const wasOut = useRef(out);
-  useEffect(() => {
-    if (wasOut.current !== undefined && out !== wasOut.current) refreshMentors(queryClient);
-    wasOut.current = out;
-  }, [out, queryClient]);
   const fresh = useMarkRead(mentor.id, entries.data);
   // A first letter begun stays to be finished when the mentor has mail by now, as after a merge or a
   // look-up: a draft, or what the composer keeps of a save that failed.
@@ -88,22 +67,7 @@ export function Correspondence({ mentor }: { mentor: MentorDetail }) {
     queryFn: () => call("getFollowUpEntry", { id: mentor.id }),
     enabled: !mentor.trashed,
   });
-  const follow = useMutation({
-    mutationFn: () => call("createFollowUpDraft", { id: mentor.id }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(["getFollowUpDraft", mentor.id], saved);
-      void queryClient.invalidateQueries({ queryKey: ["getFollowUpEntry", mentor.id] });
-    },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ["getFollowUpEntry", mentor.id] });
-    },
-  });
-  useEffect(() => {
-    if (emailCount !== undefined) {
-      void queryClient.invalidateQueries({ queryKey: ["getFollowUpDraft", mentor.id] });
-      void queryClient.invalidateQueries({ queryKey: ["getFollowUpEntry", mentor.id] });
-    }
-  }, [emailCount, mentor.id, queryClient]);
+  const follow = useMutation({ mutationFn: () => call("createFollowUpDraft", { id: mentor.id }) });
   const actions = followUpEntry.data ? followUpActions(followUpEntry.data, openedAt) : null;
   const lastReplySave = useMutationState({
     filters: { mutationKey: ["saveReplyDraft", mentor.id] },
@@ -235,7 +199,6 @@ export function Correspondence({ mentor }: { mentor: MentorDetail }) {
  * are read when it comes back to the front. Returns those replies.
  */
 function useMarkRead(mentorId: number, entries: Entry[] | undefined): number[] {
-  const queryClient = useQueryClient();
   const unreadIds = (entries ?? []).flatMap((e) =>
     "message" in e && e.message.kind === "reply" && e.message.unread ? [e.message.id] : [],
   );
@@ -245,21 +208,7 @@ function useMarkRead(mentorId: number, entries: Entry[] | undefined): number[] {
   const fresh = seen.mentorId === mentorId ? seen.ids : [];
   const added = unreadIds.filter((id) => !fresh.includes(id));
   if (seen.mentorId !== mentorId || added.length > 0) setSeen({ mentorId, ids: [...fresh, ...added] });
-  const markRead = useMutation({
-    mutationFn: (ids: number[]) => call("markRead", { ids }),
-    onSuccess: () => {
-      for (const queryKey of [
-        ["listCorrespondence", mentorId],
-        ["listMentors"],
-        ["listTrash"],
-        ["getMentor", mentorId],
-        ["listConversations"],
-        ["unreadCount"],
-      ]) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-    },
-  });
+  const markRead = useMutation({ mutationFn: (ids: number[]) => call("markRead", { ids }) });
   const read = useEffectEvent(() => markRead.mutate(unreadIds));
   const inFront = useSyncExternalStore(onFrontChange, isInFront);
   useEffect(() => {
@@ -283,10 +232,6 @@ function onFrontChange(changed: () => void): () => void {
   };
 }
 
-function onTheWay(e: Email): boolean {
-  return e.state === "approved" || e.state === "sending";
-}
-
 /** One of the user's emails, on the right like their messages in a chat. */
 function Sent({
   email: e,
@@ -306,14 +251,12 @@ function Sent({
   const act = useMutation({
     mutationFn: (op: "withdrawEmail" | "retryEmail" | "confirmUnsentEmail" | "resendEmail") => call(op, { id: e.id }),
     onSuccess: (_, op) => {
-      refreshSchedule(queryClient);
       // Read again when the composer comes back, as the draft it shows is this email.
       if (op === "withdrawEmail") {
         dropDrafts(queryClient, [mentorId], e.kind);
         onWithdraw();
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["listCorrespondence", mentorId] }),
   });
   const sendTo = emails.at(0);
   // Which address it went to is worth saying when the mentor has several.
@@ -484,14 +427,8 @@ function Seen({
   onReply: () => void;
 }) {
   const [opened, setOpened] = useState(false);
-  const queryClient = useQueryClient();
   const add = useMutation({
     mutationFn: () => call("addMentorEmail", { id: mentor.id, address: m.fromAddress }),
-    onSuccess: async (detail) => {
-      // A load still under way may have read the mentor before the address was added.
-      await queryClient.cancelQueries({ queryKey: ["getMentor", mentor.id] });
-      queryClient.setQueryData(["getMentor", mentor.id], detail);
-    },
   });
   const mine = m.kind === "sent";
   if (m.kind === "auto_reply" && !opened) {
@@ -593,11 +530,9 @@ function ReplyOutcomeMenu({
   marking: boolean;
   readOnly: boolean;
 }) {
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const set = useMutation({
     mutationFn: (o: ReplyOutcome) => call("setReplyOutcome", { messageId, outcome: o }),
-    onSettled: () => refreshReplyOutcomes(queryClient),
   });
   if (readOnly) return outcome && <OutcomeChip outcome={outcome} />;
   return (
@@ -648,10 +583,8 @@ function AiFailed({
   retry: "retryReplyOutcome" | "retryReplyTodos";
   label: string;
 }) {
-  const queryClient = useQueryClient();
   const again = useMutation({
     mutationFn: () => call(retry, { messageId }),
-    onSettled: () => refreshReplyOutcomes(queryClient),
   });
   return (
     <div className="text-sm text-muted-foreground">

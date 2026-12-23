@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ComponentProps, useRef, useState } from "react";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -14,7 +14,7 @@ import { base64, MAX_UPLOAD } from "@/file";
 
 /** The placeholders the core fills in; they never change while the app runs. */
 export function usePlaceholders() {
-  return useQuery({ ...callQuery("listPlaceholders"), staleTime: Infinity });
+  return useQuery({ ...callQuery("listPlaceholders"), staleTime: "static" });
 }
 
 const EMPTY: TemplateForm = { name: "", subject: "", bodyMd: "" };
@@ -41,14 +41,9 @@ export function TemplateDialog({
   // The editor writes the body back in its own Markdown, which may differ from what was loaded
   // before anything is typed; only typing makes the body dirty.
   const [bodyEdited, setBodyEdited] = useState(false);
-  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (f: TemplateForm) =>
       template ? call("updateTemplate", { ...f, id: template.id }) : call("addTemplate", f),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["listTemplates"] });
-      onClose();
-    },
   });
   const importWord = useMutation({
     mutationFn: async (file: File) => {
@@ -80,7 +75,8 @@ export function TemplateDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate(form);
+            // Once the list behind shows it.
+            save.mutate(form, { onSuccess: onClose });
           }}
         >
           <DialogHeader>{template ? "编辑模板" : "添加模板"}</DialogHeader>

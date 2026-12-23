@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { ModelConfig, TaskSummary } from "@/api/types";
 import { TaskReviewPage } from "./tasks";
+import { queryClient } from "@/query-client";
 
 const remote = vi.hoisted((): { task?: TaskSummary; calls: string[] } => ({ calls: [] }));
 vi.mock("@tanstack/react-router", () => ({
@@ -71,14 +72,13 @@ function button(name: string) {
 
 it("asks to agree to models on going on only while letters are left to write", async () => {
   remote.task = paused(0);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={queryClient}>
           <TaskReviewPage />
         </QueryClientProvider>,
       ),
@@ -91,14 +91,14 @@ it("asks to agree to models on going on only while letters are left to write", a
 
     remote.calls = [];
     remote.task = paused(1);
-    await act(async () => client.setQueryData(["getTask", 1], remote.task));
+    await act(async () => queryClient.setQueryData(["getTask", 1], remote.task));
     await vi.waitFor(() => expect(button("继续").disabled).toBe(false));
     await act(async () => button("继续").click());
     await vi.waitFor(() => expect(document.body.textContent).toContain("provider2.example"));
     expect(remote.calls).not.toContain("resumeTask");
   } finally {
     await act(async () => root.unmount());
-    client.clear();
+    queryClient.clear();
     container.remove();
   }
 });

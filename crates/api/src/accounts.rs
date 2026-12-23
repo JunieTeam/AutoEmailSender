@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use ts_rs::TS;
 
@@ -43,11 +43,19 @@ pub struct PlusOrderId {
     pub order: i64,
 }
 
-pub async fn get_plus(ctx: &Context, _: Nothing) -> Result<account::Plus, CallError> {
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusStatus {
+    pub plus_until: Option<i64>,
+    pub tracking: cloud_api::tracking::Quota,
+}
+
+pub async fn get_plus(ctx: &Context, _: Nothing) -> Result<PlusStatus, CallError> {
     let login = account::saved_login(&ctx.db).await?;
     let account = crate::tracking::read(ctx, &login).await?;
-    Ok(account::Plus {
+    Ok(PlusStatus {
         plus_until: account.plus_until,
+        tracking: account.tracking,
     })
 }
 
@@ -216,7 +224,7 @@ where
 }
 
 /// Since when a synchronization with the official server has been failing, and the latest reason.
-#[derive(Debug, serde::Serialize, TS)]
+#[derive(Debug, Serialize, TS)]
 pub struct SyncFailure {
     pub since: i64,
     pub message: String,

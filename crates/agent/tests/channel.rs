@@ -310,11 +310,6 @@ async fn confirmations_follow_the_real_channel_and_cli_until_answer_expiry_or_di
         answer(&ctx, &first_id, true).await.unwrap_err().to_string(),
         "这个请求已经失效"
     );
-    let mut called = false;
-    while let Ok(event) = changed.try_recv() {
-        called |= matches!(event, Event::Called);
-    }
-    assert!(called);
 
     // A missing object is still explained and queued; normal validation happens after approval.
     send(
@@ -426,7 +421,6 @@ async fn confirmations_follow_the_real_channel_and_cli_until_answer_expiry_or_di
 
 #[tokio::test]
 async fn allowed_execution_survives_a_disconnect_while_waiting_for_the_write_lock() -> Result {
-    use api::agent::Event;
     let dir = tempfile::tempdir()?;
     let _lock = api::startup::DataLock::acquire(dir.path())?;
     let (ctx, _) = api::startup::open(dir.path()).await?;
@@ -438,12 +432,9 @@ async fn allowed_execution_survives_a_disconnect_while_waiting_for_the_write_loc
     .fetch_one(&ctx.db)
     .await?;
     let ctx = Arc::new(ctx);
-    let (events, mut changed) = tokio::sync::mpsc::unbounded_channel();
-    let _server = api::agent::start(ctx.clone(), dir.path().to_owned(), move |event| {
-        let _ = events.send(event);
-    })
-    .await
-    .map_err(|e| e.message)?;
+    let _server = api::agent::start(ctx.clone(), dir.path().to_owned(), |_| {})
+        .await
+        .map_err(|e| e.message)?;
     setting(&ctx, true).await?;
     let token = credentials(dir.path())?;
     let mut stream = BufReader::new(agent::connect(dir.path(), &token).await?);
@@ -472,15 +463,17 @@ async fn allowed_execution_survives_a_disconnect_while_waiting_for_the_write_loc
     drop(stream);
     tx.rollback().await?;
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while !matches!(changed.recv().await, Some(Event::Called)) {}
-    })
-    .await?;
-    assert!(
-        !sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM task WHERE id = ?)")
+        let mut changes = ctx.writes.changes(&ctx.db).await?;
+        while sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM task WHERE id = ?)")
             .bind(task)
             .fetch_one(&ctx.db)
             .await?
-    );
+        {
+            changes.next().await;
+        }
+        Ok::<_, sqlx::Error>(())
+    })
+    .await??;
     setting(&ctx, false).await?;
     ctx.db.close().await;
     Ok(())
@@ -488,18 +481,14 @@ async fn allowed_execution_survives_a_disconnect_while_waiting_for_the_write_loc
 
 #[tokio::test]
 async fn disabling_and_reopening_do_not_wait_for_an_executing_external_call() -> Result {
-    use api::agent::Event;
     use test_fixtures::provider::{Provider, Response};
     let dir = tempfile::tempdir()?;
     let _lock = api::startup::DataLock::acquire(dir.path())?;
     let (ctx, _) = api::startup::open(dir.path()).await?;
     let ctx = Arc::new(ctx);
-    let (events, mut changed) = tokio::sync::mpsc::unbounded_channel();
-    let _server = api::agent::start(ctx.clone(), dir.path().to_owned(), move |event| {
-        let _ = events.send(event);
-    })
-    .await
-    .map_err(|e| e.message)?;
+    let _server = api::agent::start(ctx.clone(), dir.path().to_owned(), |_| {})
+        .await
+        .map_err(|e| e.message)?;
     setting(&ctx, true).await?;
     let token = credentials(dir.path())?;
     let mut stream = BufReader::new(agent::connect(dir.path(), &token).await?);
@@ -552,16 +541,11 @@ async fn disabling_and_reopening_do_not_wait_for_an_executing_external_call() ->
     let new_id = pending(&ctx).await?[0]["id"].clone();
     answer(&ctx, &new_id, false).await?;
     assert!(frame(&mut reopened).await?.get("error").is_some());
-    while changed.try_recv().is_ok() {}
     request
         .respond
         .send(Response::answer("好"))
         .map_err(|_| "fake response was dropped")?;
     request.completed.await?;
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !matches!(changed.recv().await, Some(Event::Called)) {}
-    })
-    .await?;
     assert_eq!(stream.read_line(&mut String::new()).await?, 0);
     setting(&ctx, false).await?;
     ctx.db.close().await;

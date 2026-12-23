@@ -16,20 +16,29 @@ import { countTelemetry } from "@/telemetry";
 
 export const REFUNDED = "该账号已办理过无理由退款，不能再购买 Plus 和额度包。依法应退的退款不在此列。";
 
-/** The account's Plus, kept per account so that another login never shows this one's. */
-export function usePlus(email: string) {
-  return useQuery({ queryKey: ["getPlus", email], queryFn: () => call("getPlus", {}) });
+/** The account's Plus and tracking quota, kept per account so that another login never shows this one's. */
+export function usePlus(email: string | null) {
+  return useQuery({
+    queryKey: ["getPlus", email],
+    queryFn: () => call("getPlus", {}),
+    enabled: email !== null,
+    meta: { kept: true },
+  });
 }
 
 export function usePlusItems(email: string, enabled = true) {
-  return useQuery({ queryKey: ["getPlusItems", email], queryFn: () => call("getPlusItems", {}), enabled });
+  return useQuery({
+    queryKey: ["getPlusItems", email],
+    queryFn: () => call("getPlusItems", {}),
+    enabled,
+    meta: { kept: true },
+  });
 }
 
 /** Reads Plus and the tracking quota again after they changed on the server. */
 export function useRefreshPlus(email: string) {
   const queryClient = useQueryClient();
   return async () => {
-    void queryClient.invalidateQueries({ queryKey: ["getTracking"] });
     void queryClient.invalidateQueries({ queryKey: ["getCloudBackupServer"] });
     void queryClient.invalidateQueries({ queryKey: ["getPlusItems", email] });
     // A read on its way started before the change; invalidating alone would reuse it on the first
@@ -152,6 +161,7 @@ function Paying({
     // The user pays in the browser, with the app in the background.
     refetchInterval: (query) => (waited || (query.state.data?.state ?? "pending") !== "pending" ? false : 3000),
     refetchIntervalInBackground: true,
+    meta: { kept: true },
   });
   const applied = state.data?.state === "applied" ? state.data : null;
   const refunded = state.data?.state === "refunded";
