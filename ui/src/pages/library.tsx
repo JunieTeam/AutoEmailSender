@@ -25,7 +25,7 @@ import { Loading } from "@/components/loading";
 const LIMIT = 200;
 const collator = new Intl.Collator("zh-CN");
 
-/** 找导师 › 导师库 (docs/ui.md#交互): only for a logged-in account, as the server counts what it hands out. */
+/** 找导师 › 导师库 (docs/ui.md#找导师): only for a logged-in account, as the server counts what it hands out. */
 export function LibraryTab() {
   const account = useAccount();
   const [dialog, setDialog] = useState<AccountMode | null>(null);

@@ -47,7 +47,7 @@ import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components
 import { DateTimeDialog } from "@/components/schedule";
 import { letterHtml, letterText } from "@/letter";
 
-/** Writing the first email to a mentor on their page (docs/ui.md#交互). */
+/** Writing the first email to a mentor on their page (docs/ui.md#写信和往来). */
 export function FirstLetter({ mentor }: { mentor: MentorDetail }) {
   const mentorId = mentor.id;
   const draft = useQuery({

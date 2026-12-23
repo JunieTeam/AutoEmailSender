@@ -1,5 +1,5 @@
 /**
- * docs/ui.md#交互: the key a press gives the page, in lower case; none while typing, with a
+ * docs/ui.md#通用: the key a press gives the page, in lower case; none while typing, with a
  * modifier held, or with a dialog open, which keeps its keys to itself.
  */
 export function pageKey(e: KeyboardEvent): string | undefined {

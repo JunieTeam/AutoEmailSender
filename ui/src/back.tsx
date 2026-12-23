@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-// docs/ui.md#交互: the history keeps only what was opened, so that going back, by an arrow or the
+// docs/ui.md#通用: the history keeps only what was opened, so that going back, by an arrow or the
 // phone's swipe, returns to where it was opened from.
 
 /**

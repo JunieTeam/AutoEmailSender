@@ -25,7 +25,7 @@ const BLANK_SERVERS: Pick<NewMailbox, "smtp" | "imap"> = {
   imap: { host: "", port: 993, security: "tls" },
 };
 
-// docs/ui.md#交互: a new mailbox starts at 50 emails a day, at least a minute apart.
+// docs/ui.md#设置: a new mailbox starts at 50 emails a day, at least a minute apart.
 const EMPTY: NewMailbox = {
   address: "",
   senderName: "",
@@ -71,7 +71,7 @@ function withProvider(form: NewMailbox, p: Provider): NewMailbox {
 }
 
 /**
- * Adding or editing a mailbox (docs/ui.md#交互). The provider follows the address; addresses no
+ * Adding or editing a mailbox (docs/ui.md#设置). The provider follows the address; addresses no
  * provider serves pick a hosted one or fill in the servers. Mounted while open.
  */
 export function MailboxDialog(props: DialogProps) {

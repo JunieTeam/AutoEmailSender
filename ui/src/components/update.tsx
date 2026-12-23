@@ -13,7 +13,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { day, fileSize } from "@/format";
 
-/** The app's update state (docs/ui.md#交互). */
+/** The app's update state (docs/ui.md#设置). */
 export function useUpdate() {
   return useQuery({ queryKey: ["updateStatus"], queryFn: updateStatus });
 }

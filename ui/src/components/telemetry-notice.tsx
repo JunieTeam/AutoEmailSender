@@ -33,7 +33,7 @@ function Points({ title, items }: { title: string; items: string[] }) {
 }
 
 /**
- * Tells of the usage statistics (docs/ui.md#交互); answered only with its button, and nothing is sent
+ * Tells of the usage statistics (docs/ui.md#首次引导); answered only with its button, and nothing is sent
  * until then.
  */
 export function TelemetryNotice() {

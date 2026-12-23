@@ -16,7 +16,7 @@ export function useResume() {
   return useMutation({ mutationFn: (id: number) => call("resumeMailbox", { id }) });
 }
 
-/** Settings › 邮件 › 邮箱 (docs/ui.md#交互). */
+/** Settings › 邮件 › 邮箱 (docs/ui.md#设置). */
 export function MailboxesSection() {
   const mailboxes = useQuery(callQuery("listMailboxes"));
   const providers = useProviders();

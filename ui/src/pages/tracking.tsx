@@ -17,7 +17,7 @@ import { Section, SwitchButton, SwitchRow } from "./settings";
 import { countTelemetry } from "@/telemetry";
 
 /**
- * Settings › 邮件 › 邮件追踪 (docs/ui.md#交互). The quota lives on the server and packs are paid for
+ * Settings › 邮件 › 邮件追踪 (docs/ui.md#设置). The quota lives on the server and packs are paid for
  * in the browser, so coming back reads it again.
  */
 export function TrackingSection() {

@@ -10,7 +10,7 @@ import { DefaultMark } from "@/components/default-mark";
 import { Button } from "@/components/ui/button";
 import { Section } from "./settings";
 
-/** Settings › 个人 › 模板 (docs/ui.md#交互). */
+/** Settings › 个人 › 模板 (docs/ui.md#设置). */
 export function TemplatesSection() {
   const templates = useQuery(callQuery("listTemplates"));
   const placeholders = usePlaceholders();

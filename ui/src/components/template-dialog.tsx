@@ -19,7 +19,7 @@ export function usePlaceholders() {
 
 const EMPTY: TemplateForm = { name: "", subject: "", bodyMd: "" };
 
-/** Adding or editing a template (docs/ui.md#交互). Mounted while open. */
+/** Adding or editing a template (docs/ui.md#设置). Mounted while open. */
 export function TemplateDialog({
   template,
   sample = EMPTY,

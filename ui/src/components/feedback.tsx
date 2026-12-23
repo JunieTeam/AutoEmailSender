@@ -32,7 +32,7 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** Sends a problem to the developer, or says how to by email (docs/ui.md#交互). */
+/** Sends a problem to the developer, or says how to by email (docs/ui.md#设置). */
 export function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const account = useAccount();
   const state = account.data;

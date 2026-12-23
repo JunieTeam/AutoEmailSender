@@ -147,7 +147,7 @@ struct Tagged {
 }
 
 /// The values of one field among the mentors the other filters leave, with how many of them have
-/// each and how many have none: what choosing a value would leave (docs/ui.md#交互).
+/// each and how many have none: what choosing a value would leave (docs/ui.md#导师列表和资料).
 pub async fn values(
     db: &SqlitePool,
     field: AffiliationField,

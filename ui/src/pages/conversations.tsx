@@ -170,7 +170,7 @@ export function ConversationsPage() {
                   key={c.mentorId}
                   to="/conversations"
                   search={(s) => ({ ...s, mentor: c.mentorId })}
-                  // docs/ui.md#交互: one opened beside the list is no step to go back over.
+                  // docs/ui.md#通用: one opened beside the list is no step to go back over.
                   replace={!compact}
                   aria-current={search.mentor === c.mentorId ? "true" : undefined}
                   className={`flex animate-fade-in items-center gap-3 rounded-md px-3 py-3 ${search.mentor === c.mentorId ? "bg-selected" : "hover:bg-muted"}`}
@@ -219,7 +219,7 @@ export function ConversationsPage() {
   );
 }
 
-/** Every open todo, overdue first, then by due time, those without one last (docs/ui.md#交互). */
+/** Every open todo, overdue first, then by due time, those without one last (docs/ui.md#写信和往来). */
 function TodoList({ query, selected }: { query: UseQueryResult<TodoPage>; selected?: number }) {
   const compact = useCompact();
   const now = useNow();

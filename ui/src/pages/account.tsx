@@ -25,7 +25,7 @@ import { useNow } from "@/now";
 import { useReadOnReturn } from "@/query-client";
 import { Row, Section } from "./settings";
 
-/** Settings › 应用 › 账号和 Plus (docs/ui.md#交互). */
+/** Settings › 应用 › 账号和 Plus (docs/ui.md#设置). */
 export function AccountSection() {
   const account = useAccount();
   const [dialog, setDialog] = useState<AccountMode | null>(null);

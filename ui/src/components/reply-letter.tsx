@@ -237,7 +237,7 @@ function Composer({
   }, [answer, fills]);
   const locked = approving || discard.isPending || uploading || busy || review !== undefined;
   const canSelect = !approving && !discard.isPending && !uploading;
-  // docs/ui.md#交互: a line, open while something is in it. Once the user has opened it or been in
+  // docs/ui.md#写信和往来: a line, open while something is in it. Once the user has opened it or been in
   // it, it stays open until sent or folded back, which it can be only while there is nothing in it.
   const [expanded, setExpanded] = useState(false);
   const [focusing, setFocusing] = useState(false);

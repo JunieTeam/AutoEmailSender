@@ -23,7 +23,7 @@ const CARD =
 const TAGS = "narrow:hidden";
 
 /**
- * The mentor table of the list and the trash, with a tick box on each row (docs/ui.md#交互). The
+ * The mentor table of the list and the trash, with a tick box on each row (docs/ui.md#导师列表和资料). The
  * boxes are off while the rows are the previous page or filter, kept on screen until the new ones
  * arrive, so nothing out of view gets ticked.
  */

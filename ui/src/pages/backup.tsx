@@ -18,7 +18,7 @@ import { Row, Section, SwitchButton } from "./settings";
 import { refresh } from "@/query-client";
 import { countTelemetry } from "@/telemetry";
 
-/** Settings › 应用 › 备份 (docs/ui.md#交互). */
+/** Settings › 应用 › 备份 (docs/ui.md#设置). */
 export function BackupSection() {
   return (
     <Section title="备份">

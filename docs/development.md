@@ -151,7 +151,7 @@
 - 列表换筛选或翻页时，新的一页到之前旧的留在原处（`placeholderData: keepPreviousData`）：清空会让列表、计数和分段控件闪一下。留着的旧行不能勾选，不自动打开第一项，J、K 不动。按编号读的详情不这样留，留下的会是另一项的内容。
 - 按钮的禁用和“正在读取…”只看当前输入的结果到了没有（`isLoading` 或 `isPlaceholderData`），不看 `isFetching`：内容一变就在后台重读，看它的按钮会在点下时变灰，点击被吞掉。
 - 做完要换到下一项的操作（批准草稿、接受候选），在点下时（`onMutate`）记下这一项在列表里的位置，完成后重读列表，照它找下一项：等结果期间列表可能已经重读，这一项已经不在了。重读前先取消在途的那次（`cancelQueries`）：`fetchQuery` 会并入它，而它可能是操作之前开始的。J、K 跨页时不取消，连按两次会打断自己。
-- 浏览记录（`ui/src/back.tsx`，行为见 [ui.md](ui.md#交互)）：
+- 浏览记录（`ui/src/back.tsx`，行为见 [ui.md](ui.md#通用)）：
   - 筛选、排序、翻页和并排时在列表里换一项用 `replace`；切换侧边栏用 `openSection`，返回箭头用 `BackButton`。
   - 开着的弹窗占一步，返回就关掉它：`Dialog` 自带，别的盖住页面的层用 `useLayerStep`。有未保存的内容时先问一次，条件和点外面、按 Esc 不关的相同（`formClose`）。网址里带着的弹窗打开时用 `replace`，这一步由弹窗自己加。
   - 离开页面前要先等的（先保存草稿）用 `useBeforeLeave`，不直接用路由的 `useBlocker`：全应用只有 `LayerSteps` 一个 blocker，弹窗那一步的增减等跳转落定以后再做，不会把刚打开的页面退掉。

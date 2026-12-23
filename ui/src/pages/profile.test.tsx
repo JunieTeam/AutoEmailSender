@@ -25,7 +25,7 @@ const remote = vi.hoisted(() => {
 });
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-  // The guide is the first step: finished, it gives way to the mentor list (docs/ui.md#交互).
+  // The guide is the first step: finished, it gives way to the mentor list (docs/ui.md#首次引导).
   useRouter: () => ({ navigate: remote.navigate, history: { location: { state: { __TSR_index: 0 } } } }),
   useRouterState: () => false,
 }));

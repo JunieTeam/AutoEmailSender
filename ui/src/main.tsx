@@ -15,7 +15,7 @@ document.documentElement.style.setProperty("--title-bar", `${titleBar}px`);
 listenForUiErrors(router);
 countPages(router);
 countLook();
-// docs/ui.md#交互: the WebView's own menu (Reload, Open Link, Inspect Element) is not the app's. It
+// docs/ui.md#通用: the WebView's own menu (Reload, Open Link, Inspect Element) is not the app's. It
 // opens only on what is typed in and on selected text, to copy and paste.
 document.addEventListener("contextmenu", (e) => {
   const typed = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable='true']");

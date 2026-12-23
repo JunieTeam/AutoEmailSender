@@ -278,13 +278,13 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
   interface HistoryState {
-    /** Set when the sidebar returns to a page as it was left (docs/ui.md#交互). */
+    /** Set when the sidebar returns to a page as it was left (docs/ui.md#通用). */
     returning?: boolean;
     /** On the steps of open dialogs (back.tsx's `LayerSteps`): how many are open on the page. */
     layers?: number;
     /** In a narrow window, a mentor's profile in place of the correspondence: a step of its own. */
     profile?: boolean;
-    /** A mentor opened from the mentor list, whose neighbours there are a key away (docs/ui.md#交互). */
+    /** A mentor opened from the mentor list, whose neighbours there are a key away (docs/ui.md#通用). */
     list?: MentorSearch;
   }
 }

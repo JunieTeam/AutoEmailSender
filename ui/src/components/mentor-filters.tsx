@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { PillLabel, pillClass, PillSelect } from "@/components/ui/pill";
 import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-/** docs/ui.md#交互: the filters under the contact states, as they are kept in the URL. */
+/** docs/ui.md#导师列表和资料: the filters under the contact states, as they are kept in the URL. */
 export type FilterSearch = {
   match?: Match;
   missing?: Missing;

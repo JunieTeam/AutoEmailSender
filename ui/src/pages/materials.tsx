@@ -12,7 +12,7 @@ import { uploadMaterial } from "@/material";
 import { fileSize } from "@/format";
 import { Section } from "./settings";
 
-/** Settings › 个人 › 材料 (docs/ui.md#交互). */
+/** Settings › 个人 › 材料 (docs/ui.md#设置). */
 export function MaterialsSection() {
   const materials = useQuery(callQuery("listMaterials"));
   return (

@@ -60,7 +60,7 @@ export function addedMessage(r: LibraryAdded): string {
   );
 }
 
-/** The import dialog's choices for mentors taken from the library (docs/ui.md#交互). */
+/** The import dialog's choices for mentors taken from the library (docs/ui.md#找导师). */
 export function LibraryAddDialog({
   ids,
   initial,
@@ -138,7 +138,7 @@ export function LibraryAddDialog({
   );
 }
 
-/** Background › 待处理: the library changed values these mentors also have, and the user picks (docs/ui.md#交互). */
+/** Background › 待处理: the library changed values these mentors also have, and the user picks (docs/ui.md#找导师). */
 export function LibraryUpdatesDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const updates = useQuery(callQuery("listLibraryUpdates"));

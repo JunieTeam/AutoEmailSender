@@ -55,12 +55,12 @@ const SETTINGS = { to: "/settings", label: "设置", icon: Settings } as const;
  */
 const focusSearch = () => document.getElementById("mentor-search")?.focus();
 
-/** Where each section of the sidebar was left in this run, to return to (docs/ui.md#交互). */
+/** Where each section of the sidebar was left in this run, to return to (docs/ui.md#通用). */
 const left = new Map<string, string>();
 
 /**
  * Remembers where the sections are left, and makes the click on a section's entry go back there,
- * scrolled as it was, in place of all opened before it (docs/ui.md#交互). On the section itself the
+ * scrolled as it was, in place of all opened before it (docs/ui.md#通用). On the section itself the
  * entry starts it afresh, as it does when not yet visited; with a key held down it opens as any
  * link does.
  */
@@ -94,7 +94,7 @@ export function Shell() {
     else localStorage.removeItem("sidebar");
     setCollapsed(to);
   };
-  // docs/ui.md#交互: ⌘K (Ctrl+K on Windows) searches mentors from anywhere.
+  // docs/ui.md#通用: ⌘K (Ctrl+K on Windows) searches mentors from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e[SEARCH_KEY] || e.key.toLowerCase() !== "k" || e.defaultPrevented) return;
@@ -323,7 +323,7 @@ function UnreadBadge({ className }: { className?: string }) {
 }
 
 /**
- * Letters in tasks waiting for review, in grey (docs/ui.md#交互): they wait for the user, but
+ * Letters in tasks waiting for review, in grey (docs/ui.md#通用): they wait for the user, but
  * nothing goes wrong while they do. Generation adds to them in the background.
  */
 function ReviewCount({ className }: { className?: string }) {
@@ -387,7 +387,7 @@ function BackgroundEntry({ collapsed, onClick }: { collapsed: boolean; onClick: 
   );
 }
 
-/** How many things wait for the user, in the background's yellow (docs/ui.md#交互). */
+/** How many things wait for the user, in the background's yellow (docs/ui.md#通用). */
 function WaitingCount({ onIcon }: { onIcon: boolean }) {
   const count = useBackground().waiting;
   if (count === 0) return null;

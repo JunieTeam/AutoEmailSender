@@ -32,7 +32,7 @@ import { changes } from "@/diff";
 import { Changes } from "@/components/changes";
 import { letterText } from "@/letter";
 
-// AI writing in a composer (docs/ui.md#交互).
+// AI writing in a composer (docs/ui.md#写信和往来).
 
 type WritingEdit = FirstDraftEdit & { replyTarget?: Omit<ReplyTarget, "id"> | null; request?: string };
 
@@ -277,7 +277,7 @@ export function dropFactChecks(queryClient: QueryClient, draftKey: readonly unkn
   for (const m of cache.findAll({ mutationKey: ["factCheckEmail", ...draftKey] })) cache.remove(m);
 }
 
-/** AI 核对 underway, or why it failed, with the way to try again (docs/ui.md#交互). */
+/** AI 核对 underway, or why it failed, with the way to try again (docs/ui.md#写信和往来). */
 export function FactCheckStatus({
   check,
   stored,

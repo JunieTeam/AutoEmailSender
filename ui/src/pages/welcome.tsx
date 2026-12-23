@@ -26,7 +26,7 @@ import { findSearch } from "./find-search";
 import { AddMaterial, MaterialRow } from "./materials";
 import { ProfileFields } from "./profile";
 
-/** What 写模板 starts from when there is no template yet (docs/ui.md#交互). */
+/** What 写模板 starts from when there is no template yet (docs/ui.md#首次引导). */
 const SAMPLE_TEMPLATE = {
   name: "首封",
   subject: "报考{导师姓名}老师研究生的咨询",
@@ -37,7 +37,7 @@ const SAMPLE_TEMPLATE = {
 const SEND_TEST_LETTER = ["sendTestLetter"];
 
 /**
- * The first-run guide (docs/ui.md#交互). Whether a step is done is read from the data; the test
+ * The first-run guide (docs/ui.md#首次引导). Whether a step is done is read from the data; the test
  * letter, which leaves none, counts as done once sent in this run of the app.
  */
 export function WelcomePage() {

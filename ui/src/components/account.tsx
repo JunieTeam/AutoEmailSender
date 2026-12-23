@@ -23,7 +23,7 @@ const MODES = {
   reset: { title: "忘记密码", action: "重置密码", pending: "正在重置…" },
 } as const;
 
-/** Logging in, registering and resetting the password, switching in one dialog (docs/ui.md#交互). */
+/** Logging in, registering and resetting the password, switching in one dialog (docs/ui.md#设置). */
 export function AccountDialog({
   mode: initialMode,
   email: initialEmail = "",

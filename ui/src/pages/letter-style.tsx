@@ -43,7 +43,7 @@ const SAMPLE = `王老师：
 
 林晓`;
 
-/** Settings › 个人 › 信件样式 (docs/ui.md#交互). */
+/** Settings › 个人 › 信件样式 (docs/ui.md#设置). */
 export function LetterStyleSection() {
   const style = useQuery(callQuery("getLetterStyle"));
   return (

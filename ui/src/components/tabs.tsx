@@ -1,7 +1,7 @@
 import { Activity, useState } from "react";
 
 /**
- * docs/ui.md#交互: the views behind a segmented control, each kept as it was while another is on
+ * docs/ui.md#控件: the views behind a segmented control, each kept as it was while another is on
  * show, so that coming back finds it scrolled, expanded and ticked as it was left. A view is first
  * drawn when first shown; showing one again fades it in as a new one does, the animation starting
  * over once it is no longer hidden.

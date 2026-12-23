@@ -37,7 +37,7 @@ export function MentorPage() {
     queryFn: () => call("getMentor", { id: mentorId }),
   });
   // In a narrow window the profile replaces the correspondence instead of sitting beside it, as a
-  // step of its own that going back undoes (docs/ui.md#交互).
+  // step of its own that going back undoes (docs/ui.md#通用).
   const router = useRouter();
   const back = useBack();
   const profile = useRouterState({ select: (s) => s.location.state.profile === true });
@@ -209,7 +209,7 @@ function Header({
 }
 
 /**
- * docs/ui.md#交互: opened from the mentor list, the mentors before and after this one there, by its
+ * docs/ui.md#通用: opened from the mentor list, the mentors before and after this one there, by its
  * filters and order, across its pages. Moving to one is no step to go back over.
  */
 function Neighbours({ id }: { id: number }) {
@@ -443,7 +443,7 @@ function LibraryNotice({ mentor: m }: { mentor: MentorDetail }) {
   );
 }
 
-/** docs/ui.md#交互: which of the user's mailboxes writes to this mentor, once there is a choice. */
+/** docs/ui.md#导师列表和资料: which of the user's mailboxes writes to this mentor, once there is a choice. */
 function SendingMailbox({ mentor: m }: { mentor: MentorDetail }) {
   const mailboxes = useQuery(callQuery("listMailboxes"));
   const saveKey = ["setMentorMailbox", m.id];

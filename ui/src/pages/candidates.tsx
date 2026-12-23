@@ -113,7 +113,7 @@ export function Candidates() {
     return () => compact.removeEventListener("change", openFirst);
   }, [current, s.candidate, navigate]);
   /**
-   * docs/ui.md#交互: a candidate opened over the list is a step that going back undoes; one opened
+   * docs/ui.md#通用: a candidate opened over the list is a step that going back undoes; one opened
    * beside the list, or moved on to from the one before, is not.
    */
   function choose(candidate: number | undefined, step = matchMedia(COMPACT).matches) {
@@ -163,7 +163,7 @@ export function Candidates() {
     else if (delta < 0 && s.page > 1) turn(s.page - 1, (shown) => shown.candidates.at(-1)?.id);
   }
   /**
-   * docs/ui.md#交互: notes where the candidate stands as the user reviews them, since the list may
+   * docs/ui.md#找导师: notes where the candidate stands as the user reviews them, since the list may
    * be read again before the review returns. Once reviewed, the one after takes their place on the
    * list, from the next page too; after the last one, the one before.
    */
@@ -409,7 +409,7 @@ export function Candidates() {
   );
 }
 
-/** docs/ui.md#交互: what to look out for in a candidate, written at the end of their line. */
+/** docs/ui.md#找导师: what to look out for in a candidate, written at the end of their line. */
 function flags(c: CandidateRow, agent: boolean): [string, string][] {
   const all: [boolean, string, string][] = [
     [c.category === "supplement", "可补充", "text-info"],
@@ -476,7 +476,7 @@ function CandidateLine({
   );
 }
 
-/** docs/ui.md#交互: one candidate beside the list, or over it in a narrow window, to accept or reject. */
+/** docs/ui.md#找导师: one candidate beside the list, or over it in a narrow window, to accept or reject. */
 function CandidatePane({
   id,
   row,

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Select, type Options } from "@/components/ui/select";
 import { Row, Section } from "./settings";
 
-/** Settings › AI › 模型 (docs/ui.md#交互). */
+/** Settings › AI › 模型 (docs/ui.md#设置). */
 export function ModelsSection() {
   const configs = useQuery(callQuery("listModelConfigs"));
   const providers = useModelProviders();
@@ -107,7 +107,7 @@ function ModelRow({ config: c, providers }: { config: ModelConfig; providers: Mo
   );
 }
 
-// docs/ui.md#交互: the features whose model can be chosen apart from the default.
+// docs/ui.md#设置: the features whose model can be chosen apart from the default.
 const FEATURES: readonly (readonly [ModelFeature, string, string?])[] = [
   ["crawl", "智能整理", "读网页、整理导师资料，也用于信息补全"],
   ["match", "匹配分析"],

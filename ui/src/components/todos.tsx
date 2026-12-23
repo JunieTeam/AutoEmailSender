@@ -21,7 +21,7 @@ function parseDate(date: string): Date {
   return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1);
 }
 
-/** "10月31日前", "10月31日 17:00 前" (docs/ui.md#交互). */
+/** "10月31日前", "10月31日 17:00 前" (docs/ui.md#写信和往来). */
 export function dueLabel({ dueDate, dueTime }: Due): string | null {
   if (!dueDate) return null;
   return `${dayLabel(dueDate)}${dueTime ? ` ${dueTime} ` : ""}前`;

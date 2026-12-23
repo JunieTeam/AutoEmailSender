@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Section } from "./settings";
 
-/** Settings › 个人 › 个人资料 (docs/ui.md#交互). */
+/** Settings › 个人 › 个人资料 (docs/ui.md#设置). */
 export function ProfileSection() {
   const profile = useQuery(callQuery("getProfile"));
   return (

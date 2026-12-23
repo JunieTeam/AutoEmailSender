@@ -192,7 +192,7 @@ pub fn update_status(app: AppHandle) -> UpdateStatus {
     app.state::<Updater>().status()
 }
 
-/// Whether the official server has turned this version away (docs/ui.md#交互).
+/// Whether the official server has turned this version away (docs/ui.md#设置).
 #[tauri::command]
 pub fn service_outdated(ctx: tauri::State<'_, Arc<api::Context>>) -> bool {
     *ctx.account.outdated().borrow()

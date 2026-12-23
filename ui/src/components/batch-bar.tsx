@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { scrollsSideways } from "@/sideways";
 
 /**
- * docs/ui.md#交互: floats at the bottom middle of the table area while mentors are ticked, rising in
+ * docs/ui.md#导师列表和资料: floats at the bottom middle of the table area while mentors are ticked, rising in
  * when it appears and sinking away when cleared. The area under it needs room to scroll the last rows
  * clear of it. Clearing does not forget an action still running: its error shows here when it fails.
  */
@@ -67,7 +67,7 @@ export function BatchBar({
   );
 }
 
-/** Asks once more before a destructive action, saying what will happen (docs/ui.md#交互). */
+/** Asks once more before a destructive action, saying what will happen (docs/ui.md#通用). */
 export function Confirm({
   trigger,
   message,

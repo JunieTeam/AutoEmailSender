@@ -32,7 +32,7 @@ export function followUpActions(entry: FollowUpEntry, now: number) {
   };
 }
 
-/** The middle of a mentor's page: the correspondence, or the first email being written (docs/ui.md#交互). */
+/** The middle of a mentor's page: the correspondence, or the first email being written (docs/ui.md#写信和往来). */
 export function Correspondence({ mentor }: { mentor: MentorDetail }) {
   const [selected, setSelected] = useState<{ id: number; version: number } | null>(null);
   const [replyVersion, setReplyVersion] = useState(0);
@@ -518,7 +518,7 @@ function Seen({
   );
 }
 
-/** What a reply said, which the user can set or change (docs/ui.md#交互). */
+/** What a reply said, which the user can set or change (docs/ui.md#写信和往来). */
 function ReplyOutcomeMenu({
   messageId,
   outcome,

@@ -10,7 +10,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@
 const REPOSITORY = "https://github.com/JunieTeam/AutoEmailSender";
 
 /**
- * Invites to star the project once enough emails were sent (docs/ui.md#交互). Read once a run, so
+ * Invites to star the project once enough emails were sent (docs/ui.md#设置). Read once a run, so
  * reaching the count while sending waits for the next: static, it is read again neither by
  * refreshing after an Agent or a phone nor on focus, and a failed read is not retried. Closing it is
  * "later".

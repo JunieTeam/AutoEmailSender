@@ -117,7 +117,7 @@ export function SettingsPage() {
                 <Link
                   key={s.to}
                   to={s.to}
-                  // docs/ui.md#交互: one opened beside the list is no step to go back over.
+                  // docs/ui.md#通用: one opened beside the list is no step to go back over.
                   replace={!narrow}
                   className="flex h-10 items-center justify-between rounded-md px-3"
                   activeProps={{ className: "bg-selected font-medium text-brand-text" }}
@@ -312,7 +312,7 @@ function ComputerSide() {
 
 const TELEMETRY = "发送匿名使用统计";
 
-/** The switch for the anonymous usage statistics, and what they send (docs/ui.md#交互). */
+/** The switch for the anonymous usage statistics, and what they send (docs/ui.md#设置). */
 function TelemetryRow() {
   const status = useQuery(callQuery("getTelemetry"));
   const save = useMutation({
@@ -598,7 +598,7 @@ export function SwitchButton({
   );
 }
 
-/** Replies the AI reads as they come (docs/ui.md#交互); turning either on asks the provider consent first. */
+/** Replies the AI reads as they come (docs/ui.md#设置); turning either on asks the provider consent first. */
 export function ReplyProcessingSection() {
   return (
     <Section title="回信处理">
@@ -683,7 +683,7 @@ function AiSwitch({
   );
 }
 
-/** Whether the app starts with the computer; the system's login items keep it (docs/ui.md#交互). */
+/** Whether the app starts with the computer; the system's login items keep it (docs/ui.md#设置). */
 export function BackgroundSection() {
   const query = useQuery({ queryKey: ["autostartEnabled"], queryFn: autostartEnabled });
   const save = useMutation({

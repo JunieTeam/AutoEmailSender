@@ -6,7 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 
 /**
  * The outside words a reason did not recognize, folded under it: some users can act on them, and a
- * screenshot of them tells the developer what happened (docs/ui.md#交互 出错).
+ * screenshot of them tells the developer what happened (docs/ui.md#通用).
  */
 export function FailureDetails({ failure, className }: { failure: Failure; className?: string }) {
   if (!failure.details) return null;

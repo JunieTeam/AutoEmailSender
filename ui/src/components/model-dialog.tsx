@@ -115,7 +115,7 @@ function unpriced(form: Form) {
   return [form.prices, form.offPeak].every((p) => p.input === null && p.cache === null && p.output === null);
 }
 
-/** Adding or editing a model configuration (docs/ui.md#交互). Mounted while open. */
+/** Adding or editing a model configuration (docs/ui.md#设置). Mounted while open. */
 export function ModelDialog({
   config,
   providers,

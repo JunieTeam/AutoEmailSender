@@ -13,7 +13,7 @@ const KINDS: [ChangeKind, string][] = [
   ["fix", "修复"],
 ];
 
-/** An update's changes by kind; spanning several versions, each is marked with its own (docs/ui.md#交互). */
+/** An update's changes by kind; spanning several versions, each is marked with its own (docs/ui.md#设置). */
 export function UpdateChanges({ releases }: { releases: Release[] }) {
   const [newest, oldest] = [releases[0], releases.at(-1)];
   if (!newest || !oldest) return <p>这个版本无更新说明</p>;

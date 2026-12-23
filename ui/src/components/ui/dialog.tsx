@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 const Leaving = createContext<Asking | null>(null);
 
 /**
- * docs/ui.md#交互: an open dialog is a step in the history, and going back closes it as its close
+ * docs/ui.md#通用: an open dialog is a step in the history, and going back closes it as its close
  * button does; with `unsaved` input in it, it asks first.
  */
 function Dialog({ unsaved = false, ...props }: DialogPrimitive.Root.Props & { unsaved?: boolean }) {
