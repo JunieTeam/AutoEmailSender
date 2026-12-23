@@ -111,10 +111,6 @@ export type ChangeKind = "feature" | "improvement" | "fix";
 
 export type CloudBackup = { enabled: boolean, running: boolean,
 /**
- * Logged in before cloud backup existed, so the password must derive the key once.
- */
-needsPassword: boolean,
-/**
  * The last successful backup, whether it uploaded or found nothing changed.
  */
 lastBackupAt: number | null,
@@ -390,10 +386,6 @@ export type EmailTracking = { state: TrackingState, opens: number, firstOpenAt: 
 openTimes: Array<number>, };
 
 export type EnableCloudBackup = {
-/**
- * For a login without a backup key.
- */
-password?: string,
 /**
  * The `committedAt` of another computer's backup the user agreed to replace.
  */

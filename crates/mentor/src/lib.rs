@@ -1265,36 +1265,6 @@ pub(crate) async fn reindex(tx: &mut SqliteConnection, id: i64) -> Result<(), sq
     Ok(())
 }
 
-/// Writes the keyword index entry of mentors that have none, as after a migration has cleared the
-/// index to change what it holds; a few at a time, so that saves in between need not wait long.
-/// Returns how many were written.
-pub async fn index_missing(db: &SqlitePool) -> Result<u64, sqlx::Error> {
-    let mut written = 0;
-    // In order of ID, so that each mentor is looked at once.
-    let mut after = 0;
-    loop {
-        let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id!" FROM mentor
-            WHERE id > ? AND id NOT IN (SELECT rowid FROM mentor_search)
-            ORDER BY id
-            LIMIT 200"#,
-            after
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        let Some(&last) = ids.last() else {
-            return Ok(written);
-        };
-        for (id, saved) in export::profiles(&mut tx, &ids).await? {
-            index(&mut tx, id, &saved.fields).await?;
-            written += 1;
-        }
-        tx.commit().await?;
-        after = last;
-    }
-}
-
 /// The parts of a title such as "教授，博士生导师" or "教授 博导", which the title filter lists one
 /// by one (docs/data-model.md#导师). A space parts them only beside a Chinese character, keeping
 /// "Associate Professor" and "Professeur associé" whole.

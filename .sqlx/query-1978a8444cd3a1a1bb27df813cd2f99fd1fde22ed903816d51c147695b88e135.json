@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE profile SET cloud_backup = 0, last_backup_at = NULL, cloud_backup_commit = NULL,\n            cloud_backup_replace = NULL, cloud_backup_failed_at = NULL, cloud_backup_error = NULL\n        WHERE EXISTS (SELECT 1 FROM account WHERE backup_key = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1978a8444cd3a1a1bb27df813cd2f99fd1fde22ed903816d51c147695b88e135"
+}

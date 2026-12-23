@@ -503,8 +503,8 @@ async fn received_message(
 ) -> i64 {
     let id = sqlx::query(
         "INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id, sent_at,
-           from_address, subject, body_text, truncated)
-         VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'wangwei@example.edu.cn', ?, ?, 0)",
+           from_address, subject, body_text, truncated, received_at)
+         VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'wangwei@example.edu.cn', ?, ?, 0, 0)",
     )
     .bind(at)
     .bind(kind)

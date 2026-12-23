@@ -35,9 +35,9 @@ async fn list(db: &SqlitePool, unread: bool, page: u32) -> ConversationPage {
 async fn message(db: &SqlitePool, mentor: i64, kind: &str, at: i64, subject: Option<&str>) {
     let id: i64 = sqlx::query_scalar(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, sent_at,
-            from_address, subject, truncated)
+            from_address, subject, truncated, received_at)
         VALUES (1, 'INBOX', 1, (SELECT coalesce(max(uid), 0) + 1 FROM message), ?, ?,
-            'li@example.com', ?, 0)
+            'li@example.com', ?, 0, 0)
         RETURNING id"#,
     )
     .bind(kind)

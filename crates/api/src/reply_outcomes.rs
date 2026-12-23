@@ -91,8 +91,8 @@ mod tests {
         for (uid, kind) in ["reply", "auto_reply", "sent"].into_iter().enumerate() {
             let id = sqlx::query(
                 r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
-                    sent_at, from_address, truncated)
-                VALUES (1, 'INBOX', 1, ?, ?, 1, 'mentor@example.edu', 0)"#,
+                    sent_at, from_address, truncated, received_at)
+                VALUES (1, 'INBOX', 1, ?, ?, 1, 'mentor@example.edu', 0, 0)"#,
             )
             .bind(uid as i64)
             .bind(kind)

@@ -12,9 +12,7 @@ pub enum State {
     Pending,
     Tracked,
     NoQuota,
-    /// Plus had ended; stored under its name from before Plus, as the email table's CHECK has
-    /// it.
-    #[sqlx(rename = "not_sponsored")]
+    /// Plus had ended.
     NoPlus,
     /// Not registered within `cloud_api::tracking::REGISTER_WITHIN`.
     Expired,

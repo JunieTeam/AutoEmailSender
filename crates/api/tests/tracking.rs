@@ -30,8 +30,8 @@ impl Setup {
         let mut ctx = Context::new(db, net::Net::new(vec![]).unwrap(), dir.path());
         ctx.account = account::Client::with_address(&ctx.net, server.address.clone());
         sqlx::raw_sql(
-            r#"INSERT INTO account (terms, id, email, token)
-            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token');
+            r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', 1, zeroblob(32));
             UPDATE profile SET email_tracking = 1;
             INSERT INTO mentor (name, created_at, updated_at) VALUES ('王伟', 0, 0);"#,
         )
@@ -75,12 +75,16 @@ impl Setup {
             .execute(db)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO account (terms, id, email, token) VALUES ('9999-12-31', 1, ?, ?)")
-            .bind(email)
-            .bind(format!("{email}-token"))
-            .execute(db)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO account (terms, id, email, token,
+            server_id, backup_key) VALUES ('9999-12-31', 1, ?, ?,
+            1, zeroblob(32))",
+        )
+        .bind(email)
+        .bind(format!("{email}-token"))
+        .execute(db)
+        .await
+        .unwrap();
         sqlx::query("UPDATE profile SET email_tracking = 1")
             .execute(db)
             .await
@@ -261,7 +265,9 @@ async fn another_account_fetches_opens_from_the_start(db: SqlitePool) {
     // Logging in to another account replaces the row, progress and all, and turns tracking off.
     sqlx::raw_sql(
         r#"DELETE FROM account;
-        INSERT INTO account (terms, id, email, token) VALUES ('9999-12-31', 1, 'other@example.invalid', 'other');"#,
+        INSERT INTO account (terms, id, email, token,
+            server_id, backup_key) VALUES ('9999-12-31', 1, 'other@example.invalid', 'other',
+            1, zeroblob(32));"#,
     )
     .execute(&setup.ctx.db)
     .await

@@ -68,10 +68,10 @@ async fn sent(db: &SqlitePool, n: i64, time: i64, state: &str) {
 async fn message(db: &SqlitePool, mentors: &[i64], time: i64, kind: &str, bounced: bool) {
     let id = sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, sent_at,
-            from_address, truncated)
+            from_address, truncated, received_at)
         VALUES (1, 'INBOX', 1,
             (SELECT coalesce(max(uid), 0) + 1 FROM message), ?, ?, 'mentor@example.cn',
-            0)"#,
+            0, 0)"#,
     )
     .bind(kind)
     .bind(time)
@@ -356,8 +356,8 @@ async fn tokens_use_local_days_and_keep_unpriced_usage(db: SqlitePool) {
     ] {
         sqlx::query(
             r#"INSERT INTO usage (at, model_config_id, model, purpose, input_tokens,
-                cached_tokens, output_tokens)
-            VALUES (?, ?, 'fixture', ?, ?, ?, ?)"#,
+                cached_tokens, output_tokens, took_ms)
+            VALUES (?, ?, 'fixture', ?, ?, ?, ?, 1)"#,
         )
         .bind(t)
         .bind(config)
@@ -700,8 +700,9 @@ async fn calls_are_paged(db: SqlitePool) {
     let size = stats::CALLS_PER_PAGE;
     for i in 0..=i64::from(size) {
         sqlx::query(
-            r#"INSERT INTO usage (at, model, purpose, input_tokens, cached_tokens, output_tokens)
-            VALUES (?, 'm', 'match', 1, 0, 1)"#,
+            r#"INSERT INTO usage (at, model, purpose, input_tokens, cached_tokens, output_tokens,
+                took_ms)
+            VALUES (?, 'm', 'match', 1, 0, 1, 1)"#,
         )
         .bind(now - i)
         .execute(&db)

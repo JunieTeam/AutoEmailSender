@@ -36,7 +36,8 @@ async fn signed_in(db: SqlitePool) -> (Context, test_fixtures::provider::Provide
     ctx.account =
         account::Client::with_address(&ctx.net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        "INSERT INTO account (terms,id,email,token) VALUES ('9999-12-31',1,'student@example.invalid','test-token')",
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(&ctx.db)
     .await
@@ -452,28 +453,25 @@ async fn a_plus_order_is_confirmed_at_the_price_the_server_sells_it_for(db: Sqli
 async fn enabling_cloud_backup_is_bound_to_the_account_it_was_confirmed_for(db: SqlitePool) {
     let ctx = Context::new(db, net::Net::new(vec![]).unwrap(), std::path::Path::new(""));
     sqlx::query(
-        "INSERT INTO account (terms,id,email,token) VALUES ('9999-12-31',1,'student@example.invalid','test-token')",
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(&ctx.db)
     .await
     .unwrap();
-    let result = allow_after_change(
-        &ctx,
-        "enableCloudBackup",
-        json!({"password":null, "replace":null}),
-        async {
-            sqlx::query("DELETE FROM account")
-                .execute(&ctx.db)
-                .await
-                .unwrap();
-            sqlx::query(
-                "INSERT INTO account (terms,id,email,token) VALUES ('9999-12-31',1,'other@example.invalid','other')",
-            )
+    let result = allow_after_change(&ctx, "enableCloudBackup", json!({"replace":null}), async {
+        sqlx::query("DELETE FROM account")
             .execute(&ctx.db)
             .await
             .unwrap();
-        },
-    )
+        sqlx::query(
+            r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+                VALUES ('9999-12-31', 1, 'other@example.invalid', 'other', 1, zeroblob(32))"#,
+        )
+        .execute(&ctx.db)
+        .await
+        .unwrap();
+    })
     .await;
     assert!(result.unwrap_err().message.contains("情况已变化"));
 }
@@ -486,7 +484,8 @@ async fn library_addition_confirms_before_changing_an_approved_recipient(db: Sql
     ctx.account =
         account::Client::with_address(&ctx.net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        "INSERT INTO account (terms,id,email,token) VALUES ('9999-12-31',1,'student@example.invalid','test-token')",
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(&ctx.db)
     .await
@@ -1637,9 +1636,9 @@ async fn reply_and_follow_up_preview_the_subject_and_quote_and_use_dialog_render
         } else {
             let message = sqlx::query_scalar::<_, i64>(
                 r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-                    sent_at, from_address, subject, body_text, truncated)
+                    sent_at, from_address, subject, body_text, truncated, received_at)
                 VALUES (1, 'INBOX', 1, 1, 'reply', '<reply@example.invalid>', 0,
-                    'mentor@example.invalid', '申请', '收到', 0) RETURNING id"#,
+                    'mentor@example.invalid', '申请', '收到', 0, 0) RETURNING id"#,
             )
             .fetch_one(&ctx.db)
             .await

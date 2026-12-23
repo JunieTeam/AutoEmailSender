@@ -142,33 +142,6 @@ async fn what_the_user_agreed_to_holds_only_for_the_same_provider(db: SqlitePool
     assert!(!agreed().await);
 }
 
-#[sqlx::test(migrations = false)]
-async fn an_address_saved_with_chat_completions_keeps_its_key_after_the_upgrade(db: SqlitePool) {
-    db::MIGRATOR.run_to(21, &db).await.unwrap();
-    sqlx::query(
-        "INSERT INTO model_config (id, provider, base_url, model, api_key, agreed, created_at)
-        VALUES (1, 'custom', 'https://relay.example/v1/chat/completions', 'm', 'sk-relay', 1, 0)",
-    )
-    .execute(&db)
-    .await
-    .unwrap();
-    db::MIGRATOR.run(&db).await.unwrap();
-
-    let source =
-        Source::check("custom", None, "https://relay.example/v1/chat/completions").unwrap();
-    assert_eq!(
-        model::api_key(&db, 1, &source).await.unwrap(),
-        Some(Some("sk-relay".into()))
-    );
-    assert!(
-        model::chosen(&db, Feature::Writing)
-            .await
-            .unwrap()
-            .unwrap()
-            .agreed
-    );
-}
-
 #[test]
 fn a_custom_address_must_be_a_web_address() {
     let source = Source::check("custom", None, " https://api.example.com/v1/ ").unwrap();
@@ -376,58 +349,4 @@ async fn a_call_is_charged_the_prices_of_the_hours_it_is_made_in(db: SqlitePool)
         .unwrap();
     assert_eq!(rate(TUESDAY_MORNING).await, None);
     assert_eq!(rate(SATURDAY_MORNING).await, Some(off_peak));
-}
-
-#[sqlx::test(migrations = false)]
-async fn bailian_keeps_its_key_and_deepseek_calls_learn_their_hours_on_the_upgrade(db: SqlitePool) {
-    db::MIGRATOR.run_to(25, &db).await.unwrap();
-    sqlx::query(
-        "INSERT INTO model_config (id, provider, model, api_key, agreed, created_at)
-        VALUES (1, 'qwen', 'qwen3.8-max', 'sk-qwen', 1, 0),
-            (2, 'deepseek', 'deepseek-flash', 'sk-deepseek', 1, 0)",
-    )
-    .execute(&db)
-    .await
-    .unwrap();
-    for (config, at) in [
-        (2, TUESDAY_MORNING),
-        (2, TUESDAY_NOON),
-        (2, TUESDAY_EVENING),
-        (2, SATURDAY_MORNING),
-        (1, SATURDAY_MORNING),
-    ] {
-        sqlx::query(
-            "INSERT INTO usage (at, model_config_id, model, purpose, input_tokens, cached_tokens,
-                output_tokens)
-            VALUES (?, ?, 'm', 'match', 1, 0, 1)",
-        )
-        .bind(at)
-        .bind(config)
-        .execute(&db)
-        .await
-        .unwrap();
-    }
-    db::MIGRATOR.run(&db).await.unwrap();
-
-    let beijing = Source::check("qwen", None, "").unwrap();
-    assert_eq!(
-        model::api_key(&db, 1, &beijing).await.unwrap(),
-        Some(Some("sk-qwen".into()))
-    );
-    assert!(
-        model::selected(&db, Some(1), Feature::Writing)
-            .await
-            .unwrap()
-            .unwrap()
-            .agreed
-    );
-    assert_eq!(
-        model::list(&db, 0).await.unwrap()[0].pricing.currency,
-        Currency::Cny
-    );
-    let off_peak: Vec<bool> = sqlx::query_scalar("SELECT off_peak FROM usage ORDER BY id")
-        .fetch_all(&db)
-        .await
-        .unwrap();
-    assert_eq!(off_peak, [false, true, true, true, false]);
 }

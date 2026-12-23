@@ -62,8 +62,9 @@ async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start
     let dir = tempfile::tempdir().unwrap();
     fixture(&db, dir.path()).await;
     sqlx::raw_sql(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'private-account-token');
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'private-account-token',
+            1, zeroblob(32));
         INSERT INTO telemetry_day (day) VALUES ('2026-11-01'), ('2026-11-02');
         INSERT INTO telemetry_count (day, name, n) VALUES ('2026-11-02', 'window.open', 3);
         INSERT INTO telemetry_ever (name) VALUES ('ever.sent');
@@ -404,7 +405,6 @@ async fn older_database_is_upgraded_during_prepare_and_starts_after_confirmation
             .unwrap(),
         "测试导师"
     );
-    // Upgrades rebuild the email table, which must not take its attachments with it.
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM email_attachment")
             .fetch_one(&restored.db)

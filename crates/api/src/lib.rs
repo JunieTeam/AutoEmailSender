@@ -641,7 +641,7 @@ operations! {
         /// 读取 Plus 到期时间和云端那份备份：大小、是不是这台电脑的、导出时间和导师、邮件数。
         "getCloudBackupServer" [none] => get_cloud_backup_server(Nothing) -> backup::cloud::Server;
         /// 开启每天自动备份，把加密后的数据上传到官方服务器。云端是另一台电脑的备份时返回它的信息，
-        /// 用 replace 带上它的 committedAt 再调用一次才替换。没有备份钥匙时要带上账号密码。
+        /// 用 replace 带上它的 committedAt 再调用一次才替换。
         "enableCloudBackup" [confirm] => enable_cloud_backup(backup::cloud::Enable) -> backup::cloud::Enabled;
         /// 关闭自动备份，云端已有的备份保留。
         "disableCloudBackup" [none] => disable_cloud_backup(Nothing) -> ();

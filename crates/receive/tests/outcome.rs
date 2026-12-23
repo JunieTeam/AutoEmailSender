@@ -114,8 +114,8 @@ async fn message(db: &SqlitePool, mentor: i64, kind: &str, at: i64, body: &str) 
     let mut tx = db.begin().await.unwrap();
     let id = sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-            sent_at, from_address, subject, body_text, truncated)
-        VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'mentor@example.edu', '回信', ?, 0)"#,
+            sent_at, from_address, subject, body_text, truncated, received_at)
+        VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'mentor@example.edu', '回信', ?, 0, 0)"#,
     )
     .bind(at)
     .bind(kind)

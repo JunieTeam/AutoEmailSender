@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM account WHERE email <> ? OR server_id <> ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8df4cd0b988a2d299e139703d0ac15b20131b945eb26b9cc14c32ffbd36a4df7"
+}

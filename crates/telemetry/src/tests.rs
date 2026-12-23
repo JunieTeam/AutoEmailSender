@@ -252,9 +252,10 @@ async fn the_database_is_read_as_counts_and_the_apps_own_names(db: SqlitePool) {
         .unwrap();
     sqlx::query(
         r#"INSERT INTO usage (at, model_config_id, model, purpose, email_id, input_tokens,
-            cached_tokens, output_tokens, error, took_ms)
-        VALUES (?1, 1, 'lab-model-7b', 'draft', ?2, 1500, 0, 300, NULL, 2000),
-            (?1, 1, 'lab-model-7b', 'match', NULL, NULL, NULL, NULL, '{"message":"x","details":null}', NULL)"#,
+            cached_tokens, output_tokens, took_ms, error, failure_kind)
+        VALUES (?1, 1, 'lab-model-7b', 'draft', ?2, 1500, 0, 300, 2000, NULL, NULL),
+            (?1, 1, 'lab-model-7b', 'match', NULL, NULL, NULL, NULL, NULL,
+                '{"message":"x","details":null}', 'unreachable')"#,
     )
     .bind(day)
     .bind(email)
@@ -284,7 +285,7 @@ async fn the_database_is_read_as_counts_and_the_apps_own_names(db: SqlitePool) {
         ("interval.lt180s", 1),
         ("model.custom.other", 1),
         ("model_call.draft.custom", 1),
-        ("model_failed.custom.other", 1),
+        ("model_failed.custom.unreachable", 1),
         ("draft.first", 1),
         ("tokens_k.input", 2),
         ("reply", 1),

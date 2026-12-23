@@ -287,20 +287,16 @@ async fn record(
 }
 
 /// Settles what an earlier account with the login's email handed over before it was deleted,
-/// which the server no longer knows of; the ids of those settled. Nothing for a login from before
-/// accounts' numbers were kept, as no other account had this email since.
+/// which the server no longer knows of; the ids of those settled.
 async fn settle_left(
     ctx: &Context,
     login: &account::Login,
     now: i64,
 ) -> Result<Vec<String>, account::Error> {
-    let Some(account_id) = login.server_id else {
-        return Ok(Vec::new());
-    };
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
     same_login(&mut tx, login).await?;
     let left =
-        email::cloud::left_by_deleted_account(&mut tx, &login.email, account_id, now).await?;
+        email::cloud::left_by_deleted_account(&mut tx, &login.email, login.server_id, now).await?;
     let mut settled = Vec::new();
     for (cloud_id, handed) in left {
         contact_from(&mut tx, handed).await?;

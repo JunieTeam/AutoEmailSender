@@ -403,9 +403,9 @@ pub async fn fill(db: &SqlitePool, scale: Scale, now: i64) -> Result {
         let id = sqlx::query(
             r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
                 message_id, in_reply_to, sent_at, read_at, from_address, subject,
-                body_text, truncated)
+                body_text, truncated, received_at)
             VALUES (1, ?, 1, ?, ?, ?, ?, ?, ?, 'mentor@example.edu.cn',
-                '回复：申请 2027 年博士生', ?, 0)"#,
+                '回复：申请 2027 年博士生', ?, 0, 0)"#,
         )
         .bind(if kind == "sent" { "Sent" } else { "INBOX" })
         .bind(i as i64)
@@ -530,7 +530,7 @@ pub async fn fill(db: &SqlitePool, scale: Scale, now: i64) -> Result {
         SELECT n + 1
         FROM calls
         WHERE n < ?1) INSERT INTO usage (at, model_config_id, model, purpose, mentor_id,
-            input_tokens, cached_tokens, output_tokens, error)
+            input_tokens, cached_tokens, output_tokens, took_ms, error, failure_kind)
         SELECT ?2 -(n % 180) * 86400000, CASE WHEN n % 5 = 0 THEN NULL
         ELSE(SELECT min(id) FROM model_config) END, 'deepseek-chat', CASE n % 4
         WHEN 0 THEN 'crawl' WHEN 1 THEN 'match' WHEN 2 THEN 'draft'
@@ -541,8 +541,10 @@ pub async fn fill(db: &SqlitePool, scale: Scale, now: i64) -> Result {
         CASE WHEN n % 23 != 0 AND n % 31 != 0 THEN 1200 + n % 800 END,
         CASE WHEN n % 23 != 0 AND n % 31 != 0 THEN 300 END,
         CASE WHEN n % 23 != 0 AND n % 31 != 0 THEN 200 + n % 400 END,
+        CASE WHEN n % 23 != 0 THEN 2000 + n % 9000 END,
         CASE WHEN n % 23 = 0 THEN json_object('message',
-          'api.deepseek.com 长时间未响应。请稍后再试；在国内使用 OpenAI、Gemini 这类国外服务需要开启代理。', 'details', NULL) END
+          'api.deepseek.com 长时间未响应。请稍后再试；在国内使用 OpenAI、Gemini 这类国外服务需要开启代理。', 'details', NULL) END,
+        CASE WHEN n % 23 = 0 THEN 'timed_out' END
         FROM calls"#,
     )
     .bind(scale.emails as i64)
@@ -877,9 +879,9 @@ pub async fn follow_up(db: &SqlitePool, now: i64) -> Result {
             let reply = sqlx::query(
                 r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
                     message_id, in_reply_to, sent_at, from_address, from_name, subject,
-                    body_text, truncated)
+                    body_text, truncated, received_at)
                 VALUES (1, 'INBOX', 2, ?, 'reply', ?, ?, ?, ?, '导师',
-                    '回复：申请研究方向交流', '林晓同学你好，欢迎进一步交流。', 0)"#,
+                    '回复：申请研究方向交流', '林晓同学你好，欢迎进一步交流。', 0, 0)"#,
             )
             .bind(i as i64)
             .bind(format!("<followup-reply-{i}@example.com>"))

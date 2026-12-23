@@ -37,7 +37,8 @@ fn record(id: &str, name: &str, email: &str) -> wire::Record {
 
 async fn setup(db: &SqlitePool) -> (account::Client, Provider) {
     sqlx::query(
-        "INSERT INTO account (terms,id,email,token) VALUES('9999-12-31',1,'student@example.invalid','test-token')",
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(db)
     .await

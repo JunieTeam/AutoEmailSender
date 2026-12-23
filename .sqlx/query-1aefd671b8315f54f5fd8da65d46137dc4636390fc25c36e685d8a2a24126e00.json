@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT email, server_id, token AS \"token!\", backup_key, terms\n        FROM account WHERE token IS NOT NULL",
+  "query": "SELECT email, server_id, token AS \"token!\", backup_key AS \"backup_key!\", terms\n        FROM account WHERE token IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -37,7 +37,7 @@
         }
       },
       {
-        "name": "backup_key",
+        "name": "backup_key!",
         "ordinal": 3,
         "type_info": "Blob",
         "origin": {
@@ -64,11 +64,11 @@
     },
     "nullable": [
       false,
-      true,
+      false,
       true,
       true,
       true
     ]
   },
-  "hash": "1a6dad18e151d2b0ab491ecd7552456b8eb334f9a1c2fc5bc942ac7762610910"
+  "hash": "1aefd671b8315f54f5fd8da65d46137dc4636390fc25c36e685d8a2a24126e00"
 }

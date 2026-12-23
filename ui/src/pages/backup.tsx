@@ -1,17 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { cancelRestore, exportBackup, prepareCloudRestore, prepareRestore, restoreBackup } from "@/api/app";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
 import type { CloudBackupCopy, RestoreInfo } from "@/api/types";
 import { AccountDialog, TermsNotice, useAccount, useTermsOutdated } from "@/components/account";
-import { Field, formClose } from "@/components/form";
+import { formClose } from "@/components/form";
 import { scheduledAt } from "@/components/schedule";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { day, fileSize } from "@/format";
 import { useNow } from "@/now";
 import { desktop } from "@/host";
@@ -193,7 +192,7 @@ function CloudBackup({ email }: { email: string }) {
       {other ? (
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm">
-            {copyText(other, "云端现在是", status.needsPassword)}
+            {copyText(other, "云端现在是")}
             {paused ? "，这台电脑不再自动备份" : replacing ? "，下次备份时换成这台电脑的数据" : "。"}
           </p>
           {paused && (
@@ -239,7 +238,6 @@ function CloudBackup({ email }: { email: string }) {
       {(dialog === "enable" || dialog === "replace") && (
         <EnableDialog
           replacing={dialog === "replace"}
-          needsPassword={status.needsPassword}
           other={other}
           onClose={() => setDialog(null)}
           onEnabled={() => {
@@ -263,14 +261,14 @@ function CloudBackup({ email }: { email: string }) {
 }
 
 /** "云端现在是 MacBook Pro 在 10月28日 14:05 的备份（120 位导师、85 封邮件）". */
-function copyText(copy: CloudBackupCopy, lead: string, locked: boolean): string {
+function copyText(copy: CloudBackupCopy, lead: string): string {
   const at = scheduledAt(copy.committedAt);
   if (copy.summary) {
     const { deviceName, mentorCount, emailCount } = copy.summary;
     return `${lead}${spaced(deviceName ?? "另一台电脑")}在 ${at} 的备份（${mentorCount} 位导师、${emailCount} 封邮件）`;
   }
-  // Without a key yet nothing can be read; with one, the backup was encrypted before a password reset.
-  return locked ? `${lead}另一台电脑在 ${at} 的备份` : `${lead}一份 ${at} 用旧密码加密的备份，现已无法解开`;
+  // Encrypted before a password reset.
+  return `${lead}一份 ${at} 用旧密码加密的备份，现已无法解开`;
 }
 
 /** A computer's name between Chinese words, spaced where it starts or ends with a letter or digit. */
@@ -284,40 +282,32 @@ function latin(c: string | undefined): boolean {
 
 /**
  * Turning cloud backup on says what leaves the computer; replacing another computer's backup is
- * agreed to here as well. A login from before cloud backup derives its key from the password first,
- * after which another computer's backup can be read and described.
+ * agreed to here as well.
  */
 function EnableDialog({
   replacing,
-  needsPassword,
   other,
   onClose,
   onEnabled,
 }: {
   /** Already on, taking the cloud over from another computer. */
   replacing: boolean;
-  needsPassword: boolean;
   other: CloudBackupCopy | null;
   onClose: () => void;
   onEnabled: () => void;
 }) {
-  const [password, setPassword] = useState("");
-  const [locked, setLocked] = useState(needsPassword);
-  const [found, setFound] = useState(needsPassword ? null : other);
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const [found, setFound] = useState(other);
   const enable = useMutation({
-    mutationFn: () =>
-      call("enableCloudBackup", { password: locked ? password : undefined, replace: found?.committedAt }),
+    mutationFn: () => call("enableCloudBackup", { replace: found?.committedAt }),
     onSuccess: (result) => {
-      setLocked(false);
       if (result.kind === "enabled") onEnabled();
       else setFound(result.backup);
     },
   });
   const action = replacing ? "替换" : found ? "开启并替换" : "开启";
   return (
-    <Dialog open {...formClose(password !== "", enable.isPending, onClose)}>
-      <DialogContent className="w-[480px]" initialFocus={locked ? passwordRef : undefined}>
+    <Dialog open {...formClose(false, enable.isPending, onClose)}>
+      <DialogContent className="w-[480px]">
         <form
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
@@ -339,22 +329,9 @@ function EnableDialog({
                   </p>
                 </>
               )}
-              {locked && (
-                <Field label="账号密码" id="cloud-backup-password">
-                  <Input
-                    ref={passwordRef}
-                    id="cloud-backup-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <p className="mt-1.5 text-muted-foreground">用来算出备份钥匙，密码不会离开这台电脑</p>
-                </Field>
-              )}
               {found && (
                 <p className="text-warning">
-                  {copyText(found, "云端已有", false)}，{replacing ? "替换后" : "开启后"}会换成这台电脑的数据
+                  {copyText(found, "云端已有")}，{replacing ? "替换后" : "开启后"}会换成这台电脑的数据
                 </p>
               )}
             </fieldset>
@@ -364,7 +341,7 @@ function EnableDialog({
               {enable.error && <FailureNote failure={failureOf(enable.error)} />}
             </div>
             <DialogClose render={<Button variant="ghost" />}>取消</DialogClose>
-            <Button type="submit" disabled={enable.isPending || (locked && password === "")}>
+            <Button type="submit" disabled={enable.isPending}>
               {enable.isPending ? `正在${replacing ? "替换" : "开启"}…` : action}
             </Button>
           </DialogFooter>

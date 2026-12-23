@@ -125,7 +125,7 @@ pub async fn state(db: &SqlitePool) -> Result<State, sqlx::Error> {
 /// Read once by operations that must keep using one account throughout.
 pub async fn saved_login(db: &SqlitePool) -> Result<Login, Error> {
     let row = sqlx::query!(
-        r#"SELECT email, server_id, token AS "token!", backup_key, terms
+        r#"SELECT email, server_id, token AS "token!", backup_key AS "backup_key!", terms
         FROM account WHERE token IS NOT NULL"#
     )
     .fetch_optional(db)
@@ -135,7 +135,8 @@ pub async fn saved_login(db: &SqlitePool) -> Result<Login, Error> {
         email: row.email,
         server_id: row.server_id,
         token: row.token,
-        backup_key: row.backup_key.and_then(|key| key.try_into().ok()),
+        backup_key: (row.backup_key.try_into())
+            .map_err(|_| sqlx::Error::Decode("backup key length".into()))?,
         terms_outdated: outdated(row.terms.as_deref()),
     })
 }
@@ -595,12 +596,10 @@ impl Client {
 /// A saved login. Without Debug, so that neither secret ends up in a log.
 pub struct Login {
     pub email: String,
-    /// The account's number on the server. Missing for logins from before it was kept; logging
-    /// in again sets it.
-    pub server_id: Option<i64>,
+    /// The account's number on the server.
+    pub server_id: i64,
     token: String,
-    /// Missing for logins from before cloud backup; logging in again derives it.
-    pub backup_key: Option<[u8; 32]>,
+    pub backup_key: [u8; 32],
     /// Only what `without_terms` allows reaches the server; background work waits instead.
     pub terms_outdated: bool,
 }
@@ -723,8 +722,7 @@ async fn verified(
 }
 
 /// Another account's row goes first, taking its library progress and cloud backup state along:
-/// one with another email, or with this one but registered again since, or logged in before the
-/// accounts' numbers were kept.
+/// one with another email, or with this one but registered again since.
 async fn save_session(
     db: &SqlitePool,
     session: Session,
@@ -733,7 +731,7 @@ async fn save_session(
     let backup_key = backup_key.as_slice();
     let mut tx = db.begin().await?;
     sqlx::query!(
-        "DELETE FROM account WHERE email <> ? OR server_id IS NOT ?",
+        "DELETE FROM account WHERE email <> ? OR server_id <> ?",
         session.account.email,
         session.account.id
     )

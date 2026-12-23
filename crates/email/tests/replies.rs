@@ -39,10 +39,10 @@ async fn setup(db: &SqlitePool) -> i64 {
     .unwrap();
     sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-            sent_at, from_address, from_name, subject, refs, body_text, truncated)
+            sent_at, from_address, from_name, subject, refs, body_text, truncated, received_at)
         VALUES (1, 'INBOX', 1, 1, 'reply', '<parent@pku>', 1792821600000,
             'secretary@pku.edu.cn', '王伟', '申请', '<root@example.com>', '欢迎报考。',
-            0)"#,
+            0, 0)"#,
     )
     .execute(db)
     .await
@@ -202,9 +202,9 @@ async fn only_this_mentors_nonautomatic_reply_can_be_selected(db: SqlitePool) {
     let mentor = setup(&db).await;
     sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-            sent_at, from_address, truncated)
+            sent_at, from_address, truncated, received_at)
         VALUES (1, 'INBOX', 1, 2, 'auto_reply', '<automatic@pku>', 9999999999999,
-            'wang@pku.edu.cn', 0)"#,
+            'wang@pku.edu.cn', 0, 0)"#,
     )
     .execute(&db)
     .await
@@ -247,8 +247,8 @@ async fn default_reply_target_skips_messages_without_a_message_id(db: SqlitePool
     let mentor = setup(&db).await;
     sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, sent_at,
-            from_address, truncated)
-        VALUES (1, 'INBOX', 1, 2, 'reply', 1792821700000, 'wang@pku.edu.cn', 0)"#,
+            from_address, truncated, received_at)
+        VALUES (1, 'INBOX', 1, 2, 'reply', 1792821700000, 'wang@pku.edu.cn', 0, 0)"#,
     )
     .execute(&db)
     .await
@@ -284,9 +284,9 @@ async fn approval_rejects_a_target_changed_after_the_user_reviewed_it(db: Sqlite
     let original = draft(&db, mentor).await;
     sqlx::query(
         "INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id, sent_at,
-      from_address, subject, body_text, truncated)
+      from_address, subject, body_text, truncated, received_at)
       VALUES (1, 'INBOX', 1, 2, 'reply', '<other@pku>', 1792821700000,
-        'wang@pku.edu.cn', '另一件事', '另一封信', 0)",
+        'wang@pku.edu.cn', '另一件事', '另一封信', 0, 0)",
     )
     .execute(&db)
     .await

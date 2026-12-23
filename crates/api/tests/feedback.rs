@@ -19,8 +19,8 @@ impl Setup {
         let mut ctx = Context::new(db, net::Net::new(vec![]).unwrap(), dir.path());
         ctx.account = account::Client::with_address(&ctx.net, server.address.clone());
         sqlx::raw_sql(
-            r#"INSERT INTO account (terms, id, email, token)
-            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token')"#,
+            r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', 1, zeroblob(32))"#,
         )
         .execute(&ctx.db)
         .await

@@ -57,7 +57,6 @@ pub enum Error {
     Local(super::Error),
     Database(sqlx::Error),
     Io(io::Error),
-    NeedsPassword,
     /// The account changed while the operation waited for the server.
     AccountChanged,
     Disabled,
@@ -110,7 +109,6 @@ impl std::fmt::Display for Error {
             Self::Local(e) => write!(f, "cloud backup: {e}"),
             Self::Database(e) => write!(f, "cloud backup database: {e}"),
             Self::Io(e) => write!(f, "cloud backup file: {e}"),
-            Self::NeedsPassword => write!(f, "cloud backup: no backup key"),
             Self::AccountChanged => write!(f, "cloud backup: account changed"),
             Self::Disabled => write!(f, "cloud backup: turned off"),
             Self::PlusRequired => write!(f, "cloud backup: Plus has ended"),
@@ -135,7 +133,6 @@ impl Error {
                 "云端备份未能完成，请重试；仍然出错的，可在电脑上的 设置 › 关于和日志 里反馈问题"
                     .into()
             }
-            Self::NeedsPassword => "请先输入账号密码，算出这台电脑的备份钥匙".into(),
             Self::AccountChanged => "登录的账号已变更，请重试".into(),
             Self::Disabled => "云端备份未开启".into(),
             Self::PlusRequired => "Plus 已到期，云端备份已停止".into(),
@@ -164,8 +161,6 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct Status {
     pub enabled: bool,
     pub running: bool,
-    /// Logged in before cloud backup existed, so the password must derive the key once.
-    pub needs_password: bool,
     /// The last successful backup, whether it uploaded or found nothing changed.
     pub last_backup_at: Option<i64>,
     /// The `committedAt` of the cloud's backup the user agreed to replace, until it is replaced.
@@ -218,9 +213,6 @@ pub struct Summary {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(rename = "EnableCloudBackup")]
 pub struct Enable {
-    /// For a login without a backup key.
-    #[ts(optional)]
-    pub password: Option<String>,
     /// The `committedAt` of another computer's backup the user agreed to replace.
     #[ts(optional)]
     pub replace: Option<i64>,
@@ -260,9 +252,7 @@ pub async fn status(ctx: &Context) -> Result<Status> {
     let profile = sqlx::query!(
         r#"SELECT cloud_backup AS "enabled: bool", last_backup_at, cloud_backup_replace,
             cloud_backup_failed_at,
-            cloud_backup_error AS "cloud_backup_error: Json<failure::Failure>",
-            (SELECT backup_key IS NULL FROM account WHERE token IS NOT NULL)
-                AS "needs_password: bool"
+            cloud_backup_error AS "cloud_backup_error: Json<failure::Failure>"
         FROM profile"#
     )
     .fetch_one(&ctx.db)
@@ -270,7 +260,6 @@ pub async fn status(ctx: &Context) -> Result<Status> {
     Ok(Status {
         enabled: profile.enabled,
         running: ctx.cloud_backup.running.try_lock().is_err(),
-        needs_password: profile.needs_password.unwrap_or(false),
         last_backup_at: profile.last_backup_at,
         replace: profile.cloud_backup_replace,
         failure: profile
@@ -301,18 +290,8 @@ pub async fn server(ctx: &Context, now: i64) -> Result<Server> {
 }
 
 pub async fn enable(ctx: &Context, input: Enable, now: i64) -> Result<Enabled> {
-    if let Some(password) = input.password {
-        let (account::State::LoggedIn { email, .. } | account::State::Expired { email }) =
-            account::state(&ctx.db).await?
-        else {
-            return Err(account::Error::SignedOut.into());
-        };
-        ctx.account.login(&ctx.db, &email, password, false).await?;
-    }
     let login = account::saved_login(&ctx.db).await?;
-    let Some(key) = login.backup_key else {
-        return Err(Error::NeedsPassword);
-    };
+    let key = login.backup_key;
     let status = remote(ctx, &login).await?;
     if !status.plus_until.is_some_and(|until| until > now) {
         return Err(Error::PlusRequired);
@@ -380,19 +359,19 @@ pub async fn delete(ctx: &Context) -> Result<()> {
         )
         .await?;
     // Logging out or into another account clears all of this already.
-    let key = login.backup_key.as_ref().map(|key| key.as_slice());
+    let key = login.backup_key.as_slice();
     let mut tx = ctx.db.begin().await?;
     sqlx::query!(
         r#"UPDATE profile SET cloud_backup = 0, last_backup_at = NULL, cloud_backup_commit = NULL,
             cloud_backup_replace = NULL, cloud_backup_failed_at = NULL, cloud_backup_error = NULL
-        WHERE EXISTS (SELECT 1 FROM account WHERE backup_key IS ?)"#,
+        WHERE EXISTS (SELECT 1 FROM account WHERE backup_key = ?)"#,
         key
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
         r#"DELETE FROM cloud_backup_material
-        WHERE EXISTS (SELECT 1 FROM account WHERE backup_key IS ?)"#,
+        WHERE EXISTS (SELECT 1 FROM account WHERE backup_key = ?)"#,
         key
     )
     .execute(&mut *tx)
@@ -405,7 +384,7 @@ pub async fn delete(ctx: &Context) -> Result<()> {
 pub async fn back_up(ctx: &Context, now: i64) -> Result<()> {
     let _running = ctx.cloud_backup.running.lock().await;
     let login = account::saved_login(&ctx.db).await?;
-    let key = login.backup_key.ok_or(Error::NeedsPassword)?;
+    let key = login.backup_key;
     if !enabled(&ctx.db, &key).await? {
         return Err(Error::Disabled);
     }
@@ -818,7 +797,7 @@ fn megabytes(size: u64) -> String {
 pub async fn prepare_restore(ctx: &Context, dir: &Path) -> Result<RestoreInfo> {
     let _running = ctx.cloud_backup.running.lock().await;
     let login = account::saved_login(&ctx.db).await?;
-    let key = login.backup_key.ok_or(Error::NeedsPassword)?;
+    let key = login.backup_key;
     let current = remote(ctx, &login).await?.current.ok_or(Error::NotFound)?;
     let contents = contents(ctx, &login, &key, &current.manifest).await?;
     let database = get(ctx, &login, &contents.database).await?;
@@ -920,7 +899,7 @@ pub async fn due(db: &SqlitePool, now: i64) -> Result<bool> {
             AND (last_backup_at IS NULL OR last_backup_at <= ? OR cloud_backup_failed_at IS NOT NULL)
             AND EXISTS (
                 SELECT 1 FROM account
-                WHERE token IS NOT NULL AND backup_key IS NOT NULL AND terms >= ?)
+                WHERE token IS NOT NULL AND terms >= ?)
             AS "due!: bool"
         FROM profile"#,
         day_ago,
@@ -1010,18 +989,15 @@ async fn describe(
     current: &wire::Current,
     device: Option<&str>,
 ) -> Result<Backup> {
-    let summary = match &login.backup_key {
-        Some(key) => match contents(ctx, login, key, &current.manifest).await {
-            Ok(contents) => Some(Summary {
-                device_name: contents.device_name,
-                exported_at: contents.exported_at,
-                mentor_count: contents.mentor_count,
-                email_count: contents.email_count,
-            }),
-            Err(Error::OldPassword) => None,
-            Err(e) => return Err(e),
-        },
-        None => None,
+    let summary = match contents(ctx, login, &login.backup_key, &current.manifest).await {
+        Ok(contents) => Some(Summary {
+            device_name: contents.device_name,
+            exported_at: contents.exported_at,
+            mentor_count: contents.mentor_count,
+            email_count: contents.email_count,
+        }),
+        Err(Error::OldPassword) => None,
+        Err(e) => return Err(e),
     };
     Ok(Backup {
         committed_at: current.committed_at,

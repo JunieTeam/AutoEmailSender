@@ -98,8 +98,8 @@ async fn unanswered_filter_uses_latest_sent_time_and_ignores_automatic_replies(d
     ] {
         let msg = sqlx::query(
             r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
-                message_id, sent_at, from_address, truncated)
-            VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'someone@example.com', 0)"#,
+                message_id, sent_at, from_address, truncated, received_at)
+            VALUES (1, 'INBOX', 1, ?, ?, ?, ?, 'someone@example.com', 0, 0)"#,
         )
         .bind(i as i64)
         .bind(kind)
@@ -385,22 +385,6 @@ async fn addresses_and_notes_are_found_and_follow_their_changes(db: SqlitePool) 
     };
     mentor::update(&db, id, &fields, 0).await.unwrap();
     assert_eq!(names(&db, None, Some("推荐人")).await, ["张三"]);
-}
-
-#[sqlx::test(migrator = "db::MIGRATOR")]
-async fn an_emptied_index_is_written_again(db: SqlitePool) {
-    add(&db, "张三", "北京大学", "视觉").await;
-    let trashed = add(&db, "李四", "北京大学", "视觉").await;
-    mentor::trash::trash(&db, &[trashed], 1).await.unwrap();
-    sqlx::query("INSERT INTO mentor_search (mentor_search) VALUES ('delete-all')")
-        .execute(&db)
-        .await
-        .unwrap();
-    assert!(names(&db, None, Some("北京大学")).await.is_empty());
-
-    assert_eq!(mentor::index_missing(&db).await.unwrap(), 2);
-    assert_eq!(names(&db, None, Some("北京大学")).await, ["张三"]);
-    assert_eq!(mentor::index_missing(&db).await.unwrap(), 0);
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

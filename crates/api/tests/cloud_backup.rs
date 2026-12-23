@@ -35,8 +35,8 @@ impl Setup {
         fs::create_dir(&ctx.materials).unwrap();
         fs::write(ctx.materials.join("1"), RESUME).unwrap();
         sqlx::query(
-            r#"INSERT INTO account (terms, id, email, token, backup_key)
-            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', ?)"#,
+            r#"INSERT INTO account (terms, id, email, token, backup_key, server_id)
+            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', ?, 1)"#,
         )
         .bind(KEY.as_slice())
         .execute(&ctx.db)
@@ -149,10 +149,7 @@ async fn another_computers_backup_is_replaced_only_with_consent(db: SqlitePool) 
     // A failure is tried again the next hour, not a day after the last success.
     assert!(cloud::due(&setup.ctx.db, NOW + HOUR).await.unwrap());
 
-    let enable = |replace| Enable {
-        password: None,
-        replace,
-    };
+    let enable = |replace| Enable { replace };
     let Enabled::Replace { backup } = cloud::enable(&setup.ctx, enable(None), NOW).await.unwrap()
     else {
         panic!("replacing another computer's backup needs consent");
@@ -199,22 +196,15 @@ async fn replacing_another_computers_backup_uploads_everything_once(db: SqlitePo
         let manifest = current.manifest.clone();
         state.objects.retain(|id, _| *id == manifest);
     }
-    let Enabled::Replace { backup } = cloud::enable(
-        &setup.ctx,
-        Enable {
-            password: None,
-            replace: None,
-        },
-        NOW,
-    )
-    .await
-    .unwrap() else {
+    let Enabled::Replace { backup } = cloud::enable(&setup.ctx, Enable { replace: None }, NOW)
+        .await
+        .unwrap()
+    else {
         panic!("replacing another computer's backup needs consent");
     };
     cloud::enable(
         &setup.ctx,
         Enable {
-            password: None,
             replace: Some(backup.committed_at),
         },
         NOW,
@@ -236,7 +226,6 @@ async fn replacing_another_computers_backup_uploads_everything_once(db: SqlitePo
     cloud::enable(
         &setup.ctx,
         Enable {
-            password: None,
             replace: Some(backup.committed_at),
         },
         NOW,
@@ -430,10 +419,7 @@ async fn tampered_objects_and_other_keys_cannot_restore(db: SqlitePool) {
         cloud::back_up(&setup.ctx, NOW + 1).await,
         Err(Error::OldPassword)
     ));
-    let enable = |replace| Enable {
-        password: None,
-        replace,
-    };
+    let enable = |replace| Enable { replace };
     let Enabled::Replace { backup } = cloud::enable(&setup.ctx, enable(None), NOW).await.unwrap()
     else {
         panic!("replacing a backup the key cannot read needs consent");

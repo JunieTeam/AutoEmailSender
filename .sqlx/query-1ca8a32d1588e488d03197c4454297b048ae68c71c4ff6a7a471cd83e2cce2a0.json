@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT cloud_backup AS \"enabled: bool\", last_backup_at, cloud_backup_replace,\n            cloud_backup_failed_at,\n            cloud_backup_error AS \"cloud_backup_error: Json<failure::Failure>\",\n            (SELECT backup_key IS NULL FROM account WHERE token IS NOT NULL)\n                AS \"needs_password: bool\"\n        FROM profile",
+  "query": "SELECT cloud_backup AS \"enabled: bool\", last_backup_at, cloud_backup_replace,\n            cloud_backup_failed_at,\n            cloud_backup_error AS \"cloud_backup_error: Json<failure::Failure>\"\n        FROM profile",
   "describe": {
     "columns": [
       {
@@ -57,12 +57,6 @@
             "name": "cloud_backup_error"
           }
         }
-      },
-      {
-        "name": "needs_password: bool",
-        "ordinal": 5,
-        "type_info": "Integer",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -73,9 +67,8 @@
       true,
       true,
       true,
-      true,
       true
     ]
   },
-  "hash": "10bfa91b2d4c4a846d0d5a43f122a4c88b0c530d11408bce9d031f37cdd165fd"
+  "hash": "1ca8a32d1588e488d03197c4454297b048ae68c71c4ff6a7a471cd83e2cce2a0"
 }

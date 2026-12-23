@@ -14,8 +14,8 @@ async fn background_library_expiration_notifies_account_subscribers(db: SqlitePo
     ctx.account =
         account::Client::with_address(&ctx.net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token')"#,
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(&ctx.db)
     .await
@@ -58,8 +58,8 @@ async fn signed_in(db: SqlitePool) -> (Provider, Arc<Context>) {
     ctx.account =
         account::Client::with_address(&ctx.net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token')"#,
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'test-token', 1, zeroblob(32))"#,
     )
     .execute(&ctx.db)
     .await

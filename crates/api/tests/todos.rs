@@ -205,8 +205,8 @@ async fn extracted_todos_follow_their_reply_and_manual_todos_use_creation_time(d
     for (at, uid) in [(10, 1), (20, 2)] {
         let id = sqlx::query(
             r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, sent_at,
-                from_address, truncated)
-            VALUES (1, 'INBOX', 1, ?, 'reply', ?, 'mentor@edu', 0)"#,
+                from_address, truncated, received_at)
+            VALUES (1, 'INBOX', 1, ?, 'reply', ?, 'mentor@edu', 0, 0)"#,
         )
         .bind(uid)
         .bind(at)

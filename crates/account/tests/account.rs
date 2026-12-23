@@ -36,8 +36,8 @@ async fn orders_carry_the_plus_terms_and_older_terms_stop_the_official_services(
     let net = net::Net::new(vec![]).unwrap();
     let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'plus-token')"#,
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'plus-token', 1, zeroblob(32))"#,
     )
     .execute(&db)
     .await
@@ -156,7 +156,8 @@ async fn invitation_and_redemption_send_normalized_codes_and_preserve_results(db
     let net = net::Net::new(vec![]).unwrap();
     let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        "INSERT INTO account (terms, id, email, token) VALUES ('9999-12-31', 1, 'student@qq.com', 'code-token')",
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@qq.com', 'code-token', 1, zeroblob(32))"#,
     )
     .execute(&db)
     .await
@@ -473,8 +474,8 @@ async fn deletion_rejects_an_account_replaced_while_waiting_for_login(db: Sqlite
     let net = net::Net::new(vec![]).unwrap();
     let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'first@example.invalid', 'first-token')"#,
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'first@example.invalid', 'first-token', 1, zeroblob(32))"#,
     )
     .execute(&db)
     .await
@@ -610,8 +611,8 @@ async fn a_code_added_later_asks_for_an_update_and_an_outdated_version_stops_ask
     let net = net::Net::new(vec![]).unwrap();
     let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, token)
-        VALUES ('9999-12-31', 1, 'student@example.invalid', 'a-token')"#,
+        r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'student@example.invalid', 'a-token', 1, zeroblob(32))"#,
     )
     .execute(&db)
     .await
@@ -718,8 +719,8 @@ async fn logging_into_another_account_resets_library_progress(db: SqlitePool) {
     let net = net::Net::new(vec![]).unwrap();
     let client = Client::with_address(&net, server.address.strip_suffix("/v1").unwrap().into());
     sqlx::query(
-        r#"INSERT INTO account (terms, id, email, server_id, token)
-        VALUES ('9999-12-31', 1, 'first@example.invalid', 1, 'old-token')"#,
+        r#"INSERT INTO account (terms, id, email, server_id, token, backup_key)
+        VALUES ('9999-12-31', 1, 'first@example.invalid', 1, 'old-token', zeroblob(32))"#,
     )
     .execute(&db)
     .await

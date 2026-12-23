@@ -1240,8 +1240,8 @@ async fn a_bounced_first_email_can_resend_once_even_after_a_reply(db: SqlitePool
 
     let reply = sqlx::query(
         "INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-           sent_at, from_address, truncated)
-         VALUES (1, 'INBOX', 1, 1, 'reply', '<reply@example.com>', ?, 'wangwei@gmail.com', 0)",
+           sent_at, from_address, truncated, received_at)
+         VALUES (1, 'INBOX', 1, 1, 'reply', '<reply@example.com>', ?, 'wangwei@gmail.com', 0, 0)",
     )
     .bind(T)
     .execute(&db)
@@ -1314,10 +1314,10 @@ async fn approve_reply(db: &SqlitePool) -> i64 {
     .unwrap();
     sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-            sent_at, from_address, subject, refs, body_text, truncated)
+            sent_at, from_address, subject, refs, body_text, truncated, received_at)
         VALUES (1, 'INBOX', 1, 1, 'reply', '<parent@example.edu>', 1,
             'wang@example.edu.cn', 'RE: 申请',
-            '<root@example.edu> <previous@example.edu>', '欢迎', 0)"#,
+            '<root@example.edu> <previous@example.edu>', '欢迎', 0, 0)"#,
     )
     .execute(db)
     .await
@@ -4060,8 +4060,10 @@ fn tracking_image(mail: &str) -> Option<String> {
 /// A login with Plus and `left` emails of tracking quota.
 async fn track(db: &SqlitePool, on: bool, left: i64) {
     sqlx::query(
-        "INSERT INTO account (terms, id, email, token, tracking_left, tracking_until)
-         VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', ?, 4000000000000)
+        "INSERT INTO account (terms, id, email, token, tracking_left, tracking_until,
+            server_id, backup_key)
+         VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', ?, 4000000000000,
+             1, zeroblob(32))
          ON CONFLICT (id) DO UPDATE SET tracking_left = excluded.tracking_left",
     )
     .bind(left)
@@ -4164,8 +4166,10 @@ async fn letters_waiting_for_another_account_leave_this_ones_quota_alone(db: Sql
         .unwrap();
     sqlx::raw_sql(
         r#"DELETE FROM account;
-        INSERT INTO account (terms, id, email, token, tracking_left, tracking_until)
-        VALUES ('9999-12-31', 1, 'other@example.invalid', 'other', 1, 4000000000000);
+        INSERT INTO account (terms, id, email, token, tracking_left, tracking_until,
+            server_id, backup_key)
+        VALUES ('9999-12-31', 1, 'other@example.invalid', 'other', 1, 4000000000000,
+            1, zeroblob(32));
         UPDATE profile SET email_tracking = 1;"#,
     )
     .execute(&db)

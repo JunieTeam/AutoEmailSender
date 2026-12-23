@@ -99,9 +99,9 @@ async fn previous(db: &SqlitePool, mentor: i64, external: bool, at: i64) -> Stri
         let id = sqlx::query(
             r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
                 message_id, sent_at, from_address, from_name, subject, body_text, refs,
-                truncated)
+                truncated, received_at)
             VALUES (1, 'Sent', 1, ?, 'sent', ?, ?, 'me@example.com', '林晓',
-                'RE：申请', '之前的信 <script>data</script>', '<root@example.com>', 0)"#,
+                'RE：申请', '之前的信 <script>data</script>', '<root@example.com>', 0, 0)"#,
         )
         .bind(mentor)
         .bind(&mid)
@@ -166,9 +166,9 @@ async fn follow_up_eligibility_and_concurrent_task_creation(db: SqlitePool) {
     }
     let reply = sqlx::query(
         r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, message_id,
-            sent_at, from_address, truncated)
+            sent_at, from_address, truncated, received_at)
         VALUES (1, 'INBOX', 1, 1, 'reply', '<reply@example.com>', ?, 'm1@example.com',
-            0)"#,
+            0, 0)"#,
     )
     .bind(T)
     .execute(&db)
@@ -2412,8 +2412,8 @@ async fn standalone_follow_up_admission_and_concurrent_first_or_task(db: SqliteP
             "reply" => {
                 let r = sqlx::query(
                     r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
-                        message_id, sent_at, from_address, truncated)
-                    VALUES (1, 'INBOX', 1, ?, 'reply', ?, ?, 'mentor@example.com', 0)"#,
+                        message_id, sent_at, from_address, truncated, received_at)
+                    VALUES (1, 'INBOX', 1, ?, 'reply', ?, ?, 'mentor@example.com', 0, 0)"#,
                 )
                 .bind(m)
                 .bind(format!("<reply-{m}@example.com>"))
@@ -2456,8 +2456,8 @@ async fn standalone_follow_up_admission_and_concurrent_first_or_task(db: SqliteP
                 // A newer external letter without a Message-ID must not fall back to the older email.
                 let r = sqlx::query(
                     r#"INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind,
-                        sent_at, from_address, truncated)
-                    VALUES (1, 'Sent', 1, ?, 'sent', ?, 'me@example.com', 0)"#,
+                        sent_at, from_address, truncated, received_at)
+                    VALUES (1, 'Sent', 1, ?, 'sent', ?, 'me@example.com', 0, 0)"#,
                 )
                 .bind(m)
                 .bind(T)

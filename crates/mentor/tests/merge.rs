@@ -29,8 +29,8 @@ async fn mentor(db: &SqlitePool, name: &str, emails: &[&str], university: &str) 
 async fn reply(db: &SqlitePool, mentors: &[i64], uid: i64) -> i64 {
     let id = sqlx::query(
         "INSERT INTO message (mailbox_id, folder, uidvalidity, uid, kind, sent_at, from_address,
-           truncated)
-         VALUES (1, 'INBOX', 1, ?, 'reply', ?, 'x@edu.cn', 0)",
+           truncated, received_at)
+         VALUES (1, 'INBOX', 1, ?, 'reply', ?, 'x@edu.cn', 0, 0)",
     )
     .bind(uid)
     .bind(uid)
@@ -75,8 +75,9 @@ async fn a_mentor_listed_twice_becomes_one(db: SqlitePool) {
     .await;
     exec(
         &db,
-        "INSERT INTO usage (at, model, purpose, mentor_id, input_tokens, cached_tokens, output_tokens)
-         VALUES (1, 'm', 'match', ?, 1, 0, 1)",
+        "INSERT INTO usage (at, model, purpose, mentor_id, input_tokens, cached_tokens, output_tokens,
+            took_ms)
+         VALUES (1, 'm', 'match', ?, 1, 0, 1, 1)",
         ming,
     )
     .await;

@@ -37,8 +37,8 @@ impl Setup {
             .await
             .unwrap();
         sqlx::raw_sql(
-            r#"INSERT INTO account (terms, id, email, token)
-            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token');
+            r#"INSERT INTO account (terms, id, email, token, server_id, backup_key)
+            VALUES ('9999-12-31', 1, 'student@example.invalid', 'token', 1, zeroblob(32));
             INSERT INTO mailbox (id, address, sender_name, provider, smtp_host, smtp_port,
                 smtp_security, imap_host, imap_port, imap_security, auth, secret, daily_limit,
                 min_interval_s, rotation_order, created_at)
@@ -126,8 +126,8 @@ impl Setup {
             .await
             .unwrap();
         sqlx::query(
-            r#"INSERT INTO account (terms, id, email, server_id, token)
-            VALUES ('9999-12-31', 1, ?, ?, ?)"#,
+            r#"INSERT INTO account (terms, id, email, server_id, token, backup_key)
+            VALUES ('9999-12-31', 1, ?, ?, ?, zeroblob(32))"#,
         )
         .bind(email)
         .bind(server_id)

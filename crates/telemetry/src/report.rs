@@ -102,7 +102,7 @@ fn purpose(purpose: Purpose) -> &'static str {
     }
 }
 
-/// A model failure's kind as `model` wrote it down, or "other" for one written before kinds were.
+/// A model failure's kind as `model` wrote it down.
 fn failure_kind(kind: &str) -> &'static str {
     known(kind, model::FAILURE_KINDS)
 }
@@ -429,7 +429,7 @@ async fn day_counts(
     for row in sqlx::query!(
         r#"SELECT c.provider AS "provider?", u.took_ms AS "took_ms!", count(*) AS "n!: i64"
         FROM usage u LEFT JOIN model_config c ON c.id = u.model_config_id
-        WHERE u.took_ms IS NOT NULL AND u.at + u.took_ms >= ?1 AND u.at + u.took_ms < ?2
+        WHERE u.error IS NULL AND u.at + u.took_ms >= ?1 AND u.at + u.took_ms < ?2
         GROUP BY 1, 2"#,
         start,
         end
@@ -444,7 +444,7 @@ async fn day_counts(
         );
     }
     for row in sqlx::query!(
-        r#"SELECT c.provider AS "provider?", u.failure_kind, count(*) AS "n!: i64"
+        r#"SELECT c.provider AS "provider?", u.failure_kind AS "failure_kind!", count(*) AS "n!: i64"
         FROM usage u LEFT JOIN model_config c ON c.id = u.model_config_id
         WHERE u.error IS NOT NULL AND u.at >= ?1 AND u.at < ?2
         GROUP BY 1, 2"#,
@@ -455,7 +455,7 @@ async fn day_counts(
     .await?
     {
         let provider = model_provider(row.provider.as_deref());
-        let kind = row.failure_kind.as_deref().map_or("other", failure_kind);
+        let kind = failure_kind(&row.failure_kind);
         made.add(Name::new(&["model_failed", provider, kind]), row.n);
     }
     for row in sqlx::query!(
