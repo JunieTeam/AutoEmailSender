@@ -9,22 +9,19 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+db.workspace = true
 material.workspace = true
 mentor.workspace = true
 failure.workspace = true
 model.workspace = true
-net.workspace = true
 profile.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
-tracing.workspace = true
 ts-rs.workspace = true
-
-tokio = { workspace = true, features = ["macros", "sync", "time", "rt"] }
-db.workspace = true
 
 [dev-dependencies]
 db = { workspace = true, features = ["testing"] }
+net.workspace = true
 test-fixtures = { path = "../test-fixtures" }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }

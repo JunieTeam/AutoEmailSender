@@ -22,4 +22,3 @@ ts-rs.workspace = true
 db = { workspace = true, features = ["testing"] }
 mentor.workspace = true
 test-fixtures = { path = "../test-fixtures" }
-tokio = { workspace = true, features = ["macros", "rt"] }

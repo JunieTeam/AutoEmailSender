@@ -15,4 +15,3 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 db = { workspace = true, features = ["testing"] }
-tokio = { workspace = true, features = ["macros", "rt"] }

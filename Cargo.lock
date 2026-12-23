@@ -539,7 +539,6 @@ dependencies = [
  "crawl",
  "failure",
  "matching",
- "net",
  "objc2",
  "objc2-foundation",
  "objc2-user-notifications",
@@ -3667,7 +3666,6 @@ dependencies = [
  "sqlx",
  "test-fixtures",
  "tokio",
- "tracing",
  "ts-rs",
 ]
 
@@ -3690,7 +3688,6 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
- "tracing",
  "ts-rs",
  "unicode-normalization",
 ]
@@ -4893,7 +4890,6 @@ dependencies = [
  "db",
  "serde",
  "sqlx",
- "tokio",
  "ts-rs",
 ]
 
@@ -5162,7 +5158,6 @@ version = "3.0.0-alpha.0"
 dependencies = [
  "cloud-api",
  "futures-util",
- "reqwest",
  "reqwest-websocket",
  "snow",
 ]
@@ -6351,7 +6346,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "test-fixtures",
- "tokio",
  "ts-rs",
 ]
 
@@ -7084,8 +7078,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "test-fixtures",
- "tokio",
- "tracing",
  "ts-rs",
  "uuid",
 ]
@@ -7111,7 +7103,6 @@ dependencies = [
  "profile",
  "serde",
  "sqlx",
- "tokio",
  "ts-rs",
 ]
 
