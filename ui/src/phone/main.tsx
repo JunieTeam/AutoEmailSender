@@ -11,6 +11,7 @@ import { UiError } from "@/api/call";
 import { App } from "@/app";
 import { Button } from "@/components/ui/button";
 import { refresh } from "@/query-client";
+import { router } from "@/router";
 import { listenForUiErrors } from "@/ui-errors";
 import "@/index.css";
 import { followTheme } from "@/theme";
@@ -223,7 +224,7 @@ if (!pairing) {
   mockWindows("main");
   mockIPC((command, args) => invoke(link, command, args), { shouldMockEvents: true });
   followTheme();
-  listenForUiErrors();
+  listenForUiErrors(router);
   link.connect();
   createRoot(root).render(
     <StrictMode>

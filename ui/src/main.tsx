@@ -12,7 +12,7 @@ import { listenForUiErrors } from "./ui-errors";
 // buttons.
 followTheme();
 document.documentElement.style.setProperty("--title-bar", `${titleBar}px`);
-listenForUiErrors();
+listenForUiErrors(router);
 countPages(router);
 countLook();
 // docs/ui.md#交互: the WebView's own menu (Reload, Open Link, Inspect Element) is not the app's. It
