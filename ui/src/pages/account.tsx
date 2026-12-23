@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { FailureNote } from "@/components/failure";
 import type { Tier } from "@/api/types";
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { day, time } from "@/format";
 import { LegalLink, SUPPORT_ADDRESS } from "@/legal";
 import { useNow } from "@/now";
+import { useReadOnReturn } from "@/query-client";
 import { Row, Section } from "./settings";
 
 /** Settings › 应用 › 账号和 Plus (docs/ui.md#交互). */
@@ -123,17 +124,9 @@ function PlusRow({ email, outdated }: { email: string; outdated: boolean }) {
   const [buying, setBuying] = useState<Tier | null>(null);
   const [redeeming, setRedeeming] = useState(false);
   const [redeemed, setRedeemed] = useState<number | null>(null);
-  const { refetch } = plus;
-  const { refetch: refetchItems } = items;
-  useEffect(() => {
-    // What each tier would extend Plus to moves with Plus.
-    const refresh = () => {
-      void refetch({ cancelRefetch: false });
-      if (!outdated) void refetchItems({ cancelRefetch: false });
-    };
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [refetch, refetchItems, outdated]);
+  useReadOnReturn("getPlus");
+  // What each tier would extend Plus to moves with Plus.
+  useReadOnReturn("getPlusItems");
   const until = plus.data?.plusUntil;
   const active = until != null && until > now;
   return (

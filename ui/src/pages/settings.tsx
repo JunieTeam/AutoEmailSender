@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useChildMatches, useNavigate } from "@tanstack/react-router";
 import { getVersion } from "@tauri-apps/api/app";
 import { ChevronRight, TriangleAlert } from "lucide-react";
@@ -31,6 +31,7 @@ import { BackButton } from "@/back";
 import { COMPACT, useCompact } from "@/layout";
 import { LegalLink } from "@/legal";
 import { QQ_GROUP, joinQqGroup } from "@/components/qq-group";
+import { useReadOnReturn } from "@/query-client";
 import { savedTheme, setTheme } from "@/theme";
 import { time } from "@/format";
 
@@ -452,14 +453,9 @@ export function NotificationsSection() {
 
 /** macOS lets the app show notifications only once the user allows it (docs/ui.md#后台). */
 function SystemPermission() {
-  const queryClient = useQueryClient();
   const permission = useQuery({ queryKey: ["notificationPermission"], queryFn: notificationPermission });
-  // Changed in System Settings, it is read again when the window comes back to the front.
-  useEffect(() => {
-    const read = () => void queryClient.invalidateQueries({ queryKey: ["notificationPermission"] });
-    window.addEventListener("focus", read);
-    return () => window.removeEventListener("focus", read);
-  }, [queryClient]);
+  // Changed in System Settings.
+  useReadOnReturn("notificationPermission");
   const request = useMutation({
     mutationFn: requestNotificationPermission,
   });

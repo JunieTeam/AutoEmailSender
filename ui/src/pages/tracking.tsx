@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
@@ -11,6 +11,7 @@ import { TRACKING_CAVEAT } from "@/components/tracking";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { day, sentence } from "@/format";
 import { useNow } from "@/now";
+import { useReadOnReturn } from "@/query-client";
 import { Help } from "@/components/ui/help";
 import { Section, SwitchButton, SwitchRow } from "./settings";
 import { countTelemetry } from "@/telemetry";
@@ -26,12 +27,7 @@ export function TrackingSection() {
   const onServer = usePlus(email);
   const save = useMutation({ mutationFn: (enabled: boolean) => call("setTracking", { enabled }) });
   const now = useNow();
-  const { refetch } = onServer;
-  useEffect(() => {
-    const refresh = () => void refetch({ cancelRefetch: false });
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [refetch]);
+  useReadOnReturn("getPlus");
   const outdated = useTermsOutdated();
   const data = status.data;
   // A read that failed keeps the last data, which must not stand in for it.

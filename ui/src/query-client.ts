@@ -1,4 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { isCallError } from "./api/call";
 import { desktop } from "./host";
 import { countTelemetry } from "./telemetry";
@@ -68,6 +69,18 @@ export function refresh(): Promise<void> {
       reading = undefined;
     });
   return reading;
+}
+
+/**
+ * Reads what `operation` shows again as the user comes back to the window: in the browser or the
+ * system's settings beside it, where the app's data tells nothing of it, they may have changed it.
+ */
+export function useReadOnReturn(operation: string) {
+  useEffect(() => {
+    const read = () => void queryClient.invalidateQueries({ queryKey: [operation] }, { cancelRefetch: false });
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [operation]);
 }
 
 /** How long to leave between readings for changes not made here: a phone's go over the network. */
