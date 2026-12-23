@@ -2,7 +2,7 @@
 import { type MutationState, QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { type Ref, act, createRef, useImperativeHandle } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { useAutosave } from "./autosave";
 
 type Handle = {
@@ -65,10 +65,10 @@ it("sends only the latest of the edits that came in while a save was under way",
   for (const text of ["王", "王老", "王老师", "王老师好 "]) await box.type(text);
   expect(box.sent.map((s) => s.text)).toEqual(["王"]);
   await box.answer(0);
-  expect(box.sent.map((s) => s.text)).toEqual(["王", "王老师好 "]);
-  expect(box.last()).toMatchObject({ status: "pending", variables: "王老师好 " });
+  await vi.waitFor(() => expect(box.sent.map((s) => s.text)).toEqual(["王", "王老师好 "]));
+  await vi.waitFor(() => expect(box.last()).toMatchObject({ status: "pending", variables: "王老师好 " }));
   await box.answer(1);
-  expect(box.last()).toMatchObject({ status: "success", data: "王老师好" });
+  await vi.waitFor(() => expect(box.last()).toMatchObject({ status: "success", data: "王老师好" }));
   expect(box.client.getQueryData(["text", 1])).toBe("王老师好");
 });
 
@@ -77,8 +77,8 @@ it("sends the latest edit after a save that failed, and approves only after it",
   for (const text of ["王", "王老", "王老师"]) await box.type(text);
   await box.approve("王老师");
   await box.answer(0, new Error("offline"));
-  expect(box.sent.map((s) => s.text)).toEqual(["王", "王老师"]);
+  await vi.waitFor(() => expect(box.sent.map((s) => s.text)).toEqual(["王", "王老师"]));
   expect(box.approved).toEqual([]);
   await box.answer(1);
-  expect(box.approved).toEqual(["王老师"]);
+  await vi.waitFor(() => expect(box.approved).toEqual(["王老师"]));
 });

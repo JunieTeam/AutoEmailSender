@@ -1,5 +1,7 @@
 import {
+  keepPreviousData,
   type MutationState,
+  type QueryKey,
   skipToken,
   useMutation,
   useMutationState,
@@ -127,18 +129,37 @@ export function LetterProblems({
 }
 
 /**
- * What the checks found in a letter, with what the mail domain of the address it goes to says. A
- * lookup that fails shows nothing (docs/design.md#联系) and is tried again on coming back or
- * reconnecting; one that tells is kept.
+ * What the checks before sending find in a letter, with what the mail domain of the address it goes
+ * to says. A letter is checked as each save is done, so that checks keep up with the typing as the
+ * saves do. A domain lookup that fails shows nothing (docs/design.md#联系) and is tried again on
+ * coming back or reconnecting; one that tells is kept.
  */
-export function useProblems(checked: Problem[] | undefined, address: string | undefined): Problem[] {
+export function useLetterChecks(
+  queryKey: QueryKey,
+  check: () => Promise<Problem[]>,
+  saving: boolean,
+  address: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  // What an earlier text had is of no more use.
+  const letter = { queryKey, queryFn: check, gcTime: 0 };
+  const checks = useQuery({ ...letter, enabled: !saving, placeholderData: keepPreviousData });
   const domain = useQuery({
     queryKey: ["checkMailDomain", address],
     queryFn: address ? () => call("checkMailDomain", { address }) : skipToken,
     staleTime: Infinity,
     refetchOnReconnect: true,
   });
-  return [...(checked ?? []), ...(domain.data ? [domain.data] : [])];
+  return {
+    problems: [...(checks.data ?? []), ...(domain.data ? [domain.data] : [])],
+    error: checks.error,
+    /** Stops an approval ahead of the check of what was just typed when that finds more than the user knew of. */
+    async recheck(known: Problem[]) {
+      const texts = known.map(problemText);
+      const found = await queryClient.fetchQuery({ ...letter, staleTime: Infinity });
+      if (found.some((p) => !texts.includes(problemText(p)))) throw new UiError("检查发现了新的问题，请核对后重试");
+    },
+  };
 }
 
 /** Why a new letter cannot go yet: there is no address to send it to, or no mailbox to send it from. */

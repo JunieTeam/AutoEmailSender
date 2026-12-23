@@ -1,9 +1,9 @@
-import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useImperativeHandle, useRef, useState, type Ref, type ReactNode } from "react";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
-import type { DraftEdit, Material, MentorDetail, TaskDraft, TaskSummary } from "@/api/types";
+import type { DraftEdit, Material, MentorDetail, Problem, TaskDraft, TaskSummary } from "@/api/types";
 import { waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
 import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
@@ -19,7 +19,7 @@ import {
   useUploading,
   type ComposerHandle,
   sendBlocker,
-  useProblems,
+  useLetterChecks,
 } from "@/components/letter-composer";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { Button } from "@/components/ui/button";
@@ -97,15 +97,14 @@ export function TaskLetter({
   const approving = useMutationState({ filters: { mutationKey: approveKey, status: "pending" } }).length > 0;
   const style = useQuery(callQuery("getLetterStyle"));
   const mailboxes = useQuery(callQuery("listMailboxes"));
-  const checks = useQuery({
-    queryKey: ["checkTaskDraft", letter, mentor.name, mentor.aliases],
-    queryFn: () => call("checkTaskDraft", letter),
-    enabled: last?.status !== "pending",
-    placeholderData: keepPreviousData,
-    gcTime: 0,
-  });
   const address = mentor.emails.at(0);
-  const problems = useProblems(checks.data, address);
+  const checks = useLetterChecks(
+    ["checkTaskDraft", letter, mentor.name, mentor.aliases],
+    () => call("checkTaskDraft", letter),
+    last?.status === "pending",
+    address,
+  );
+  const { problems } = checks;
   async function saved() {
     await waitForSaves(client, ["uploadLetterMaterial", mentor.id], false);
     await flush();
@@ -115,9 +114,10 @@ export function TaskLetter({
     mutationKey: approveKey,
     scope,
     onMutate: onApprove,
-    mutationFn: async (current: DraftEdit) => {
+    mutationFn: async ({ current, known }: { current: DraftEdit; known: Problem[] }) => {
       await saved();
       if (!style.data) throw new UiError("信件样式尚未加载，请稍后再试");
+      await checks.recheck(known);
       await call("approveTaskEmails", {
         taskId: task.id,
         emails: [
@@ -293,7 +293,7 @@ export function TaskLetter({
                 blocker={blocker}
                 problems={problems}
                 disabled={locked || !style.data || !mailboxes.data || !letter.subject.trim() || !letter.bodyMd.trim()}
-                onSend={() => approve.mutate(letter)}
+                onSend={() => approve.mutate({ current: letter, known: problems })}
               />
             )}
           </div>

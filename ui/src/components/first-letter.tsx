@@ -20,6 +20,7 @@ import type {
   Letter,
   Material,
   MentorDetail,
+  Problem,
   TemplateSummary,
 } from "@/api/types";
 import { useChangedElsewhere } from "@/changed-elsewhere";
@@ -33,7 +34,7 @@ import {
   useDraftSave,
   useUploading,
   sendBlocker,
-  useProblems,
+  useLetterChecks,
 } from "@/components/letter-composer";
 import { Attachments } from "@/components/attachments";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
@@ -171,27 +172,25 @@ function Composer({
   }, [answer, fills]);
   const style = useQuery(callQuery("getLetterStyle"));
   const mailboxes = useQuery(callQuery("listMailboxes"));
-  const checks = useQuery({
-    // The names too, which the check reads from the mentor, so that one edited is checked anew.
-    queryKey: ["checkFirstDraft", letter, mentor.name, mentor.aliases, mentor.contact],
-    queryFn: () => call("checkFirstDraft", letter),
-    // Checked as each save is done, so that checks keep up with the typing as the saves do.
-    enabled: last?.status !== "pending",
-    placeholderData: keepPreviousData,
-    // What an earlier text had is of no more use.
-    gcTime: 0,
-  });
   const address = mentor.emails.at(0);
-  const problems = useProblems(checks.data, address);
+  const checks = useLetterChecks(
+    // The names too, which the check reads from the mentor, so that one edited is checked anew.
+    ["checkFirstDraft", letter, mentor.name, mentor.aliases, mentor.contact],
+    () => call("checkFirstDraft", letter),
+    last?.status === "pending",
+    address,
+  );
+  const { problems } = checks;
   const approveKey = ["approveFirstEmail", mentorId];
   const approve = useMutation({
     mutationKey: approveKey,
     scope,
-    mutationFn: (e: FirstEmail) => {
+    mutationFn: async ({ email, known }: { email: FirstEmail; known: Problem[] }) => {
       const saved = queryClient.getQueryData<FirstDraft | null>(["getFirstDraft", mentorId]);
-      if (!saved || saved.subject !== e.subject.trim() || saved.bodyMd !== e.bodyMd)
+      if (!saved || saved.subject !== email.subject.trim() || saved.bodyMd !== email.bodyMd)
         throw new UiError("草稿未能保存，请修改后重试");
-      return call("approveFirstEmail", e);
+      await checks.recheck(known);
+      return call("approveFirstEmail", email);
     },
     onSuccess: async () => {
       // The correspondence takes this composer's place first, so that it does not show the draft emptied.
@@ -223,12 +222,8 @@ function Composer({
   function send(plannedAt: number | null = null) {
     if (style.data) {
       save.mutate(letter);
-      approve.mutate({
-        ...letter,
-        plannedAt,
-        html: letterHtml(letter.bodyMd, style.data),
-        text: letterText(letter.bodyMd),
-      });
+      const [html, text] = [letterHtml(letter.bodyMd, style.data), letterText(letter.bodyMd)];
+      approve.mutate({ email: { ...letter, plannedAt, html, text }, known: problems });
     }
   }
   // Only a first fill that failed holds the letter back; a later one keeps what was filled, and a

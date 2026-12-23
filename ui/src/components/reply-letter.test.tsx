@@ -14,6 +14,7 @@ import type {
   MentorDetail,
   Message,
   PlanEmail,
+  Problem,
   ReplyDraft,
   ReplyDraftEdit,
   ReplyTarget,
@@ -37,6 +38,9 @@ const remote = vi.hoisted(
     merged: boolean;
     approved: { draftId: number; replyTo: string; bodyMd: string } | null;
     saves: ReplyDraftEdit[];
+    /** Holds saves back until it resolves. */
+    saving?: Promise<void>;
+    problems?: (bodyMd: string) => Problem[];
     write?: (input: ReplyDraftEdit) => Promise<Letter>;
     check?: (draft: ReplyDraft) => Promise<FactCheck>;
     listing?: Promise<void>;
@@ -83,6 +87,7 @@ vi.mock("@/api/call", async (importOriginal) => ({
     if (op === "writeReply" && remote.write) return remote.write(input);
     if (op === "saveReplyDraft") {
       remote.saves.push(input);
+      await remote.saving;
       // As in the core, a reply emptied is no draft.
       remote.draft =
         input.bodyMd.trim() === "" && input.attachments.length === 0
@@ -102,6 +107,7 @@ vi.mock("@/api/call", async (importOriginal) => ({
         .filter((f) => input.bodyMd.includes(f.quote))
         .map((f) => ({ kind: "unsupported_claim", ...f }));
     }
+    if (op === "checkReplyDraft") return remote.problems?.(input.bodyMd) ?? [];
     if (op === "listCorrespondence") {
       await remote.listing;
       return remote.entries;
@@ -152,7 +158,6 @@ vi.mock("@/api/call", async (importOriginal) => ({
     if (
       op === "listMaterials" ||
       op === "listPlaceholders" ||
-      op === "checkReplyDraft" ||
       op === "checkFollowUpDraft" ||
       op === "checkFirstDraft" ||
       op === "listMailboxes" ||
@@ -265,6 +270,8 @@ function setup(correspondence = false) {
       await act(async () => root.unmount());
       client.clear();
       container.remove();
+      remote.saving = undefined;
+      remote.problems = undefined;
       remote.write = undefined;
       remote.check = undefined;
       remote.listing = undefined;
@@ -747,6 +754,39 @@ it("keeps a new letter begun open, with the cursor in it, when it is emptied", a
     await act(async () => view.client.invalidateQueries());
     expect(document.getElementById("first-letter-7")).toBe(body);
     expect(document.activeElement).toBe(body);
+  } finally {
+    await view.close();
+  }
+});
+
+it("asks again before sending a reply with a problem typed too late to have been shown", async () => {
+  remote.draft = {
+    factCheck: null,
+    id: 5,
+    replyTo: remote.target.messageId ?? "",
+    bodyMd: "王老师您好",
+    attachments: [],
+    target: remote.target,
+  };
+  remote.problems = (bodyMd) => (bodyMd.includes("附件") ? [{ kind: "no_attachment" }] : []);
+  let save: (() => void) | undefined;
+  remote.saving = new Promise((resolve) => {
+    save = resolve;
+  });
+  const view = setup();
+  try {
+    await view.render();
+    await vi.waitFor(() => expect(view.button("发送").disabled).toBe(false));
+    const body = view.container.querySelector<TiptapEditorHTMLElement>(".tiptap");
+    await act(async () => body?.editor?.commands.insertContentAt(1, "简历见附件。"));
+    await act(async () => view.button("发送").click());
+    await act(async () => save?.());
+    await vi.waitFor(() => expect(view.button("发送").disabled).toBe(false));
+    expect(remote.approved).toBeNull();
+    expect(view.container.textContent).toContain("正文提到附件，但尚未添加附件");
+    await act(async () => view.button("发送").click());
+    await act(async () => view.button("仍要发送").click());
+    await vi.waitFor(() => expect(remote.approved?.bodyMd).toBe("简历见附件。王老师您好"));
   } finally {
     await view.close();
   }

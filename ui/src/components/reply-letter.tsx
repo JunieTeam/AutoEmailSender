@@ -1,17 +1,17 @@
-import {
-  type MutationState,
-  keepPreviousData,
-  skipToken,
-  useMutation,
-  useMutationState,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { skipToken, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
-import type { Material, MentorDetail, ReplyDraft, ReplyDraftEdit, ReplyTarget, FollowUpDraft } from "@/api/types";
+import type {
+  Material,
+  MentorDetail,
+  Problem,
+  ReplyDraft,
+  ReplyDraftEdit,
+  ReplyTarget,
+  FollowUpDraft,
+} from "@/api/types";
 import {
   AiButton,
   FactCheckStatus,
@@ -36,7 +36,7 @@ import {
   useLastUpload,
   useUploading,
   NO_ADDRESS,
-  useProblems,
+  useLetterChecks,
 } from "@/components/letter-composer";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { usePlaceholders } from "@/components/template-dialog";
@@ -195,7 +195,7 @@ function Composer({
     setBody({ version: body.version + 1, markdown: letter.bodyMd });
   }
   const approveKey = followUpId !== null ? ["approveFollowUp", mentorId, followUpId] : ["approveReply", mentorId];
-  const approvals = useMutationState<MutationState<void, Error, ReplyDraftEdit>>({
+  const approvals = useMutationState({
     filters: { mutationKey: approveKey },
     select: (m) => m.state,
   });
@@ -268,24 +268,24 @@ function Composer({
     if (selection.version > 0) persistTarget();
   }, [selection]);
   const style = useQuery(callQuery("getLetterStyle"));
-  const checks = useQuery({
-    queryKey: [followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter, mentor.name, mentor.aliases],
-    queryFn: () => call(followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter),
-    enabled: last?.status !== "pending",
-    placeholderData: keepPreviousData,
-    gcTime: 0,
-  });
   const address = mentor.emails.at(0);
-  const problems = useProblems(checks.data, address);
+  const checks = useLetterChecks(
+    [followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter, mentor.name, mentor.aliases],
+    () => call(followUp ? "checkFollowUpDraft" : "checkReplyDraft", letter),
+    last?.status === "pending",
+    address,
+  );
+  const { problems } = checks;
   const attached = materials.filter((m) => letter.attachments.includes(m.id));
   const approve = useMutation({
     mutationKey: approveKey,
     scope,
-    mutationFn: async (current: ReplyDraftEdit) => {
+    mutationFn: async ({ current, known }: { current: ReplyDraftEdit; known: Problem[] }) => {
       const saved = queryClient.getQueryData<ReplyDraft | FollowUpDraft | null>([draftQuery, mentorId]);
       if (!saved || saved.replyTo !== current.replyTo || (saved.bodyMd ?? "") !== current.bodyMd)
         throw new UiError(`${label}未能保存，请修改正文后重试`);
       if (!style.data) throw new UiError("信件样式尚未加载，请稍后再试");
+      await checks.recheck(known);
       await call(followUp ? "approveFollowUp" : "approveReply", {
         mentorId,
         draftId: saved.id,
@@ -515,7 +515,10 @@ function Composer({
                   problems={problems}
                   blocker={blocker}
                   disabled={locked || !style.data || letter.bodyMd.trim() === "" || chosen.isLoading}
-                  onSend={() => approve.mutate({ ...letter, attachments: attached.map((m) => m.id) })}
+                  onSend={() => {
+                    const current = { ...letter, attachments: attached.map((m) => m.id) };
+                    approve.mutate({ current, known: problems });
+                  }}
                 />
               )}
             </div>
