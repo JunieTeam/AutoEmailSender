@@ -120,13 +120,18 @@ export function Candidates() {
     void navigate({ search: (old) => ({ ...old, candidate }), replace: !step });
   }
   /** Whether the user is still where `s` has them: on the same filter, page and candidate. */
-  const unmoved = (old: typeof router.state.location.search) =>
-    old.crawl === s.crawl &&
-    old.filter === s.filter &&
-    old.processed === s.processed &&
-    old.keyword === s.keyword &&
-    old.page === s.page &&
-    old.candidate === s.candidate;
+  function unmoved() {
+    const { pathname, search: at } = router.state.location;
+    return (
+      pathname === "/find" &&
+      at.crawl === s.crawl &&
+      at.filter === s.filter &&
+      at.processed === s.processed &&
+      at.keyword === s.keyword &&
+      at.page === s.page &&
+      at.candidate === s.candidate
+    );
+  }
   /**
    * Shows a page of the list as it is now, and on it the candidate `pick` chooses; unless the user
    * has turned elsewhere meanwhile, as to another page, filter or candidate, which stays.
@@ -141,9 +146,7 @@ export function Candidates() {
           turn(page - 1, (before) => before.candidates.at(-1)?.id);
           return;
         }
-        const { location } = router.state;
-        if (location.pathname === "/find" && unmoved(location.search))
-          void navigate({ search: (old) => ({ ...old, page, candidate: pick(shown) }), replace: true });
+        if (unmoved()) void navigate({ search: (old) => ({ ...old, page, candidate: pick(shown) }), replace: true });
         setTurning(false);
       },
       (e: unknown) => {
@@ -166,7 +169,14 @@ export function Candidates() {
    */
   function reviewing(id: number) {
     const index = items.findIndex((c) => c.id === id);
-    return () => turn(s.page, (shown) => (shown.candidates[index] ?? shown.candidates.at(-1))?.id);
+    return () => {
+      // Moved on already, the user may be waiting for this page again.
+      if (!unmoved()) return;
+      void client
+        // One read on its way may be from before the review.
+        .cancelQueries({ queryKey: ["listCandidates", q] })
+        .then(() => turn(s.page, (shown) => (shown.candidates[index] ?? shown.candidates.at(-1))?.id));
+    };
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {

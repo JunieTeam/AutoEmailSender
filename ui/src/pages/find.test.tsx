@@ -14,7 +14,7 @@ import type { CandidateDetail, CandidateRow, CrawlSummary, IntakePreview, ModelC
 import { ResumeCrawl } from "./crawls";
 import { FindPage } from "./find";
 import { findSearch } from "./find-search";
-import { queryClient } from "@/query-client";
+import { queryClient, refresh } from "@/query-client";
 
 // What the candidates' list shows, 50 to a page: by default one candidate named after the keyword.
 // The list for `slow.keyword`, on `slow.page` if given, waits for `slow.release`, and `slow.served`
@@ -40,13 +40,14 @@ vi.mock("@/api/call", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/call")>()),
   call: async (op: string, input: { keyword?: string; id?: number; ids?: number[]; page?: number }) => {
     if (op === "listCandidates") {
+      // As the list is when asked for, however late it comes.
+      const all = remote.list(input.keyword ?? "");
       const { slow } = remote;
       if (slow && slow.keyword === (input.keyword ?? "") && (slow.page ?? input.page) === input.page) {
         slow.until ??= new Promise((resolve) => (slow.release = resolve));
         await slow.until;
         slow.served = true;
       }
-      const all = remote.list(input.keyword ?? "");
       const start = ((input.page ?? 1) - 1) * 50;
       const candidates = all.slice(start, start + 50);
       const n = all.length;
@@ -304,6 +305,44 @@ it("goes on to the one after where the rejected one was, though the list was rea
     await act(async () => gate.release?.());
     await vi.waitFor(() => expect(name()).toBe("候选3"));
     expect(router.state.location.search).toMatchObject({ candidate: 3 });
+  });
+});
+
+it("goes on by the list as the review left it, not as one read since before gives it", async () => {
+  remote.list = () =>
+    [candidate(1, "候选甲"), candidate(2, "候选乙")].filter((c) => !remote.rejected.flat().includes(c.id));
+  await page("/find?candidate=1", async (container, router) => {
+    const name = () => container.querySelector("h2")?.textContent;
+    const reject = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "拒绝");
+    await vi.waitFor(() => expect(reject()?.disabled).toBe(false));
+    // Work in the background has the list read again.
+    const slow: NonNullable<typeof remote.slow> = { keyword: "", served: false };
+    remote.slow = slow;
+    void refresh();
+    await vi.waitFor(() => expect(slow.release).toBeDefined());
+    remote.slow = null;
+    await act(async () => reject()?.click());
+    await vi.waitFor(() => expect(remote.rejected).toEqual([[1]]));
+    await act(async () => slow.release?.());
+    await vi.waitFor(() => expect(name()).toBe("候选乙"));
+    expect(router.state.location.search).toMatchObject({ candidate: 2 });
+  });
+});
+
+it("moves on to the next page once, however often J is pressed while it is on its way", async () => {
+  remote.list = () => Array.from({ length: 52 }, (_, i) => candidate(i + 1, `候选${i + 1}`));
+  await page("/find?candidate=50", async (container, router) => {
+    const name = () => container.querySelector("h2")?.textContent;
+    await vi.waitFor(() => expect(name()).toBe("候选50"));
+    const slow: NonNullable<typeof remote.slow> = { keyword: "", page: 2, served: false };
+    remote.slow = slow;
+    for (let pressed = 0; pressed < 2; pressed++)
+      await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true })));
+    await vi.waitFor(() => expect(slow.release).toBeDefined());
+    await act(async () => slow.release?.());
+    await vi.waitFor(() => expect(name()).toBe("候选51"));
+    expect(router.state.location.search).toMatchObject({ page: 2, candidate: 51 });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 });
 

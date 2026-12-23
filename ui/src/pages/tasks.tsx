@@ -366,13 +366,22 @@ export function TaskReviewPage() {
       (list.data?.drafts ?? []).findIndex((d) => d.id === email),
     );
     const from = router.history.location.state.__TSR_key;
-    return () =>
-      turn(
-        page,
-        from,
-        (shown) => (shown.drafts.slice(index).find(awaitingReview) ?? shown.drafts.find(awaitingReview))?.id ?? email,
-        true,
-      );
+    return () => {
+      // Moved on already, the user may be waiting for this page again.
+      if (router.history.location.state.__TSR_key !== from) return;
+      void client
+        // One read on its way may be from before the approval.
+        .cancelQueries({ queryKey: ["listTaskDrafts", id, filter, page] })
+        .then(() =>
+          turn(
+            page,
+            from,
+            (shown) =>
+              (shown.drafts.slice(index).find(awaitingReview) ?? shown.drafts.find(awaitingReview))?.id ?? email,
+            true,
+          ),
+        );
+    };
   }
   function move(delta: 1 | -1) {
     if (waiting) return;
