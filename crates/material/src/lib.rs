@@ -337,8 +337,9 @@ fn extract_text(pdf: bool, data: &[u8]) -> Result<Option<String>, String> {
         }
         document.to_markdown()
     };
-    // Extractors may emit NUL for symbol fonts; SQLite text functions stop at it.
-    text.retain(|c| c != '\0');
+    // Extractors give NUL or � for what a symbol font draws: SQLite's text functions stop at the
+    // first, and neither tells the model anything.
+    text.retain(|c| !matches!(c, '\0' | char::REPLACEMENT_CHARACTER));
     Ok(tidy(&text))
 }
 

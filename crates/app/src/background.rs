@@ -20,8 +20,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let icon = tauri::include_image!("icons/32x32.png");
     let tray = TrayIconBuilder::with_id(TRAY)
-        .icon(icon)
-        .icon_as_template(cfg!(target_os = "macos"))
+        .icon_templated(icon)
         .tooltip("Auto Email Sender")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {

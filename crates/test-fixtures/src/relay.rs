@@ -91,10 +91,6 @@ impl Relay {
     clippy::unwrap_used,
     reason = "test fixture request failures must panic at their source"
 )]
-#[expect(
-    clippy::result_large_err,
-    reason = "tungstenite decides the handshake callback's type"
-)]
 async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
     let mut path = String::new();
     let mut authorization = String::new();

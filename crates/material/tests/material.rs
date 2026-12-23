@@ -122,14 +122,13 @@ async fn word_symbols_do_not_cut_off_ai_reference_text(db: SqlitePool) {
         material::for_writing(&db).await.unwrap(),
         material::for_matching(&db).await.unwrap(),
     ] {
-        assert!(references[0].text.contains("林晓 个人简历"));
-        assert!(references[0].text.contains("南京大学 计算机科学与技术"));
-        assert!(!references[0].text.contains('\0'));
+        assert_eq!(
+            references[0].text,
+            "林晓 个人简历\n\n南京大学 计算机科学与技术"
+        );
     }
     let text = material::text(&db, id).await.unwrap().unwrap().unwrap();
-    assert!(text.contains("林晓 个人简历"));
-    assert!(text.contains("南京大学 计算机科学与技术"));
-    assert!(!text.contains('\0'));
+    assert_eq!(text, "林晓 个人简历\n\n南京大学 计算机科学与技术");
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

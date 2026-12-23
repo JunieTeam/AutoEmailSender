@@ -72,7 +72,10 @@ pub async fn import_word_template(_: &Context, input: UploadedFile) -> Result<Wo
     // Parsing is slow work, and a library may panic on a damaged file.
     let html = tokio::task::spawn_blocking(move || {
         material::word_body(&data)
-            .map(|document| document.map(|body| body.to_html()))
+            // What a symbol font draws reads as �.
+            .map(|document| {
+                document.map(|body| body.to_html().replace(char::REPLACEMENT_CHARACTER, ""))
+            })
             .map_err(|error| error.to_string())
     })
     .await

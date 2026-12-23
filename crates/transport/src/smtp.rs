@@ -517,6 +517,7 @@ mod tests {
         let escaped = String::from_utf8(email.message)
             .unwrap()
             .replace("\r\n.", "\r\n..");
-        assert_eq!(*inbox.lock().unwrap(), [format!("{escaped}\r\n.\r\n")]);
+        // It ends in a line break already, which none is added to.
+        assert_eq!(*inbox.lock().unwrap(), [format!("{escaped}.\r\n")]);
     }
 }

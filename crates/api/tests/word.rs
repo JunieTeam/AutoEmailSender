@@ -63,6 +63,20 @@ async fn word_upload_returns_its_name_and_formatted_html() {
     assert!(html.contains("href=\"https://example.com/cv\""));
 }
 
+#[tokio::test]
+async fn symbols_that_cannot_be_read_do_not_come_with_the_letter() {
+    let data = include_bytes!("../../material/tests/fixtures/symbol-nul.docx");
+    let result = call(
+        &context(),
+        "importWordTemplate",
+        json!({"fileName": "申请.docx", "data": BASE64_STANDARD.encode(data)}),
+    )
+    .await
+    .unwrap();
+    let html = result["html"].as_str().unwrap();
+    assert!(html.contains("林晓 个人简历"), "{html}");
+}
+
 fn paragraph(text: &str) -> Element {
     Element::Paragraph(Paragraph {
         content: vec![InlineContent::Text(TextSpan::plain(text))],
