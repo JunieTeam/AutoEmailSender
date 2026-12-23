@@ -25,6 +25,7 @@ pub const MAX_REDIRECTS: usize = 5;
 struct SiteLimit {
     slots: Semaphore,
     next: Mutex<Instant>,
+    interval: Duration,
 }
 
 impl SiteLimit {
@@ -37,7 +38,7 @@ impl SiteLimit {
             .unwrap_or_else(|_| unreachable!("site capacity is never closed"));
         let mut next = self.next.lock().await;
         sleep_until(*next).await;
-        *next = Instant::now() + REQUEST_INTERVAL;
+        *next = Instant::now() + self.interval;
         slot
     }
 }
@@ -47,6 +48,8 @@ pub struct Fetcher {
     trusted: Client,
     untrusted: Client,
     sites: Mutex<BTreeMap<String, Arc<SiteLimit>>>,
+    /// Between the starts of two requests to a website.
+    interval: Duration,
 }
 
 #[derive(Debug)]
@@ -73,6 +76,7 @@ impl Fetcher {
             trusted: client(net.page_http_builder()),
             untrusted: client(net.untrusted_page_http_builder()),
             sites: Mutex::new(BTreeMap::new()),
+            interval: REQUEST_INTERVAL,
         }
     }
 
@@ -88,6 +92,7 @@ impl Fetcher {
             Arc::new(SiteLimit {
                 slots: Semaphore::new(2),
                 next: Mutex::new(now),
+                interval: self.interval,
             })
         });
         site.clone()
@@ -487,6 +492,7 @@ impl Fetcher {
             trusted: client(net.page_http_builder().tls_backend_preconfigured(tls)),
             untrusted: client(net.untrusted_page_http_builder()),
             sites: Mutex::new(BTreeMap::new()),
+            interval: Duration::ZERO,
         }
     }
 }

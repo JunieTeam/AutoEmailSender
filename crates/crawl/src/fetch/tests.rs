@@ -118,6 +118,7 @@ impl Server {
             trusted: client(net.page_http_builder()),
             untrusted: client(net.untrusted_page_http_builder()),
             sites: Mutex::new(BTreeMap::new()),
+            interval: REQUEST_INTERVAL,
         }
     }
 }

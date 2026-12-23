@@ -404,6 +404,7 @@ GitHub 账号受限、Actions 或 Releases 用不了时，在本机打包，只�
 
 - 打开第一个连接前，`db` 先在一个线程上调用一次 `sqlite3_initialize()`，避开 SQLite 在 ARM 上多个线程同时首次初始化的竞争：`db::open` 建池前调用；测试经由 `db::MIGRATOR`（sqlx 建测试库前会先读它）触发，自己开第一个池的测试先 `LazyLock::force(&db::MIGRATOR)`。
 - 各连接的页面缓存各自淘汰：libsqlite3-sys 编译 SQLite 时默认打开 `SQLITE_ENABLE_MEMORY_MANAGEMENT`，所有连接的页面缓存共用一个总预算和一条最久未用的队列。总数满了以后，页面被别的连接挤走的连接新读的页一用完就被丢掉，每次查询都把同一批页重新读一遍，基准里“系所未填写”的首页因此超出预算。`.cargo/config.toml` 用 `LIBSQLITE3_FLAGS` 去掉这个选项。
+- 同一处用 `SQLITE_DEFAULT_MEMSTATUS=0` 关掉 SQLite 的内存统计（没有代码读它）：开着时每次分配内存都要抢一把所有连接共用的锁，并行越多越慢，全套测试因此要多花四倍时间。
 - 迁移只往后加，已经执行过的迁移不能修改，开发版和预览版也一样；sqlx 会校验迁移内容，修改旧迁移会让已有数据库无法打开。
 - 迁移也把日志模式设成 WAL：`sqlx::test` 直接用迁移建库，这样测试和应用一样读写不互相等待。`synchronous` 是连接级的设置，迁移设不了，应用的 NORMAL 由 `db::open` 设置。
 - 升级一律经 `db::migrate`：它先关外键再跑迁移，SQLite [重建表](https://sqlite.org/lang_altertable.html#otheralter)要先关外键，事务里又关不了；这样每个迁移仍和它的版本记录在同一个事务里提交，中途断电不会留下改了一半、没记版本的库。`db::open` 在单独一个连接上调它，升级完关掉这个连接，再建开着外键的连接池；恢复备份时暂存的旧库也经它升级。`sqlx::test` 建库时外键开着，空库重建表不受影响；升级测试走 `db::open`，恢复旧备份的测试检查附件还在。
