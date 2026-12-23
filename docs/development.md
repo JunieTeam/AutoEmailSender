@@ -76,6 +76,7 @@
 - Rust 里不用 `unreachable!` 代替 `expect`（clippy 会查）：数据库、文件和别的程序来的数据不合预期就返回错误，锁中毒用 `PoisonError::into_inner` 接着用，能改写成不需要它的就改写。只有写死的正则和参数、从不关闭的信号量、同一个函数里刚建立的条件这类，才用 `#[expect(clippy::unreachable, reason = "...")]` 写明理由。`#[tauri::command]` 的宏自己会用 `unreachable!()`，所以命令只放在 `commands`、`backup` 两个模块里，在模块上写 `expect`。
 - 路径用 `std::path` 和 `node:path` 拼接。仓库脚本只写一份，用 Rust（xtask）或 Node，不成对写 `.sh` 和 `.ps1`。
 - 依赖用命令加，不手改版本号：JavaScript 用 `pnpm add`，一次性的工具用 `pnpm dlx`；Rust 用 `cargo add`。
+- 读信件的两个库停在旧版本，升级会改变已经写好的信：`marked-cjk-friendly` 0.1.3，之后的版本不再把夹在汉字中间的 `__` 当加粗，而写回时靠它区分挨在一起的加粗和斜体；`marked` 17，18 起去掉行首的空格。
 
 ## 异步和后台任务
 
@@ -157,7 +158,7 @@
   - 测试用 hash 历史，并把浏览器的后退、前进放到下一个任务里，和真实浏览器一样。
 - 启动时要回答的弹框由 `StartupQuestions` 一次挂一个：使用统计的告知、条款更新、邀请点 Star。每样启动后只问一次，后来的重读不会让它再弹。
 - 界面在 WebKit（macOS 的 WKWebView、iOS Safari）和 Chromium（Windows 的 WebView2、Android）上都要测。
-- 组件用 shadcn/ui 的 Base UI 版：`pnpm --dir ui exec shadcn add <组件>` 加到 `ui/src/components/ui`，再按 [ui.md](ui.md#样式) 改样式，只留用得上的部分；它没有的照同样的写法直接用 Base UI 写。数字框例外，在 `Input` 上自己读数：Base UI 的数字框不告诉外面它拒收和读不出数的文字，框里显示的会和值对不上。不运行 `shadcn init`：它会换掉 ui.md 定的颜色变量，还会打包字体。
+- 组件用 shadcn/ui 的 Base UI 版：`pnpm --dir ui dlx shadcn add <组件>` 加到 `ui/src/components/ui`，再按 [ui.md](ui.md#样式) 改样式，只留用得上的部分；它没有的照同样的写法直接用 Base UI 写。数字框例外，在 `Input` 上自己读数：Base UI 的数字框不告诉外面它拒收和读不出数的文字，框里显示的会和值对不上。不运行 `shadcn init`：它会换掉 ui.md 定的颜色变量，还会打包字体。
 
 ## 数据库
 

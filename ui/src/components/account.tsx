@@ -65,9 +65,10 @@ export function AccountDialog({
       else await call("resetAccountPassword", { email, code, password });
     },
     onSuccess: () => {
-      if (mode !== "reset") return onClose();
-      switchTo("login");
-      setReset(true);
+      if (mode === "reset") {
+        switchTo("login");
+        setReset(true);
+      } else onClose();
     },
     onError: (error) => {
       if (errorCode(error) === "account_deleting") setDeleting(errorMessage(error));
@@ -127,8 +128,8 @@ export function AccountDialog({
                       disabled={wait > 0 || send.isPending || email.trim() === ""}
                       onClick={() => {
                         submit.reset();
-                        if (mode === "register" && !agreed) return setUnagreed(true);
-                        send.mutate(email);
+                        if (mode === "register" && !agreed) setUnagreed(true);
+                        else send.mutate(email);
                       }}
                     >
                       {wait > 0 ? `${wait} 秒后重发` : send.isSuccess ? "重新发送" : "发送验证码"}

@@ -48,8 +48,9 @@ export function TemplateDialog({
   const importWord = useMutation({
     mutationFn: async (file: File) => {
       if (file.size > MAX_UPLOAD) throw new UiError("文件超过 20 MB，无法导入");
+      const data = await base64(file);
       const [word, { pastedMarkdown }] = await Promise.all([
-        call("importWordTemplate", { fileName: file.name, data: await base64(file) }),
+        call("importWordTemplate", { fileName: file.name, data }),
         import("@/components/letter-editor"),
       ]);
       const bodyMd = pastedMarkdown(word.html);

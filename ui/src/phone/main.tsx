@@ -114,28 +114,34 @@ class Link {
               ? "二维码已过期或已被用过，请回到电脑上重新添加这部手机"
               : "这部手机已在电脑上撤销，请重新扫码配对",
         });
-        return forget(room);
+        forget(room);
+        return;
       case CLOSE.DENIED:
         this.set({ kind: "ended", message: "电脑上未允许这部手机连接，请回到电脑上重新添加" });
-        return forget(room);
+        forget(room);
+        return;
       case CLOSE.BROKEN:
-        return this.set({
+        this.set({
           kind: "ended",
           message: "和电脑的连接出错，请刷新页面再试；仍然出错的，可在电脑上的 设置 › 关于和日志 里反馈问题",
         });
+        return;
     }
     const offline = status.code === CLOSE.OFFLINE;
     this.retry = setTimeout(() => this.connect(), offline ? LONGEST_WAIT : this.wait);
     this.wait = Math.min(this.wait * 2, LONGEST_WAIT);
-    if (this.view.kind === "ready") return this.set({ kind: "ready", connected: false });
-    this.set({
-      kind: "waiting",
-      message: offline
-        ? "电脑上的应用未连接：请确认它已打开、已登录、能联网"
-        : status.code === CLOSE.FULL
-          ? "这台电脑同时连接的手机过多，稍后自动重试"
-          : "无法连接服务器，正在重试…",
-    });
+    this.set(
+      this.view.kind === "ready"
+        ? { kind: "ready", connected: false }
+        : {
+            kind: "waiting",
+            message: offline
+              ? "电脑上的应用未连接：请确认它已打开、已登录、能联网"
+              : status.code === CLOSE.FULL
+                ? "这台电脑同时连接的手机过多，稍后自动重试"
+                : "无法连接服务器，正在重试…",
+          },
+    );
   }
 }
 

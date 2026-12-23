@@ -348,7 +348,10 @@ export function TaskReviewPage() {
         queryFn: () => call("listTaskDrafts", { taskId: id, filter, page: to }),
       })
       .then((shown) => {
-        if (back && shown.drafts.length === 0 && to > 1) return turn(to - 1, from, pick, back);
+        if (back && shown.drafts.length === 0 && to > 1) {
+          turn(to - 1, from, pick, back);
+          return;
+        }
         const email = pick(shown);
         if (email !== undefined && router.history.location.state.__TSR_key === from)
           void navigate({ search: (s) => ({ ...s, page: to > 1 ? to : undefined, email }), replace: true });
