@@ -5,7 +5,9 @@
 use std::io;
 use std::time::Duration;
 
-use async_imap::imap_proto::{AttributeValue, MailboxDatum, Response, ResponseCode, Status};
+use async_imap::imap_proto::{
+    AttributeValue, MailboxDatum, Outcome, Response, ResponseCode, Status,
+};
 use async_imap::types::NameAttribute;
 use async_imap::{Client, Session};
 use tokio::net::TcpStream;
@@ -83,15 +85,11 @@ impl Imap {
     pub async fn sent_folder(&mut self) -> Result<Option<String>, MailError> {
         let mut folders: Vec<(String, bool)> = Vec::new();
         self.command("LIST \"\" *", |response| {
-            if let Response::MailboxData(MailboxDatum::List {
-                name_attributes,
-                name,
-                ..
-            }) = response
-                && !name.contains(['\r', '\n'])
+            if let Response::MailboxData(MailboxDatum::List(folder)) = response
+                && !folder.name.contains(['\r', '\n'])
             {
-                let sent = name_attributes.contains(&NameAttribute::Sent);
-                folders.push((name.to_string(), sent));
+                let sent = folder.name_attributes.contains(&NameAttribute::Sent);
+                folders.push((folder.name.to_string(), sent));
             }
         })
         .await?;
@@ -113,8 +111,11 @@ impl Imap {
             |response| match response {
                 Response::Data {
                     status: Status::Ok,
-                    code: Some(ResponseCode::UidValidity(v)),
-                    ..
+                    outcome:
+                        Outcome {
+                            code: Some(ResponseCode::UidValidity(v)),
+                            ..
+                        },
                 } => uidvalidity = Some(*v),
                 Response::MailboxData(MailboxDatum::Exists(n)) => exists = *n,
                 _ => {}
@@ -299,13 +300,16 @@ impl Imap {
                     Response::Done {
                         tag: done,
                         status,
-                        information,
-                        ..
+                        outcome,
                     } if *done == tag => {
                         return match status {
                             Status::Ok => Ok(()),
                             _ => Err(MailError::Refused {
-                                reply: information.as_deref().unwrap_or_default().to_owned(),
+                                reply: outcome
+                                    .information
+                                    .as_deref()
+                                    .unwrap_or_default()
+                                    .to_owned(),
                                 smtp_code: None,
                             }),
                         };

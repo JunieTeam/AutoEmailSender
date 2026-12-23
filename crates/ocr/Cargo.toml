@@ -10,5 +10,5 @@ workspace = true
 
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
-rten = { version = "0.27", default-features = false, features = ["onnx_format"] }
-rten-tensor = "0.27"
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
