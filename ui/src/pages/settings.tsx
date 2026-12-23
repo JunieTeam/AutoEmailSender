@@ -310,7 +310,7 @@ function ComputerSide() {
 
 const TELEMETRY = "发送匿名使用统计";
 
-/** The switch for the anonymous usage statistics, and what they send (docs/ui.md#设置). */
+/** The switch for the anonymous usage statistics, and what they send (docs/ui.md#交互). */
 function TelemetryRow() {
   const status = useQuery(callQuery("getTelemetry"));
   const save = useMutation({

@@ -356,7 +356,7 @@ export function TaskReviewPage() {
       .catch((e: unknown) => setError(failureOf(e)));
   }
   /**
-   * docs/ui.md#任务: notes where the letter stands as the user approves it, since the list may be
+   * docs/ui.md#交互: notes where the letter stands as the user approves it, since the list may be
    * read again before the approval returns. Once approved, the next letter waiting for review from
    * that place on, else the first one on the page; with none left, this one stays.
    */

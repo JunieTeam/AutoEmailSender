@@ -40,7 +40,7 @@ export const PAGE = { input: 2800, output: 200 };
 export const PAGE_TOKENS = PAGE.input + PAGE.output;
 
 /**
- * docs/ui.md#找导师: a crawl by the school and college it found, else by where it started; an Agent's
+ * docs/ui.md#交互: a crawl by the school and college it found, else by where it started; an Agent's
  * submission by its school. Short enough for a menu or a line.
  */
 export function crawlName(c: Pick<CrawlOption, "kind" | "url" | "university" | "school">): string {
@@ -155,7 +155,7 @@ export function Crawls() {
   );
 }
 
-/** docs/ui.md#找导师: a crawl's state, and while it reads profiles or fills candidates in, how far it has got. */
+/** docs/ui.md#交互: a crawl's state, and while it reads profiles or fills candidates in, how far it has got. */
 function CrawlStatus({ crawl: c, className }: { crawl: CrawlSummary; className?: string }) {
   const [name, tone] = STAGES[c.stage];
   const label =
@@ -233,7 +233,7 @@ export function ResumeCrawl({
   );
 }
 
-/** docs/ui.md#找导师: what can be done with a crawl now; its row offers only the next step, its details all. */
+/** docs/ui.md#交互: what can be done with a crawl now; its row offers only the next step, its details all. */
 function CrawlActions({ crawl: c, row = false }: { crawl: CrawlSummary; row?: boolean }) {
   const navigate = useNavigate({ from: "/find" });
   const mutation = useMutation({
@@ -289,7 +289,7 @@ function CrawlActions({ crawl: c, row = false }: { crawl: CrawlSummary; row?: bo
   );
 }
 
-/** docs/ui.md#找导师: all about one crawl, opened from its row as a step that going back closes. */
+/** docs/ui.md#交互: all about one crawl, opened from its row as a step that going back closes. */
 function CrawlDialog({ id }: { id: number }) {
   const navigate = useNavigate({ from: "/find" });
   const [editing, setEditing] = useState(false);

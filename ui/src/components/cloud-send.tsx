@@ -18,7 +18,7 @@ import { fileSize, sentence } from "@/format";
 import { FailureDetails, FailureNote } from "@/components/failure";
 import { countTelemetry } from "@/telemetry";
 
-// docs/ui.md#任务: handing scheduled first emails to the official server, which sends them while the
+// docs/ui.md#交互: handing scheduled first emails to the official server, which sends them while the
 // computer is off.
 
 const BLOCKED: Record<CloudSendBlocked, string> = {

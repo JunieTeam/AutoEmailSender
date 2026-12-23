@@ -12,7 +12,7 @@ import { LegalLink, SUPPORT_ADDRESS } from "@/legal";
 import { QQ_GROUP } from "@/components/qq-group";
 import { countTelemetry } from "@/telemetry";
 
-// Plus and tracking packs are paid for in the browser through the payment service (docs/design.md#Plus).
+// Plus and tracking packs are paid for in the browser through the payment service (docs/design.md#账号服务端和-plus).
 
 export const REFUNDED = "该账号已办理过无理由退款，不能再购买 Plus 和额度包。依法应退的退款不在此列。";
 

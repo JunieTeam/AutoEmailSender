@@ -93,7 +93,7 @@ export function Shell() {
     else localStorage.removeItem("sidebar");
     setCollapsed(to);
   };
-  // docs/ui.md#快捷键: ⌘K (Ctrl+K on Windows) searches mentors from anywhere.
+  // docs/ui.md#交互: ⌘K (Ctrl+K on Windows) searches mentors from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e[SEARCH_KEY] || e.key.toLowerCase() !== "k" || e.defaultPrevented) return;

@@ -6,7 +6,7 @@ import { day, time } from "@/format";
 export const TRACKING_CAVEAT =
   "结果只作参考：有的邮箱默认不显示图片，打开了也记录不到；有的会自动加载图片（比如苹果“邮件”的“保护邮件活动”），未打开也会记为打开；你在自己邮箱的“已发送”里打开这封也会记一次；追踪图片还可能略微增加进垃圾箱的概率。";
 
-/** How a sent letter's tracking stands (docs/ui.md#往来); nothing until the server has it. */
+/** How a sent letter's tracking stands (docs/ui.md#交互); nothing until the server has it. */
 export function TrackingNote({ tracking: t }: { tracking: EmailTracking }) {
   if (t.state === "pending") return null;
   if (t.state !== "tracked") return <p className="text-sm text-muted-foreground">未追踪：{UNTRACKED[t.state]}</p>;
