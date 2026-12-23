@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useChildMatches, useNavigate } from "@tanstack/react-router";
 import { getVersion } from "@tauri-apps/api/app";
 import { ChevronRight, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   autostartEnabled,
   checkUpdate,
@@ -22,12 +22,12 @@ import { FailureNote } from "@/components/failure";
 import { FeedbackDialog } from "@/components/feedback";
 import { ModelAction } from "@/components/ai-writing";
 import { UpdateDialog, useUpdate } from "@/components/update";
+import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { Help } from "@/components/ui/help";
 import { Segments } from "@/components/ui/segments";
 import { desktop } from "@/host";
-import { BackButton } from "@/back";
 import { COMPACT, useCompact } from "@/layout";
 import { LegalLink } from "@/legal";
 import { QQ_GROUP, joinQqGroup } from "@/components/qq-group";
@@ -35,7 +35,7 @@ import { useReadOnReturn } from "@/query-client";
 import { savedTheme, setTheme } from "@/theme";
 import { time } from "@/format";
 
-// docs/ui.md#页面: sections in groups; only the ones that exist so far.
+// docs/ui.md#页面: sections in groups.
 const GROUPS = [
   {
     label: "个人",
@@ -87,16 +87,21 @@ export function SettingsPage() {
     compact.addEventListener("change", openFirst);
     return () => compact.removeEventListener("change", openFirst);
   }, [open, navigate]);
+  // A section opened from elsewhere may be far down the list.
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    list.current?.querySelector(`a[href$="${section}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [section]);
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)] compact:grid-cols-1">
       {/* Taller than the window, the list scrolls rather than squeeze its rows. */}
-      <nav className={`flex flex-col gap-5 overflow-y-auto px-3 py-6 [&>*]:shrink-0 ${open ? "compact:hidden" : ""}`}>
-        <div className="hidden items-center gap-1 px-3 compact:flex">
-          <BackButton
-            up={() => void navigate({ to: "/more", replace: true })}
-            className="-ml-2 hidden phone:inline-flex"
-          />
-          <h1 className="text-[22px] font-semibold">设置</h1>
+      <nav
+        ref={list}
+        aria-label="设置"
+        className={`flex flex-col gap-5 overflow-y-auto px-3 py-5 compact:px-4 phone:px-1 phone:pt-3 [&>*]:shrink-0 ${open ? "compact:hidden" : ""}`}
+      >
+        <div className="hidden px-3 compact:block">
+          <PageTitle up={() => void navigate({ to: "/more", replace: true })}>设置</PageTitle>
         </div>
         {/* docs/ui.md#页面: the first-run guide, at hand after it is done or skipped. */}
         <Link to="/welcome" className="flex h-10 items-center justify-between rounded-md px-3 hover:bg-muted">
@@ -141,14 +146,10 @@ export function SettingsPage() {
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   const navigate = useNavigate();
   return (
-    <section className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-8 py-6 phone:px-4 phone:py-3">
-      <header className="flex items-center gap-1">
-        <BackButton
-          up={() => void navigate({ to: "/settings", replace: true })}
-          className="-ml-2 hidden compact:inline-flex"
-        />
-        <h1 className="text-2xl font-semibold phone:text-[22px]">{title}</h1>
-      </header>
+    <section className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-7 py-5 phone:px-4 phone:py-3">
+      <PageTitle up={() => void navigate({ to: "/settings", replace: true })} back="compact">
+        {title}
+      </PageTitle>
       {children}
     </section>
   );
@@ -392,7 +393,11 @@ function TelemetryReports({ last, next }: TelemetryStatus) {
 
 function TelemetryReport({ body }: { body: string }) {
   return (
-    <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere select-text">
+    // Taller than it shows, it scrolls by the keyboard too.
+    <pre
+      tabIndex={0}
+      className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere select-text"
+    >
       {body}
     </pre>
   );
@@ -586,7 +591,7 @@ export function SwitchButton({
       aria-checked={checked}
       disabled={disabled}
       onClick={onClick}
-      className="group flex h-6 w-10 shrink-0 items-center rounded-full bg-input p-0.5 aria-checked:bg-primary disabled:opacity-50"
+      className="group tap relative flex h-6 w-10 shrink-0 items-center rounded-full bg-input p-0.5 aria-checked:bg-primary disabled:opacity-50"
     >
       <span className="size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4" />
     </button>

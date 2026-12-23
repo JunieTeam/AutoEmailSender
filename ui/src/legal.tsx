@@ -60,7 +60,7 @@ export function LegalLink({ legal }: { legal: Legal }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="text-brand-text hover:underline" onClick={() => setOpen(true)}>
+      <button type="button" className="link" onClick={() => setOpen(true)}>
         《{LEGAL[legal].title}》
       </button>
       {open && <LegalDialog legal={legal} onClose={() => setOpen(false)} />}

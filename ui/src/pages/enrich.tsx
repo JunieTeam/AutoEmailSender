@@ -93,12 +93,7 @@ export function EnrichMentorsDialog({ ids, onClose }: { ids: number[]; onClose: 
           {started.crawlId === null ? "无需要补全的导师" : `已开始补全 ${started.ids.length} 位`}
           <SkippedEnrich plan={started} />
           {started.crawlId !== null && (
-            <Link
-              to="/find"
-              search={findSearch({ crawl: started.crawlId })}
-              className="ml-2 text-brand-text"
-              onClick={onClose}
-            >
+            <Link to="/find" search={findSearch({ crawl: started.crawlId })} className="ml-2 link" onClick={onClose}>
               去审核
             </Link>
           )}

@@ -219,11 +219,7 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
                           <li key={s}>{s}</li>
                         ))}
                       </ol>
-                      <button
-                        type="button"
-                        className="mt-2 text-brand-text hover:underline"
-                        onClick={() => void openUrl(setup.url)}
-                      >
+                      <button type="button" className="mt-2 link" onClick={() => void openUrl(setup.url)}>
                         打开网页
                       </button>
                     </div>

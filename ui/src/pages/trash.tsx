@@ -1,13 +1,13 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { BackButton } from "@/back";
 import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { BatchBar, Confirm } from "@/components/batch-bar";
 import { MentorTable, Pager, pageParam, useLastPage } from "@/components/mentor-table";
 import { Loading } from "@/components/loading";
 import { Notice } from "@/components/notice";
+import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { useKeptScroll } from "@/kept-scroll";
 
@@ -39,20 +39,20 @@ export function TrashPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 px-5 pt-5 pb-4 phone:px-3 phone:pt-3">
-        <BackButton up={() => void navigate({ to: "/mentors", replace: true })} />
-        <div>
-          <h1 className="text-2xl font-semibold phone:text-[22px]">回收站</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {query.data ? `共 ${query.data.total.toLocaleString()} 位` : " "}
-          </p>
-        </div>
+      <header className="px-7 pt-5 pb-4 phone:px-4 phone:pt-3">
+        <PageTitle
+          up={() => void navigate({ to: "/mentors", replace: true })}
+          back="always"
+          note={query.data ? `共 ${query.data.total.toLocaleString()} 位` : " "}
+        >
+          回收站
+        </PageTitle>
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scroller}
-          className={`@container min-h-0 flex-1 overflow-y-auto px-4 phone:px-1.5 ${selected.size > 0 ? "pb-20" : ""}`}
+          className={`@container min-h-0 flex-1 overflow-y-auto px-4 phone:px-1 ${selected.size > 0 ? "pb-20" : ""}`}
         >
           {query.isError ? (
             <Notice title="回收站未能加载" failure={failureOf(query.error)} />

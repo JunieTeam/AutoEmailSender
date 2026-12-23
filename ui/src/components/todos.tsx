@@ -110,7 +110,7 @@ export function TodoItem({ todo, readOnly, now }: { todo: Todo; readOnly: boolea
           type="button"
           disabled={readOnly}
           onClick={() => setEditing(true)}
-          className={`w-full text-left wrap-anywhere ${todo.done ? "text-faint line-through" : ""}`}
+          className={`w-full text-left wrap-anywhere ${todo.done ? "text-muted-foreground line-through" : ""}`}
         >
           {todo.text}
         </button>

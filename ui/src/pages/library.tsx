@@ -130,7 +130,8 @@ function Library() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`flex w-64 shrink-0 flex-col gap-2 overflow-y-auto pr-2 pb-6 pl-6 compact:w-full compact:px-6 phone:px-4 [&>*]:shrink-0 ${picking ? "" : "compact:hidden"}`}
+          aria-label="选择学校"
+          className={`flex w-64 shrink-0 flex-col gap-2 overflow-y-auto pr-2 pb-6 pl-7 compact:w-full compact:px-7 phone:px-4 [&>*]:shrink-0 ${picking ? "" : "compact:hidden"}`}
         >
           {orgs.error ? (
             <Retry error={orgs.error} onRetry={() => void orgs.refetch()} />
@@ -139,7 +140,7 @@ function Library() {
           )}
         </aside>
         <section className={`flex min-w-0 flex-1 flex-col ${picking ? "compact:hidden" : ""}`}>
-          <div className="flex shrink-0 flex-wrap items-center gap-3 px-6 pb-3 phone:px-4">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 px-7 pb-3 phone:px-4">
             <Button variant="ghost" className="hidden px-2 compact:inline-flex" onClick={() => setPicking(true)}>
               <ChevronLeft strokeWidth={1.6} />
               {path.at(-1)?.name ?? "全部学校"}
@@ -158,14 +159,14 @@ function Library() {
               <span className="text-sm text-muted-foreground">共 {list.data.total.toLocaleString()} 位</span>
             )}
           </div>
-          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 phone:px-4">
+          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-7 pb-6 phone:px-4">
             {added && (
               <p
                 role="status"
                 className="mb-3 flex flex-wrap items-center gap-x-3 rounded-md bg-muted px-3 py-2 text-sm"
               >
                 {addedMessage(added)}
-                <Link to="/mentors" className="text-brand-text">
+                <Link to="/mentors" className="link">
                   去导师列表
                 </Link>
               </p>
@@ -182,7 +183,7 @@ function Library() {
               </div>
             )}
             {items.length > 0 && (
-              <div className="@container">
+              <div className="@container -mx-3">
                 <div className={`${COLUMNS} px-3 pb-1 text-sm text-muted-foreground @max-[560px]:flex`}>
                   <label className="flex items-center gap-3">
                     <Checkbox
@@ -230,13 +231,13 @@ function Library() {
                 />
               </div>
             )}
-            <p className="mt-6 text-xs text-faint">
+            <p className="mt-6 text-xs text-muted-foreground">
               服务器会记下你添加过哪些导师，用来计算每天的数量和推送资料更新；你的标签、备注、往来和匹配结果不会上传
             </p>
           </div>
         </section>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-6 py-3 text-sm phone:px-4">
+      <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-7 py-3 text-sm phone:px-4">
         <span>已选 {selected.size} 位</span>
         {selected.size > 0 && (
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>

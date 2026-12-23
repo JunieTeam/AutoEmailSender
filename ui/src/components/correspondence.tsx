@@ -435,7 +435,7 @@ function Seen({
     return (
       <button
         type="button"
-        className="max-w-[88%] self-start truncate rounded-md px-1 text-left text-sm text-faint hover:text-muted-foreground"
+        className="max-w-[88%] self-start truncate rounded-md px-1 text-left text-sm text-muted-foreground hover:text-foreground"
         onClick={() => setOpened(true)}
       >
         {m.subject && AUTOMATIC.test(m.subject) ? m.subject : `自动回复${m.subject ? `：${m.subject}` : ""}`}
@@ -469,7 +469,7 @@ function Seen({
         )}
       </div>
       <div className={`flex max-w-[min(42rem,88%)] items-center gap-1.5 text-sm ${mine ? "text-right" : ""}`}>
-        {fresh && <span className="size-2 shrink-0 rounded-full bg-unread" aria-label="新回信" />}
+        {fresh && <span role="img" aria-label="新回信" className="size-2 shrink-0 rounded-full bg-unread" />}
         <span className="text-muted-foreground">
           {day(m.sentAt)} {time(m.sentAt)}
           {mine ? " 在别处发出" : from}
@@ -497,7 +497,7 @@ function Seen({
         <AiFailed messageId={m.id} reason={m.marking.reason} retry="retryReplyOutcome" label="AI 未能标出" />
       )}
       {m.kind === "reply" && m.todoExtraction?.state === "extracting" && !mentor.trashed && (
-        <p className="text-sm text-faint">AI 正在找回信里要你做的事…</p>
+        <p className="text-sm text-muted-foreground">AI 正在找回信里要你做的事…</p>
       )}
       {m.kind === "reply" && m.todoExtraction?.state === "failed" && !mentor.trashed && (
         <AiFailed messageId={m.id} reason={m.todoExtraction.reason} retry="retryReplyTodos" label="AI 未能提取待办" />
@@ -541,7 +541,11 @@ function ReplyOutcomeMenu({
         <PopoverTrigger
           render={
             outcome ? (
-              <button type="button" aria-label={`回信结果：${OUTCOMES[outcome]}，点击修改`} className="flex" />
+              <button
+                type="button"
+                aria-label={`回信结果：${OUTCOMES[outcome]}，点击修改`}
+                className="tap relative flex"
+              />
             ) : (
               <Button variant={marking ? "ghost" : "quiet"} size="sm" />
             )
@@ -622,7 +626,7 @@ function Text({ text }: { text: string }) {
     <div className="leading-relaxed break-words whitespace-pre-wrap" onClick={openLinks}>
       {parts.map((part, i) =>
         i % 2 === 1 ? (
-          <a key={i} href={part.startsWith("www.") ? `https://${part}` : part} className="text-brand-text underline">
+          <a key={i} href={part.startsWith("www.") ? `https://${part}` : part} className="link">
             {part}
           </a>
         ) : (

@@ -24,7 +24,7 @@ export function placeOf(a: Affiliation): string {
 }
 
 export function Missing({ children }: { children: string }) {
-  return <span className="text-faint">{children}</span>;
+  return <span className="text-muted-foreground">{children}</span>;
 }
 
 const STATUS_STYLE: Record<ContactStatus, [string, Tone]> = {
@@ -53,7 +53,7 @@ export function ContactLabel({
       <StatusLabel tone={tone} label={label} />
       {contact.status === "contacted" && contact.opened && <span className="text-muted-foreground">已打开</span>}
       {contact.status === "replied" && contact.unread && (
-        <span className="size-2 shrink-0 rounded-full bg-unread" aria-label="有新回信" />
+        <span role="img" aria-label="有新回信" className="size-2 shrink-0 rounded-full bg-unread" />
       )}
       {outcome && <OutcomeChip outcome={outcome} />}
     </div>
@@ -145,7 +145,7 @@ export function ExternalLink({ url }: { url: string }) {
   return (
     <a
       href={href}
-      className="text-brand-text hover:underline"
+      className="link"
       onClick={(e) => {
         e.preventDefault();
         void openUrl(href);

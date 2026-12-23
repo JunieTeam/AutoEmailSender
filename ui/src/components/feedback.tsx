@@ -173,7 +173,11 @@ function LogText({ taken }: { taken: number }) {
   });
   if (log.error) return <FailureNote className="text-destructive" failure={failureOf(log.error)} />;
   return (
-    <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">
+    // Taller than it shows, it scrolls by the keyboard too.
+    <pre
+      tabIndex={0}
+      className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere"
+    >
       {log.data ?? "正在读取…"}
     </pre>
   );

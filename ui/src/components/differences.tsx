@@ -160,7 +160,7 @@ function DifferenceGroup<T extends Compared<string>>({
                     type="button"
                     aria-pressed={take.some((choice) => sameDifference(choice, d)) === incoming}
                     onClick={() => onOne(d, incoming)}
-                    className="min-w-0 rounded-md border border-border p-3 text-left break-words whitespace-pre-wrap aria-pressed:border-brand aria-pressed:bg-selected"
+                    className="min-w-0 rounded-md border border-border p-3 text-left break-words whitespace-pre-wrap aria-pressed:border-primary aria-pressed:bg-selected"
                   >
                     <span className="mb-1 block text-xs text-muted-foreground">
                       {incoming ? `${source}的` : "本地的"}

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BackButton } from "@/back";
 import { cn } from "cn";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -22,12 +21,15 @@ import { Pager, useLastPage } from "@/components/mentor-table";
 import { crawlName } from "@/pages/crawls";
 import { findSearch } from "@/pages/find-search";
 import { isPurpose, PURPOSES } from "@/pages/stats-search";
+import { PageTitle } from "@/components/page-title";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { PillSelect } from "@/components/ui/pill";
 import { useKeptScroll } from "@/kept-scroll";
 import { mentorSearch } from "@/pages/mentors";
 import { Segments } from "@/components/ui/segments";
 import { Tooltip } from "@/components/ui/tooltip";
+import { BigNumber } from "@/components/ui/big-number";
+import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/loading";
 import { day, money, time } from "@/format";
 
@@ -102,13 +104,9 @@ export function StatsPage() {
   );
   return (
     <div ref={scroller} className="@container flex-1 overflow-y-auto">
-      <header className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-4 gap-y-3 px-7 pt-6 pb-2 phone:px-4 phone:pt-3.5">
-        <div className="flex grow items-center gap-1">
-          <BackButton
-            up={() => void navigate({ to: "/more", replace: true })}
-            className="-ml-2 hidden phone:inline-flex"
-          />
-          <h1 className="text-2xl font-semibold phone:text-[22px]">统计</h1>
+      <header className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-4 gap-y-3 px-7 pt-5 pb-2 phone:px-4 phone:pt-3">
+        <div className="grow">
+          <PageTitle up={() => void navigate({ to: "/more", replace: true })}>统计</PageTitle>
         </div>
         <Segments
           label="时间范围"
@@ -199,7 +197,7 @@ function Contact({
     return (
       <Empty>
         这段时间尚未发出邮件。可到
-        <Link to="/tasks" className="mx-1 text-brand-text hover:underline">
+        <Link to="/tasks" className="mx-1 link">
           任务
         </Link>
         里写首封。
@@ -289,10 +287,7 @@ function Figure({
   return (
     <div className="border-l border-border px-5 first:border-l-0 @max-[640px]:nth-3:border-l-0">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-[28px] leading-9 font-semibold">
-        {value}
-        {unit && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}
-      </p>
+      <BigNumber value={value} unit={unit} />
       <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
     </div>
   );
@@ -307,9 +302,9 @@ function TrendView({ trend, monthly }: { trend: Trend[]; monthly: boolean }) {
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h3 className="grow font-medium">{title}</h3>
         <Legend series={TREND} />
-        <button className="text-sm text-brand-text hover:underline" onClick={() => setTable(!table)}>
+        <Button variant="ghost" size="sm" onClick={() => setTable(!table)}>
           {table ? "显示图表" : "显示表格"}
-        </button>
+        </Button>
       </div>
       {table ? (
         <div className="max-h-72 overflow-y-auto">
@@ -352,7 +347,7 @@ function Mentors({ overview: o }: { overview: MentorOverview }) {
     return (
       <Empty>
         尚无导师，可去
-        <Link to="/find" search={findSearch({})} className="mx-1 text-brand-text hover:underline">
+        <Link to="/find" search={findSearch({})} className="mx-1 link">
           找导师
         </Link>
         整理或添加
@@ -393,11 +388,7 @@ function Mentors({ overview: o }: { overview: MentorOverview }) {
             label,
             value,
             after: value < o.total && (
-              <Link
-                to="/mentors"
-                search={mentorSearch({ missing })}
-                className="text-brand-text tabular-nums hover:underline"
-              >
+              <Link to="/mentors" search={mentorSearch({ missing })} className="tap relative link tabular-nums">
                 缺 {o.total - value} 位
               </Link>
             ),
@@ -646,7 +637,7 @@ function Subject({ call: c, crawls }: { call: ModelCall; crawls: ReadonlyMap<num
   if (c.mentor)
     return (
       <Tooltip content={c.mentor.name}>
-        <Link to="/mentors/$mentorId" params={{ mentorId: c.mentor.id }} className="text-brand-text hover:underline">
+        <Link to="/mentors/$mentorId" params={{ mentorId: c.mentor.id }} className="link">
           {c.mentor.name}
         </Link>
       </Tooltip>
@@ -654,11 +645,7 @@ function Subject({ call: c, crawls }: { call: ModelCall; crawls: ReadonlyMap<num
   const crawl = c.crawlId === null ? undefined : crawls.get(c.crawlId);
   return crawl === undefined || c.crawlId === null ? null : (
     <Tooltip content={crawl}>
-      <Link
-        to="/find"
-        search={findSearch({ tab: "crawl", detail: c.crawlId })}
-        className="text-brand-text hover:underline"
-      >
+      <Link to="/find" search={findSearch({ tab: "crawl", detail: c.crawlId })} className="link">
         {crawl}
       </Link>
     </Tooltip>

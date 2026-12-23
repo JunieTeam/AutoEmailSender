@@ -22,6 +22,7 @@ import { errorMessage } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { startupFailure } from "@/api/app";
 import type { MatchFinished, DraftsFinished, CrawlFinished } from "@/api/types";
+import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
@@ -144,6 +145,7 @@ export function Shell() {
     <div className="relative flex h-dvh phone:flex-col phone:pt-(--title-bar)" {...dragsWindow()}>
       <SidebarToggle collapsed={collapsed} onClick={() => collapse(!collapsed)} />
       <aside
+        aria-label="侧边栏"
         className={cn(
           "flex shrink-0 flex-col overflow-hidden px-3 pb-4 transition-[width] phone:hidden",
           // Below the macOS window's buttons; elsewhere below the toggle.
@@ -159,7 +161,7 @@ export function Shell() {
             <img src={appIcon} alt="" className="size-[30px] shrink-0" />
             <span className={collapsed ? "sr-only" : "whitespace-nowrap"}>Auto Email Sender</span>
           </div>
-          <nav className="flex flex-col gap-1">
+          <nav aria-label="导航" className="flex flex-col gap-1">
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
@@ -198,13 +200,16 @@ export function Shell() {
           </div>
         )}
       </main>
-      <nav className="hidden auto-cols-fr grid-flow-col border-t border-border bg-background px-1 py-1.5 phone:grid">
+      <nav
+        aria-label="导航"
+        className="hidden auto-cols-fr grid-flow-col border-t border-border bg-background px-1 py-1.5 phone:grid"
+      >
         {[...NAV.filter((n) => n.to !== "/find" && n.to !== "/stats"), MORE].map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}
             onClick={toSection(to)}
-            className="flex flex-col items-center gap-0.5 py-1 text-[11px]"
+            className="flex flex-col items-center gap-0.5 py-1 text-xs"
             activeProps={{ className: "text-brand-text" }}
             inactiveProps={{ className: "text-muted-foreground" }}
           >
@@ -404,9 +409,13 @@ export function MorePage() {
   const settings = useSettingsLabel();
   const work = useBackground();
   return (
-    <div className="p-5">
-      <h1 className="mb-5 text-2xl font-semibold">更多</h1>
-      <Link to="/find" search={findSearch({})} className="mb-3 flex h-12 items-center gap-3 rounded-md bg-muted px-4">
+    <div className="px-7 pt-5 phone:px-4 phone:pt-3">
+      <PageTitle>更多</PageTitle>
+      <Link
+        to="/find"
+        search={findSearch({})}
+        className="mt-4 mb-3 flex h-12 items-center gap-3 rounded-md bg-muted px-4"
+      >
         <Search className="size-5" />
         找导师
       </Link>

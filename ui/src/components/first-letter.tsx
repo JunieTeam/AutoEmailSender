@@ -503,7 +503,7 @@ export function TemplateMenu({
         ) : templates.data?.length === 0 ? (
           <p className="p-1.5 text-sm text-muted-foreground">
             尚未添加模板，可在
-            <Link to="/settings/templates" className="text-brand-text">
+            <Link to="/settings/templates" className="link">
               设置 › 个人 › 模板
             </Link>
             里添加

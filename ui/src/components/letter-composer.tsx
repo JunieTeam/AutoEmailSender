@@ -170,7 +170,7 @@ export function sendBlocker(address: string | undefined, mailboxes: Mailbox[] | 
   return (
     <>
       尚未添加发信的邮箱，可在
-      <Link to="/settings/mailboxes" className="text-brand-text">
+      <Link to="/settings/mailboxes" className="link">
         设置 › 邮件 › 邮箱
       </Link>
       里添加
@@ -315,7 +315,7 @@ export function AttachMenu({
         {materials.length === 0 ? (
           <p className="p-1.5 text-sm text-muted-foreground">
             尚未添加材料，可当场添加，或在
-            <Link to="/settings/materials" className="text-brand-text">
+            <Link to="/settings/materials" className="link">
               设置 › 个人 › 材料
             </Link>
             里添加

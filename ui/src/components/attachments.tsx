@@ -27,7 +27,7 @@ export function Attachments<T extends { fileName: string; size: number }>({
             <button
               type="button"
               aria-label={`去掉附件“${f.fileName}”`}
-              className="relative grid size-5 shrink-0 place-items-center rounded text-muted-foreground after:absolute after:-inset-2.5 hover:bg-muted hover:text-foreground"
+              className="relative grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground after:absolute after:-inset-2.5 hover:bg-muted hover:text-foreground"
               onClick={() => onRemove(f)}
             >
               <X className="size-3.5" strokeWidth={1.8} />

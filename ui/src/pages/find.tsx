@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { BackButton } from "@/back";
 import { LibraryTab } from "@/pages/library";
+import { PageTitle } from "@/components/page-title";
 import { Segments } from "@/components/ui/segments";
 import { Tabs } from "@/components/tabs";
 import { Candidates } from "@/pages/candidates";
@@ -14,14 +14,8 @@ export function FindPage() {
   const navigate = useNavigate({ from: "/find" });
   return (
     <>
-      <header className="shrink-0 px-6 pt-6 phone:px-4">
-        <div className="flex items-center gap-1">
-          <BackButton
-            up={() => void navigate({ to: "/more", replace: true })}
-            className="-ml-2 hidden phone:inline-flex"
-          />
-          <h1 className="text-2xl font-semibold">找导师</h1>
-        </div>
+      <header className="shrink-0 px-7 pt-5 phone:px-4 phone:pt-3">
+        <PageTitle up={() => void navigate({ to: "/more", replace: true })}>找导师</PageTitle>
         <Segments
           label="找导师"
           className="my-4"

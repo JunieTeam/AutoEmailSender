@@ -26,7 +26,7 @@ export function TagChip({ tag }: { tag: Pick<Tag, "name" | "color"> }) {
       className="rounded-full px-2 py-0.5 text-xs whitespace-nowrap"
       // Mixed with the text colour so the same tag reads well in light and dark mode.
       style={{
-        color: `color-mix(in oklab, ${tag.color} 65%, var(--foreground))`,
+        color: `color-mix(in oklab, ${tag.color} 55%, var(--foreground))`,
         backgroundColor: `color-mix(in oklab, ${tag.color} 14%, transparent)`,
       }}
     >

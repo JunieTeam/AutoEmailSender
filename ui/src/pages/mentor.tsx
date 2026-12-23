@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip } from "@/components/ui/tooltip";
+import { BigNumber } from "@/components/ui/big-number";
 import { day } from "@/format";
 import { Loading } from "@/components/loading";
 import { pageKey } from "@/page-keys";
@@ -69,7 +70,7 @@ export function MentorPage() {
   if (query.isError) {
     return (
       <Notice title="导师资料未能加载" failure={failureOf(query.error)}>
-        <Link to="/mentors" replace className="mt-4 inline-block text-sm text-brand-text">
+        <Link to="/mentors" replace className="mt-4 inline-block link text-sm">
           返回导师列表
         </Link>
       </Notice>
@@ -123,6 +124,7 @@ export function MentorPage() {
         </div>
       </section>
       <aside
+        aria-label="资料"
         className={`flex min-h-0 flex-col gap-[18px] overflow-y-auto px-5 py-[22px] text-sm [&>*]:shrink-0 ${profile ? "" : "compact:hidden"}`}
       >
         <Button
@@ -485,11 +487,8 @@ function Analysis({ mentor: m }: { mentor: MentorDetail }) {
       <Section title="匹配度">
         {a ? (
           <>
-            <p className="text-[32px] leading-none font-semibold">
-              {a.score}
-              <span className="ml-1 text-sm font-normal text-muted-foreground">分</span>
-            </p>
-            <p className="mt-2 text-xs text-muted-foreground wrap-anywhere">
+            <BigNumber value={a.score} unit="分" />
+            <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">
               {day(a.matchedAt)}分析 · {a.model}
             </p>
             {a.basisChanged && <p className="mt-2 text-muted-foreground">{BASIS_CHANGED}</p>}

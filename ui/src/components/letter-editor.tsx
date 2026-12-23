@@ -184,6 +184,7 @@ export function LetterEditor({
     editorProps: {
       attributes: {
         id,
+        "aria-label": "正文",
         class: `${FIELD} ${compact ? "min-h-24 max-h-[30dvh] overflow-y-auto" : "min-h-48"} py-2.5 ${LETTER_BODY}`,
       },
     },

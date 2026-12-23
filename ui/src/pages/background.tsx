@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BackButton } from "@/back";
 import { Activity } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "cn";
@@ -10,6 +9,7 @@ import { ModelAction } from "@/components/ai-writing";
 import { FailureDetails, FailureNote } from "@/components/failure";
 import { LibraryUpdatesDialog } from "@/components/library";
 import { Notice } from "@/components/notice";
+import { PageTitle } from "@/components/page-title";
 import { scheduledAt } from "@/components/schedule";
 import { Button } from "@/components/ui/button";
 import { useReceive } from "@/pages/conversations";
@@ -165,14 +165,8 @@ export function BackgroundPage() {
   const idle = work.waiting === 0 && work.running === 0 && work.next === null && !work.receiving && work.finished === 0;
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-7 px-7 pt-6 pb-8 phone:px-4 phone:pt-3.5">
-        <div className="flex items-center gap-1">
-          <BackButton
-            up={() => void navigate({ to: "/more", replace: true })}
-            className="-ml-2 hidden phone:inline-flex"
-          />
-          <h1 className="text-2xl font-semibold phone:text-[22px]">后台</h1>
-        </div>
+      <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-7 px-7 pt-5 pb-8 phone:px-4 phone:pt-3">
+        <PageTitle up={() => void navigate({ to: "/more", replace: true })}>后台</PageTitle>
         {work.waiting > 0 && (
           <Group title="待处理" className="text-warning">
             {work.storage && (

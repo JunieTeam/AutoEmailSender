@@ -281,11 +281,7 @@ export function ModelDialog({
                   onChange={(e) => edit({ apiKey: e.target.value })}
                 />
                 {endpoint && (
-                  <button
-                    type="button"
-                    className="mt-1.5 text-sm text-brand-text hover:underline"
-                    onClick={() => void openUrl(endpoint.keyUrl)}
-                  >
+                  <button type="button" className="mt-1.5 link text-sm" onClick={() => void openUrl(endpoint.keyUrl)}>
                     获取 API Key
                   </button>
                 )}

@@ -109,7 +109,7 @@ function Choice({
       aria-checked={chosen}
       disabled={disabled}
       onClick={onChoose}
-      className="flex min-w-0 flex-col items-start gap-1 rounded-xl border border-border px-4 py-3 text-left text-sm aria-checked:border-brand aria-checked:bg-selected"
+      className="flex min-w-0 flex-col items-start gap-1 rounded-xl border border-border px-4 py-3 text-left text-sm aria-checked:border-primary aria-checked:bg-selected"
     >
       <span className="font-medium">
         {m.name}

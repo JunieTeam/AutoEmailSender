@@ -13,7 +13,7 @@ export function Help({ name, label, children }: { name: string; label: string; c
       <PopoverTrigger
         openOnHover
         aria-label={`“${label}”的说明`}
-        className="grid size-6 shrink-0 place-items-center rounded-full text-faint hover:text-muted-foreground data-popup-open:text-muted-foreground"
+        className="tap relative grid size-6 shrink-0 place-items-center rounded-full text-faint hover:text-muted-foreground data-popup-open:text-muted-foreground"
       >
         <CircleQuestionMark className="size-4" strokeWidth={1.8} />
       </PopoverTrigger>

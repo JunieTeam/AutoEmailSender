@@ -2,7 +2,6 @@ import { findSearch } from "@/pages/find-search";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, MoreHorizontal, Plus, SearchX, Trash2, UsersRound } from "lucide-react";
-import { BackButton } from "@/back";
 import { type ReactElement, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -25,6 +24,7 @@ import { NumberField } from "@/components/ui/number-field";
 import { PillSelect } from "@/components/ui/pill";
 import { Loading } from "@/components/loading";
 import { Notice } from "@/components/notice";
+import { PageTitle } from "@/components/page-title";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SearchBox } from "@/components/search-box";
 import { Segments } from "@/components/ui/segments";
@@ -163,14 +163,8 @@ export function MentorsPage() {
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       {/* docs/ui.md#布局: where the search box no longer fits beside the title, it takes a line of its own. */}
-      <header className="flex items-center gap-4 px-7 pt-6 pb-4 phone:px-4 phone:pt-3.5 phone:pb-2.5 @max-[640px]:flex-wrap @max-[640px]:gap-y-2.5">
-        <div className="shrink-0">
-          <div className="flex items-center gap-1">
-            <BackButton className="-ml-2 hidden phone:inline-flex" />
-            <h1 className="text-2xl font-semibold phone:text-[22px]">导师</h1>
-          </div>
-          <p className="mt-0.5 text-sm text-muted-foreground">{query.data ? `共 ${total.toLocaleString()} 位` : " "}</p>
-        </div>
+      <header className="flex items-center gap-4 px-7 pt-5 pb-4 phone:px-4 phone:pt-3 phone:pb-2.5 @max-[640px]:flex-wrap @max-[640px]:gap-y-2.5">
+        <PageTitle note={query.data ? `共 ${total.toLocaleString()} 位` : " "}>导师</PageTitle>
         <div className="grow" />
         <SearchBox
           id="mentor-search"
@@ -311,7 +305,7 @@ export function MentorsPage() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scroller}
-          className={`@container min-h-0 flex-1 overflow-y-auto px-4 phone:px-1.5 ${selected.size > 0 ? "pb-20" : ""}`}
+          className={`@container min-h-0 flex-1 overflow-y-auto px-4 phone:px-1 ${selected.size > 0 ? "pb-20" : ""}`}
         >
           {query.isError ? (
             <Notice title="导师列表未能加载" failure={failureOf(query.error)} />

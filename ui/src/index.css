@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
-/* docs/ui.md#布局: the window widths where the layout changes. */
+/* docs/ui.md#布局: the window widths where the layout changes, the narrower ones last, so that they win. */
 @custom-variant narrow (@media (width <= 1240px));
-@custom-variant phone (@media (width <= 760px));
 /*
  * The content page is as narrow as on a phone: the expanded sidebar and its margin take 244px. Pages split in
  * panes show one at a time (src/layout.ts holds the same query).
  */
 @custom-variant compact (@media (width <= 1000px));
+@custom-variant phone (@media (width <= 760px));
 /* Where the mentor table's narrow-window columns no longer fit, its rows become cards. */
 @custom-variant cards (@container (width < 782px));
 /* src/theme.ts sets data-theme from the setting or the system. */
@@ -24,6 +24,35 @@
   }
 }
 
+/*
+ * docs/ui.md#尺寸: on a phone, a control drawn smaller than 40px is still tapped over 40px around its
+ * middle. The control is `relative` as well.
+ */
+@utility tap {
+  @media (width <= 760px) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 40px);
+      height: max(100%, 40px);
+      translate: -50% -50%;
+    }
+  }
+}
+
+/* docs/ui.md#控件: words that lead somewhere, inside a sentence or on a line of their own. */
+@utility link {
+  color: var(--brand-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
 /* Tokens from docs/ui.md#颜色; names follow shadcn/ui. */
 :root {
   color-scheme: light;
@@ -31,7 +60,7 @@
   --background: #ffffff;
   --foreground: #292524;
   --muted-foreground: #6f6762;
-  --faint: #a39b95;
+  --faint: #918983;
   --muted: #f6f3f1;
   --press: #ece7e4;
   --border: #ece7e3;
@@ -43,7 +72,7 @@
   --brand-text: #991b1b;
   --selected: #fbeeec;
   --mine: #fbeeec;
-  --unread: #e5383b;
+  --unread: #dd3236;
   --info: #3f6aa8;
   --success: #2c7a4f;
   --chart-1: #3f6aa8;
@@ -81,7 +110,6 @@
   --brand-text: #f1958c;
   --selected: #33201e;
   --mine: #2c2321;
-  --unread: #ff5b52;
   --info: #88a9dd;
   --success: #7cc79a;
   --chart-1: #5f8ddc;
@@ -102,6 +130,12 @@
 }
 
 @theme inline {
+  /* Only the colours, type sizes and corners below: oxlint reports a class naming one of Tailwind's own. */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
   --color-sidebar: var(--sidebar);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -142,10 +176,17 @@
   --spacing: 4px;
   /* docs/ui.md#字体 */
   --text-xs: 12px;
+  --text-xs--line-height: 16px;
   --text-sm: 13px;
+  --text-sm--line-height: 19px;
   --text-base: 14px;
+  --text-base--line-height: 21px;
   --text-lg: 17px;
+  --text-lg--line-height: 26px;
   --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 28px;
+  --text-3xl--line-height: 36px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;

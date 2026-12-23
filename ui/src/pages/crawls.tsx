@@ -95,7 +95,7 @@ export function Crawls() {
     },
   });
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 phone:px-4">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 phone:px-4">
       <section className="mb-6 space-y-3 rounded-lg bg-muted p-4">
         <div className="flex items-center gap-1">
           <label className="font-medium" htmlFor="crawl-urls">
@@ -136,11 +136,11 @@ export function Crawls() {
         </div>
         <ErrorAlert error={models.error ?? start.error} />
       </section>
-      <h2 className="mb-2 text-lg font-medium">整理记录</h2>
+      <h2 className="mb-2 text-lg font-semibold">整理记录</h2>
       <ErrorAlert error={records.error} />
       {records.isPending && <Loading />}
       {records.data?.total === 0 && <p className="text-muted-foreground">尚无整理记录，从上方填写网址开始</p>}
-      <div className="flex flex-col gap-[3px]">
+      <div className="-mx-3 flex flex-col gap-[3px]">
         {records.data?.crawls.map((c) => (
           <CrawlRow key={c.id} crawl={c} />
         ))}
@@ -181,7 +181,7 @@ function CrawlRow({ crawl: c }: { crawl: CrawlSummary }) {
   return (
     <div className="flex animate-fade-in items-center gap-2 rounded-md hover:bg-muted phone:flex-wrap">
       <button
-        className="min-w-0 grow px-4 py-3 text-left"
+        className="min-w-0 grow px-3 py-3 text-left"
         // The address says whose details are open; as any dialog, they are a step of their own.
         onClick={() => void navigate({ search: (s) => ({ ...s, detail: c.id }), replace: true })}
       >

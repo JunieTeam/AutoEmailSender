@@ -14,7 +14,7 @@ export function JoinQqGroup() {
   return (
     <a
       href={INVITATION}
-      className="ml-1 text-brand-text hover:underline"
+      className="ml-1 link"
       onClick={(e) => {
         e.preventDefault();
         joinQqGroup();

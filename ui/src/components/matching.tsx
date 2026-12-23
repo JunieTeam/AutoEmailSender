@@ -48,7 +48,7 @@ export function MatchingDialog({ ids, onClose }: { ids: number[]; onClose: () =>
               )}
               <p>
                 模型：{data.model ?? "尚未添加模型"}{" "}
-                <Link to="/settings/models" className="ml-2 text-brand-text">
+                <Link to="/settings/models" className="ml-2 link">
                   去设置
                 </Link>
               </p>
@@ -62,7 +62,7 @@ export function MatchingDialog({ ids, onClose }: { ids: number[]; onClose: () =>
               {!data.hasBasis && (
                 <p className="text-warning">
                   尚无匹配依据。请在
-                  <Link to="/settings/materials" className="text-brand-text">
+                  <Link to="/settings/materials" className="link">
                     设置 › 个人
                   </Link>
                   里添加用于匹配分析的材料或填写意向研究方向。

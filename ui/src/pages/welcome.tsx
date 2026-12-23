@@ -1,7 +1,7 @@
 import { type MutationState, useMutation, useMutationState, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Check } from "lucide-react";
-import { BackButton, openSection } from "@/back";
+import { openSection } from "@/back";
 import { type ReactNode, useState } from "react";
 import { notificationPermission, requestNotificationPermission } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
@@ -14,6 +14,7 @@ import { ImportDialog } from "@/components/import-dialog";
 import { MailboxDialog, useProviders } from "@/components/mailbox-dialog";
 import { EMPTY_FORM, MentorDialog } from "@/components/mentor-dialog";
 import { ModelDialog, useModelProviders } from "@/components/model-dialog";
+import { PageTitle } from "@/components/page-title";
 import { TemplateDialog, usePlaceholders } from "@/components/template-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, ExpandChevron } from "@/components/ui/collapsible";
@@ -167,17 +168,19 @@ export function WelcomePage() {
   ];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col px-7 pt-6 pb-10 phone:px-4">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col px-7 pt-5 pb-10 phone:px-4 phone:pt-3">
         <header className="flex items-start gap-4 pb-6">
           <div className="grow">
-            <div className="flex items-center gap-1">
-              <BackButton className="-ml-2 hidden phone:inline-flex" />
-              <h1 className="text-2xl font-semibold">开始使用</h1>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              完成下面几项后即可开始联系导师。每一步都可先跳过，之后在设置里修改。
-              {askFirst && "结束引导时会请求系统通知权限，用于提醒回信、待办和完成的工作。"}
-            </p>
+            <PageTitle
+              note={
+                <>
+                  完成下面几项后即可开始联系导师。每一步都可先跳过，之后在设置里修改。
+                  {askFirst && "结束引导时会请求系统通知权限，用于提醒回信、待办和完成的工作。"}
+                </>
+              }
+            >
+              开始使用
+            </PageTitle>
           </div>
           {/* Opened again from the settings, the guide is no longer something to skip. */}
           {!profile.data.onboarded && (
@@ -254,7 +257,7 @@ function StepRow({
       >
         <span
           className={`grid size-7 shrink-0 place-items-center rounded-full text-sm ${
-            s.done ? "bg-success text-white" : "border border-input text-muted-foreground"
+            s.done ? "bg-success text-background" : "border border-input text-muted-foreground"
           }`}
         >
           {s.done ? <Check className="size-4" strokeWidth={2.2} aria-label="已完成" /> : number}

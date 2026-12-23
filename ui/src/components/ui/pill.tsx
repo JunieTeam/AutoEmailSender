@@ -8,7 +8,7 @@ import { SelectRoot, SelectTrigger } from "@/components/ui/select";
  */
 export function pillClass(active: boolean) {
   return cn(
-    "flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-sm whitespace-nowrap",
+    "tap relative flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-sm whitespace-nowrap",
     active ? "bg-selected font-medium text-brand-text" : "bg-muted text-muted-foreground hover:text-foreground",
   );
 }
@@ -42,7 +42,7 @@ export function PillSelect<T>({
   const shown = value === undefined ? undefined : options.find(([o]) => o === value)?.[1];
   return (
     <SelectRoot value={value} options={options} onChange={onChange}>
-      <SelectTrigger className={cn(pillClass(active), className)}>
+      <SelectTrigger aria-label={label} className={cn(pillClass(active), className)}>
         <PillLabel label={label} shown={shown} />
       </SelectTrigger>
     </SelectRoot>

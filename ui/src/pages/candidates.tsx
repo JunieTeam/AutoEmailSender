@@ -217,7 +217,7 @@ export function Candidates() {
   const all = total > 0 && selected.size === total;
   return (
     <>
-      <div className={`shrink-0 space-y-3 px-6 pb-3 phone:px-4 ${chosen ? "compact:hidden" : ""}`}>
+      <div className={`shrink-0 space-y-3 px-7 pb-3 phone:px-4 ${chosen ? "compact:hidden" : ""}`}>
         <div className="flex flex-wrap items-center gap-2">
           <Segments
             label="候选分类"
@@ -229,7 +229,9 @@ export function Candidates() {
                 <>
                   {label}
                   {list.data && (
-                    <span className="text-xs text-faint tabular-nums">{list.data.counts[COUNTS[filter]]}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {list.data.counts[COUNTS[filter]]}
+                    </span>
                   )}
                 </>,
               ] as const;
@@ -274,7 +276,7 @@ export function Candidates() {
       {list.isPending ? (
         <Loading />
       ) : total === 0 ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 phone:px-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-7 phone:px-4">
           {s.filter !== "all" || s.crawl !== undefined || s.keyword !== undefined ? (
             <Notice icon={SearchX} title="无符合条件的候选" detail="可更换筛选条件查看" />
           ) : s.processed ? (
@@ -294,7 +296,7 @@ export function Candidates() {
             className={`relative flex min-h-0 flex-col border-r border-border compact:border-0 ${chosen ? "compact:hidden" : ""}`}
           >
             {!s.processed && (
-              <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-5 text-sm">
+              <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-7 text-sm phone:px-4">
                 <Checkbox
                   checked={all}
                   indeterminate={selected.size > 0 && !all}
@@ -307,7 +309,7 @@ export function Candidates() {
                 全选筛出的 {total.toLocaleString()} 位
               </label>
             )}
-            <div ref={scroller} className="min-h-0 flex-1 space-y-[3px] overflow-y-auto px-2 pb-24">
+            <div ref={scroller} className="min-h-0 flex-1 space-y-[3px] overflow-y-auto px-4 pb-24 phone:px-1">
               {items.map((c) => (
                 <CandidateLine
                   key={c.id}
@@ -410,7 +412,7 @@ export function Candidates() {
 /** docs/ui.md#交互: what to look out for in a candidate, written at the end of their line. */
 function flags(c: CandidateRow, agent: boolean): [string, string][] {
   const all: [boolean, string, string][] = [
-    [c.category === "supplement", "可补充", "text-brand-text"],
+    [c.category === "supplement", "可补充", "text-info"],
     [c.category === "maybe", "可能是同一位", "text-warning"],
     [c.recognized.length > 0, "从图片识别", "text-warning"],
     [agent, "Agent 提交", "text-muted-foreground"],
@@ -440,7 +442,10 @@ function CandidateLine({
   const marks: [string, string][] =
     ticked === null ? [[c.review === "rejected" ? "已拒绝" : "已接受", "text-muted-foreground"]] : flags(c, agent);
   return (
-    <div className={`flex animate-fade-in items-start rounded-md ${current ? "bg-selected" : "hover:bg-muted"}`}>
+    // In a narrow window the list shows alone, with none open beside it.
+    <div
+      className={`flex animate-fade-in items-start rounded-md ${current ? "bg-selected compact:bg-transparent compact:hover:bg-muted" : "hover:bg-muted"}`}
+    >
       {ticked !== null && (
         <label className="flex min-h-[58px] min-w-10 shrink-0 cursor-pointer items-center justify-center">
           <Checkbox aria-label={`选择${c.name}`} checked={ticked} disabled={!selectable} onCheckedChange={onTick} />
@@ -530,7 +535,7 @@ function CandidatePane({
   if (!d)
     return (
       <section className={pane}>
-        <div className="px-6 pt-4 phone:px-3">{back}</div>
+        <div className="px-5 pt-4 phone:px-3">{back}</div>
         {detail.error ? <Notice title="候选未能加载" failure={failureOf(detail.error)} /> : <Loading />}
       </section>
     );
@@ -544,10 +549,10 @@ function CandidatePane({
   return (
     <section className={pane}>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <header className="flex items-start gap-1 px-6 pt-5 phone:px-3">
+        <header className="flex items-start gap-1 px-5 pt-5 phone:px-3">
           {back}
           <div className="min-w-0 grow">
-            <h2 className="text-xl font-semibold break-words select-text">{f.name}</h2>
+            <h2 className="text-lg font-semibold break-words select-text">{f.name}</h2>
             <p className="mt-1 text-sm text-muted-foreground empty:hidden">
               {[kind, agent && "Agent 提交", f.aliases.length > 0 && `又名 ${f.aliases.join("、")}`]
                 .filter(Boolean)
@@ -555,7 +560,7 @@ function CandidatePane({
             </p>
           </div>
         </header>
-        <div className="space-y-5 px-6 py-4 text-sm phone:px-3">
+        <div className="space-y-5 px-5 py-4 text-sm phone:px-3">
           {d.note && <p className="rounded-md bg-warning-soft p-3 break-words text-warning">Agent 说明：{d.note}</p>}
           <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 select-text">
             <Fact label="单位">
@@ -604,7 +609,7 @@ function CandidatePane({
             </p>
           )}
           {d.enrichChanges.length > 0 && (
-            <p className="text-brand-text">
+            <p className="text-success">
               补到了{[...new Set(d.enrichChanges.map((v) => ENRICH_FIELDS[v.field]))].join("、")}
             </p>
           )}
@@ -648,7 +653,7 @@ function CandidatePane({
           )}
         </div>
       </div>
-      <footer className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-3 phone:px-3">
+      <footer className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3 phone:px-3">
         {pending ? (
           <>
             <Button
@@ -669,7 +674,7 @@ function CandidatePane({
         ) : (
           d.review !== "rejected" &&
           d.mentorId !== null && (
-            <Link to="/mentors/$mentorId" params={{ mentorId: d.mentorId }} className="text-sm text-brand-text">
+            <Link to="/mentors/$mentorId" params={{ mentorId: d.mentorId }} className="link text-sm">
               查看导师
             </Link>
           )
@@ -784,7 +789,7 @@ function WebLink({ url, className }: { url: string; className?: string }) {
   return (
     <a
       href={url}
-      className={cn("block break-all text-brand-text hover:underline", className)}
+      className={cn("block link break-all", className)}
       onClick={(e) => {
         e.preventDefault();
         void openUrl(url);

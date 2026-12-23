@@ -159,7 +159,7 @@ function TaskSteps({
                 aria-current={i === step ? "step" : undefined}
                 className={cn(
                   "grid size-6 place-items-center rounded-full text-xs transition-colors",
-                  i < step && "bg-success text-white",
+                  i < step && "bg-success text-background",
                   i === step && "bg-primary text-primary-foreground",
                   i > step && "border border-input text-muted-foreground",
                 )}
@@ -341,7 +341,7 @@ function TaskSteps({
               {materials.length === 0 && (
                 <p className="text-muted-foreground">
                   尚未添加材料，可在
-                  <Link to="/settings/materials" className="text-brand-text">
+                  <Link to="/settings/materials" className="link">
                     设置 › 个人 › 材料
                   </Link>
                   里添加

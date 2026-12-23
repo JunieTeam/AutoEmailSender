@@ -12,7 +12,7 @@ function CollapsibleTrigger({ className, children, ...props }: CollapsiblePrimit
     <CollapsiblePrimitive.Trigger
       data-slot="collapsible-trigger"
       className={cn(
-        "flex min-h-8 items-center gap-1 text-left text-muted-foreground transition-colors hover:text-foreground",
+        "tap relative flex min-h-8 items-center gap-1 text-left text-muted-foreground transition-colors hover:text-foreground",
         className,
       )}
       {...props}

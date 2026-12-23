@@ -30,6 +30,7 @@ import type { ComposerHandle } from "@/components/letter-composer";
 import { Avatar } from "@/components/mentor";
 import { Pager, pageParam } from "@/components/mentor-table";
 import { Notice } from "@/components/notice";
+import { PageTitle } from "@/components/page-title";
 import { usePlaceholders } from "@/components/template-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useKeptScroll } from "@/kept-scroll";
@@ -42,6 +43,7 @@ import { COMPACT } from "@/layout";
 import { pageKey } from "@/page-keys";
 import { MENU_ITEM, Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
+import { BigNumber } from "@/components/ui/big-number";
 import { SendingPlan } from "@/components/sending-plan";
 import { ChangeSchedule, ScheduleActions, scheduleText, scheduledAt } from "@/components/schedule";
 import { day } from "@/format";
@@ -93,6 +95,7 @@ function ProgressBar({ progress, labels = false }: { progress: Progress; labels?
       {/* docs/ui.md#图表: parts apart by a 2px gap of the page's colour, shares of the room left, a few letters still in sight. */}
       <div
         className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+        role="img"
         aria-label={SEGMENTS.map(([k, label]) => `${label} ${progress[k]} 封`).join("，")}
       >
         {SEGMENTS.map(
@@ -139,12 +142,8 @@ export function TasksPage() {
   const navigate = useNavigate({ from: "/tasks" });
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="px-7 pt-6 pb-5 phone:px-4">
-        <div className="flex items-center gap-1">
-          <BackButton className="-ml-2 hidden phone:inline-flex" />
-          <h1 className="text-2xl font-semibold">任务</h1>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">审核邮件草稿，批准后依次发出</p>
+      <header className="px-7 pt-5 pb-4 phone:px-4 phone:pt-3">
+        <PageTitle note="审核邮件草稿，批准后依次发出">任务</PageTitle>
       </header>
       <div className="mb-4 px-7 phone:px-4">
         <Segments
@@ -175,7 +174,7 @@ function TaskList() {
   const scroller = useKeptScroll<HTMLDivElement>(query, String(page));
   return (
     <>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 phone:px-2">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 phone:px-1">
         {query.error ? (
           <Notice title="任务列表未能加载" failure={failureOf(query.error)} />
         ) : !query.data ? (
@@ -197,7 +196,7 @@ function TaskList() {
               key={t.id}
               to="/tasks/$id"
               params={{ id: t.id }}
-              className="mb-[3px] grid animate-fade-in grid-cols-[minmax(140px,1fr)_minmax(160px,1.5fr)_70px] items-center gap-5 rounded-md px-4 py-4 hover:bg-muted phone:grid-cols-[minmax(0,1fr)_64px] phone:gap-2"
+              className="mb-[3px] grid animate-fade-in grid-cols-[minmax(140px,1fr)_minmax(160px,1.5fr)_70px] items-center gap-5 rounded-md px-3 py-4 hover:bg-muted phone:grid-cols-[minmax(0,1fr)_64px] phone:gap-2"
             >
               <div className="min-w-0">
                 <h2 className="truncate font-medium">{t.name}</h2>
@@ -217,7 +216,7 @@ function TaskList() {
           ))
         )}
       </div>
-      <footer className="flex justify-end px-7 py-3 empty:hidden">
+      <footer className="flex justify-end px-7 py-3 empty:hidden phone:px-4">
         <Pager
           page={page}
           total={query.data?.total ?? 0}
@@ -639,7 +638,7 @@ export function TaskReviewPage() {
                   key={d.id}
                   onClick={() => choose(d.id)}
                   aria-current={current === d.id}
-                  className={`flex w-full items-center gap-3 rounded-md px-3 py-3 text-left ${current === d.id ? "bg-selected" : "hover:bg-muted"}`}
+                  className={`flex w-full items-center gap-3 rounded-md px-3 py-3 text-left ${current === d.id ? "bg-selected compact:bg-transparent compact:hover:bg-muted" : "hover:bg-muted"}`}
                 >
                   <Avatar id={d.mentorId} name={d.name} />
                   <span className="min-w-0 grow">
@@ -832,7 +831,7 @@ function DraftDetail({
               已取消：{d.cancelReason}
               {d.state !== "canceled" && "，等待发送结果"}
               {task.kind === "follow_up" && ["导师已回信", "上一封被退回"].includes(d.cancelReason) && (
-                <Link to="/mentors/$mentorId" params={{ mentorId: mentor.id }} className="ml-3 text-brand-text">
+                <Link to="/mentors/$mentorId" params={{ mentorId: mentor.id }} className="ml-3 link">
                   去回复
                 </Link>
               )}
@@ -846,14 +845,11 @@ function DraftDetail({
           )}
         </div>
       </section>
-      <aside className="min-h-0 overflow-y-auto border-l border-border p-5 text-sm narrow:hidden">
+      <aside aria-label="匹配结果" className="min-h-0 overflow-y-auto border-l border-border p-5 text-sm narrow:hidden">
         <h2 className="mb-4 text-base font-semibold">匹配结果</h2>
         {mentor.analysis.result ? (
           <div className="space-y-4">
-            <p className="text-2xl font-semibold">
-              {mentor.analysis.result.score}
-              <span className="ml-1 text-xs font-normal text-muted-foreground">分</span>
-            </p>
+            <BigNumber value={mentor.analysis.result.score} unit="分" />
             <p>{mentor.analysis.result.reason}</p>
             {(
               [
@@ -878,7 +874,7 @@ function DraftDetail({
         ) : (
           <p className="text-muted-foreground">尚未分析匹配度</p>
         )}
-        <Link to="/mentors/$mentorId" params={{ mentorId: mentor.id }} className="mt-5 inline-block text-brand-text">
+        <Link to="/mentors/$mentorId" params={{ mentorId: mentor.id }} className="mt-5 inline-block link">
           查看导师资料
         </Link>
       </aside>

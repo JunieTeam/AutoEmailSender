@@ -93,7 +93,6 @@ export function AccountDialog({
     (mode !== "register" || agreed);
   const dirty = email !== initialEmail || code !== "" || password !== "";
   const error = deleting ? null : (submit.error ?? send.error);
-  const link = "text-brand-text hover:underline";
   return (
     <Dialog open {...formClose(dirty, submit.isPending, onClose)}>
       <DialogContent className="w-[460px]" initialFocus={initialEmail ? passwordRef : emailRef}>
@@ -194,15 +193,15 @@ export function AccountDialog({
               <p className="flex gap-4 text-sm">
                 {mode === "login" ? (
                   <>
-                    <button type="button" className={link} onClick={() => switchTo("register")}>
+                    <button type="button" className="link" onClick={() => switchTo("register")}>
                       注册账号
                     </button>
-                    <button type="button" className={link} onClick={() => switchTo("reset")}>
+                    <button type="button" className="link" onClick={() => switchTo("reset")}>
                       忘记密码
                     </button>
                   </>
                 ) : (
-                  <button type="button" className={link} onClick={() => switchTo("login")}>
+                  <button type="button" className="link" onClick={() => switchTo("login")}>
                     {mode === "register" ? "已有账号，去登录" : "返回登录"}
                   </button>
                 )}

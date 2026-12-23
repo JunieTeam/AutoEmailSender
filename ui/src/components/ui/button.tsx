@@ -4,8 +4,8 @@ import { cn } from "cn";
 
 // docs/ui.md#尺寸: 12px corners, 18px icons. Focus uses the global outline in index.css; a press
 // shrinks the button a little (docs/ui.md#动效).
-const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,scale] select-none active:scale-98 disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
+const variants = cva(
+  "tap relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-base font-medium whitespace-nowrap transition-[color,background-color,scale] select-none active:scale-98 disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
   {
     variants: {
       variant: {
@@ -19,7 +19,7 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-[38px] px-4",
-        sm: "h-7 rounded-full px-[11px] text-[12.5px] font-normal",
+        sm: "h-7 rounded-full px-[11px] text-sm font-normal",
         icon: "size-[34px]",
       },
     },
@@ -30,13 +30,13 @@ const buttonVariants = cva(
   },
 );
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  return <ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />;
+/** The look of a button, for links that look like one too. */
+function buttonVariants(options?: Parameters<typeof variants>[0]) {
+  return cn(variants(options));
+}
+
+function Button({ className, variant, size, ...props }: ButtonPrimitive.Props & VariantProps<typeof variants>) {
+  return <ButtonPrimitive data-slot="button" className={buttonVariants({ variant, size, className })} {...props} />;
 }
 
 export { Button, buttonVariants };

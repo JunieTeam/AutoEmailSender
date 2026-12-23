@@ -18,6 +18,7 @@ import { FailureDetails, FailureNote } from "@/components/failure";
 import { Avatar, ContactLabel, placeOf } from "@/components/mentor";
 import { Pager, pageParam, useLastPage } from "@/components/mentor-table";
 import { Notice } from "@/components/notice";
+import { PageTitle } from "@/components/page-title";
 import { TodoCheck, TodoCheckError, dueLabel, dueTone } from "@/components/todos";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { day, time } from "@/format";
@@ -97,12 +98,9 @@ export function ConversationsPage() {
       <section
         className={`flex min-h-0 flex-col border-r border-border compact:border-0 ${search.mentor ? "compact:hidden" : ""}`}
       >
-        <header className="px-4 pt-6 pb-3 phone:pt-3.5">
+        <header className="px-5 pt-5 pb-3 compact:px-7 phone:px-4 phone:pt-3">
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1">
-              <BackButton className="-ml-2 hidden phone:inline-flex" />
-              <h1 className="text-2xl font-semibold phone:text-[22px]">往来</h1>
-            </div>
+            <PageTitle>往来</PageTitle>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Button variant="ghost" className="px-2" disabled={receiving} onClick={receive}>
                 <RefreshCw strokeWidth={1.6} className={receiving ? "animate-spin" : ""} />
@@ -144,7 +142,7 @@ export function ConversationsPage() {
               <div key={m.id} className="mt-2 text-sm wrap-anywhere text-warning">
                 <p>
                   {m.address}收信失败：{m.receiveError?.message}
-                  <Link to="/settings/mailboxes" className="ml-1 underline">
+                  <Link to="/settings/mailboxes" className="ml-1 link">
                     邮箱设置
                   </Link>
                 </p>
@@ -152,7 +150,7 @@ export function ConversationsPage() {
               </div>
             ))}
         </header>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2 compact:px-4 phone:px-1">
           {todos ? (
             <TodoList query={todoQuery} selected={search.mentor} />
           ) : query.isError ? (

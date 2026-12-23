@@ -166,7 +166,7 @@ function Choices({
     return (
       <p>
         {BLOCKED[preview.blocked]}
-        <Link to="/settings/account" className="ml-2 text-brand-text" onClick={() => countTelemetry("plus.cloud_send")}>
+        <Link to="/settings/account" className="ml-2 link" onClick={() => countTelemetry("plus.cloud_send")}>
           账号和 Plus
         </Link>
       </p>

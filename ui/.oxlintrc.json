@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "react", "oxc", "unicorn"],
+  "jsPlugins": ["eslint-plugin-better-tailwindcss"],
   "categories": { "correctness": "error", "suspicious": "error" },
   "options": { "typeAware": true, "denyWarnings": true },
   "rules": {
@@ -14,7 +15,10 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/react-in-jsx-scope": "off",
+    "better-tailwindcss/no-unknown-classes": "error",
+    "better-tailwindcss/no-conflicting-classes": "error",
     "no-underscore-dangle": ["error", { "allow": ["__TSR_index", "__TSR_key"] }]
   },
+  "settings": { "better-tailwindcss": { "entryPoint": "src/index.css" } },
   "ignorePatterns": ["dist"]
 }

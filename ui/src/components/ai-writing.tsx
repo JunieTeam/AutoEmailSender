@@ -216,7 +216,7 @@ export function ModelAction({
           <PopoverTrigger render={button()} />
           <PopoverContent align="start" className="w-72 p-3 text-sm">
             尚未添加模型，可在
-            <Link to="/settings/models" className="text-brand-text">
+            <Link to="/settings/models" className="link">
               设置 › AI › 模型
             </Link>
             里添加
