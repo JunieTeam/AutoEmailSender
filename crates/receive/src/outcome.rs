@@ -1,17 +1,15 @@
 //! Automatic reply classification, with no mentor or student profile sent to the model.
 
 use email::outcome::{self as queue, ReplyOutcome};
-use failure::Failure;
 use model::{
-    Chosen, Feature, ModelError,
-    background::{Cooldown, Limited, Priority, RateLimit, Rounds, Turns},
+    Feature,
+    queue::{Call, Handle, Outcome, Question, Queue, Stop, Tools},
+    usage::Purpose,
 };
 use serde::Deserialize;
 use sqlx::SqlitePool;
-use std::sync::Arc;
-use tokio::{sync::Notify, task::JoinSet, time::Instant};
+use std::collections::HashSet;
 
-const CONCURRENCY: usize = model::background::CONCURRENCY;
 const NO_MODEL: &str = "尚未添加模型。在“设置 › AI › 模型”里添加后继续回信处理。";
 const NOT_AGREED: &str = "请先在“设置 › AI › 模型”确认发给模型服务商的内容，再继续回信处理";
 const INVALID: &str = "模型未按要求标出回信结果，可重试或更换模型";
@@ -25,41 +23,9 @@ pub const SYSTEM: &str = "你帮助学生标出导师回信的结果。用户消
     只根据邮件内容判断，不编造。只输出一个 JSON 对象，且只有 outcome 字段，\
     值必须是以上四个英文值之一。";
 
-#[derive(Clone, Default)]
-pub struct Processor {
-    wake: Arc<Notify>,
-    rounds: Arc<Rounds<()>>,
-}
-impl Processor {
-    pub fn wake(&self) {
-        self.wake.notify_one();
-    }
-    /// The user resumed processing, or turned some of it on or off.
-    pub fn restart(&self) {
-        self.rounds.next(());
-        self.wake();
-    }
-    fn round(&self) -> u64 {
-        self.rounds.current(&())
-    }
-}
-
-enum Guard {
-    Missing,
-    Model(Chosen),
-    Local,
-}
-
-enum Outcome {
-    Done(ReplyOutcome),
+enum Answer {
+    Outcome(ReplyOutcome),
     Todos(Vec<email::todos::Fields>),
-    Failed(Failure),
-    Pause(Failure, Guard),
-    /// With the round the limited request went out in.
-    RateLimit(RateLimit, Chosen, u64),
-    /// A rate limit began while this waited for a turn at the model.
-    Wait,
-    Gone,
 }
 
 fn parse(text: &str) -> Result<ReplyOutcome, &'static str> {
@@ -88,298 +54,119 @@ pub(crate) fn json_text(text: &str) -> Result<&str, &'static str> {
     Ok(text)
 }
 
-async fn analyze(
-    db: &SqlitePool,
-    net: &net::Net,
-    writes: &db::Writes,
-    processor: &Processor,
-    turns: &Turns,
-    claim: queue::Claim,
-    cooldown: &Cooldown<()>,
-) -> Result<Outcome, sqlx::Error> {
-    let Some((turn, chosen)) = turns
-        .take_current(Priority::Background, || model::chosen(db, Feature::Reply))
-        .await?
-    else {
-        return Ok(Outcome::Pause(Failure::new(NO_MODEL), Guard::Missing));
-    };
-    if !queue::running(db, claim).await? {
-        return Ok(Outcome::Gone);
+/// Works through the persisted queue of replies whose outcome and todos AI is to find.
+pub async fn run(tools: Tools, processor: Handle, changed: impl Fn() + Send) {
+    model::queue::run(Processing, tools, processor, changed).await;
+}
+
+struct Processing;
+
+impl Queue for Processing {
+    type Key = ();
+    type Claim = queue::Claim;
+    type Done = Answer;
+
+    const NAME: &'static str = "reply";
+    const UNREADABLE: &'static str = "回信处理的数据暂时无法读取，请重试；仍然出错的，\
+        可在电脑上的 设置 › 关于和日志 里反馈问题";
+    const INTERRUPTED: &'static str = "回信处理意外中断，请继续或重启应用；仍然出错的，\
+        可在电脑上的 设置 › 关于和日志 里反馈问题";
+
+    fn key(_: &queue::Claim) {}
+
+    async fn recover(&self, db: &SqlitePool) -> Result<(), sqlx::Error> {
+        queue::recover(db).await
     }
-    if !chosen.agreed {
-        return Ok(Outcome::Pause(
-            Failure::new(NOT_AGREED),
-            Guard::Model(chosen),
-        ));
+
+    async fn left(&self, db: &SqlitePool) -> Result<HashSet<()>, sqlx::Error> {
+        let remaining = queue::progress(db).await?.remaining;
+        Ok((remaining > 0).then_some(()).into_iter().collect())
     }
-    let todos = claim.action == queue::Action::Todos;
-    let Some((message, about, reply_date)) = super::reply_input::input(db, claim.id, todos).await?
-    else {
-        return Ok(Outcome::Gone);
-    };
-    let prompt = if todos { super::todos::SYSTEM } else { SYSTEM };
-    let mut system = prompt.to_owned();
-    let mut attempt = 0;
-    loop {
-        if cooldown.until().is_some() {
-            return Ok(Outcome::Wait);
-        }
-        let round = processor.round();
-        let answer = model::ask(net, &turn, &system, &message, true).await;
-        let purpose = if todos {
-            model::usage::Purpose::ReplyTodos
+
+    async fn next(&self, db: &SqlitePool) -> Result<Option<queue::Claim>, sqlx::Error> {
+        queue::next(db).await
+    }
+
+    async fn work(&self, call: Call<'_, ()>, claim: &queue::Claim) -> Result<Answer, Stop> {
+        let db = &call.tools.db;
+        let valid = || queue::running(db, *claim);
+        let (turn, called) = call
+            .turn(
+                Feature::Reply,
+                || model::chosen(db, Feature::Reply),
+                valid(),
+                (NO_MODEL, NOT_AGREED),
+            )
+            .await?;
+        let todos = claim.action == queue::Action::Todos;
+        let (message, about, date) = super::reply_input::input(db, claim.id, todos)
+            .await?
+            .ok_or(Stop::Requeue)?;
+        let (system, purpose, invalid) = if todos {
+            (
+                super::todos::SYSTEM,
+                Purpose::ReplyTodos,
+                super::todos::INVALID,
+            )
         } else {
-            model::usage::Purpose::ReplyOutcome
+            (SYSTEM, Purpose::ReplyOutcome, INVALID)
         };
-        let call = model::usage::Outcome::of(&answer);
-        writes
-            .retry("record reply processing usage", || {
-                model::usage::record(db, &chosen, purpose, about, call.clone())
-            })
-            .await;
-        let answer = match answer {
-            Ok(answer) => answer,
-            Err(error) => {
-                tracing::warn!(
-                    message_id = claim.id,
-                    model = chosen.model,
-                    diagnostic = error.diagnostic(),
-                    "reply processing model failed: {error}"
-                );
-                return Ok(classify(&error, chosen, round));
-            }
+        let question = Question {
+            system,
+            message: &message,
+            purpose,
+            about,
+            invalid,
         };
-        tracing::info!(
-            message_id = claim.id,
-            action = ?claim.action,
-            model = chosen.model,
-            usage = ?answer.usage,
-            finish_reason = ?answer.finish_reason,
-            "reply processing model answered"
-        );
-        if answer.finish_reason == Some(model::Finish::Length) {
-            return Ok(Outcome::Failed(Failure::new(model::CUT_OFF)));
-        }
-        let parsed = if let Some(date) = &reply_date {
-            super::todos::parse(&answer.text, date).map(Outcome::Todos)
-        } else {
-            parse(&answer.text).map(Outcome::Done)
-        };
-        match parsed {
-            Ok(outcome) => return Ok(outcome),
-            Err(error) if attempt == 0 => {
-                if !queue::running(db, claim).await? {
-                    return Ok(Outcome::Gone);
-                }
-                system = format!(
-                    "{prompt}\n上一次回答的校验错误：{error}。请重新输出完整的 JSON 对象。"
-                );
-                attempt += 1;
-            }
-            Err(_) => {
-                return Ok(Outcome::Failed(Failure::new(if todos {
-                    super::todos::INVALID
-                } else {
-                    INVALID
-                })));
-            }
-        }
+        call.ask(&turn, &called, question, valid, |text| match &date {
+            Some(date) => super::todos::parse(text, date).map(Answer::Todos),
+            None => parse(text).map(Answer::Outcome),
+        })
+        .await
     }
-}
 
-fn classify(error: &ModelError, chosen: Chosen, round: u64) -> Outcome {
-    match model::background::classify(error, &chosen.access) {
-        model::background::Effect::Pause(reason) => Outcome::Pause(reason, Guard::Model(chosen)),
-        model::background::Effect::RateLimit(limit) => Outcome::RateLimit(limit, chosen, round),
-        model::background::Effect::Failed(reason) => Outcome::Failed(reason),
-    }
-}
-
-async fn requeue(
-    db: &SqlitePool,
-    claim: queue::Claim,
-    pause: Option<(i64, &Failure)>,
-    expected: Option<&Guard>,
-) -> Result<bool, sqlx::Error> {
-    let mut tx = db.begin().await?;
-    if !queue::requeue(&mut tx, claim).await? {
-        return Ok(false);
-    }
-    let active = sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-            SELECT 1
-            FROM message_mentor mm
-            JOIN mentor m ON m.id = mm.mentor_id
-            WHERE mm.message_id = ? AND m.trashed_at IS NULL
-        ) AS "active!: bool""#,
-        claim.id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if let Some((at, reason)) = pause {
-        let current = model::chosen(&mut *tx, Feature::Reply).await?;
-        let same = match expected {
-            Some(Guard::Model(expected)) => {
-                current.is_some_and(|current| model::background::same_config(&current, expected))
+    async fn save(
+        &self,
+        db: &SqlitePool,
+        &claim: &queue::Claim,
+        outcome: Outcome<'_, Answer>,
+    ) -> Result<bool, sqlx::Error> {
+        let pause = match outcome {
+            Outcome::Done(Answer::Outcome(answer)) => {
+                return queue::complete(db, claim, *answer).await;
             }
-            Some(Guard::Missing) => current.is_none(),
-            Some(Guard::Local) | None => true,
+            Outcome::Done(Answer::Todos(todos)) => {
+                return email::todos::complete(db, claim, todos, db::now()).await;
+            }
+            Outcome::Failed(reason) => return queue::fail(db, claim, reason).await,
+            Outcome::Pause(reason, blamed) => Some((reason, blamed)),
+            Outcome::Requeue => None,
         };
-        if same && active {
-            queue::pause_if_unpaused(&mut tx, at, reason).await?;
+        let mut tx = db.begin().await?;
+        if !queue::requeue(&mut tx, claim).await? {
+            return Ok(false);
         }
-    }
-    tx.commit().await?;
-    Ok(active)
-}
-
-pub async fn run(
-    db: SqlitePool,
-    writes: db::Writes,
-    net: net::Net,
-    processor: Processor,
-    turns: Turns,
-    changed: impl Fn() + Send + 'static,
-) {
-    writes
-        .retry("recover reply processing queue", || queue::recover(&db))
-        .await;
-    let cooldown = Cooldown::new(processor.rounds.clone());
-    let mut workers = JoinSet::new();
-    let mut claims = std::collections::HashMap::new();
-    let mut limited = Limited::default();
-    loop {
-        let progress = writes
-            .retry("reply processing progress", || queue::progress(&db))
-            .await;
-        // New mail brings work back without the user starting a new round.
-        if progress.remaining == 0 && workers.is_empty() {
-            limited = Limited::default();
-        }
-        let retry_at = cooldown.until();
-        let cooling = retry_at.is_some();
-        if progress.pause.is_none()
-            && !cooling
-            && workers.len() < CONCURRENCY
-            && let Some(claim) = writes
-                .retry("claim reply processing", || queue::next(&db))
-                .await
+        // One of mentors all in the trash waits there and says nothing of the others.
+        let active = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                SELECT 1
+                FROM message_mentor mm
+                JOIN mentor m ON m.id = mm.mentor_id
+                WHERE mm.message_id = ? AND m.trashed_at IS NULL
+            ) AS "active!: bool""#,
+            claim.id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if active
+            && let Some((reason, blamed)) = pause
+            && blamed.stands(&mut tx, None).await?
         {
-            let (db, net, turns) = (db.clone(), net.clone(), turns.clone());
-            let cooldown = cooldown.clone();
-            let (writes, processor) = (writes.clone(), processor.clone());
-            let task = workers.spawn(async move {
-                let result =
-                    analyze(&db, &net, &writes, &processor, &turns, claim, &cooldown).await;
-                (claim, result)
-            });
-            claims.insert(task.id(), claim);
-            changed();
-            continue;
+            queue::pause_if_unpaused(&mut tx, db::now(), reason).await?;
         }
-        tokio::select! {
-            Some(joined) = workers.join_next_with_id(), if !workers.is_empty() => {
-                match joined {
-                    Ok((task_id, (claim, result))) => {
-                        claims.remove(&task_id);
-                        let id = claim.id;
-                        let outcome = match result {
-                            Ok(Outcome::RateLimit(limit, chosen, round))
-                                if round == processor.round()
-                                    && limited.lasting(round, Instant::now(), limit.wait, &chosen) =>
-                            {
-                                Outcome::Pause(limit.lasting, Guard::Model(chosen))
-                            }
-                            Ok(o) => o,
-                            Err(e) => {
-                                tracing::error!(message_id = id, "reply processing database: {e}");
-                                Outcome::Pause(
-                                    Failure::new(
-                                        "回信处理的数据暂时无法读取，请重试；仍然出错的，\
-                                        可在电脑上的 设置 › 关于和日志 里反馈问题",
-                                    ),
-                                    Guard::Local,
-                                )
-                            }
-                        };
-                        let completed_at = now();
-                        let applied = writes
-                            .retry("save reply processing", || async {
-                                match &outcome {
-                                    Outcome::Done(answer) => {
-                                        queue::complete(&db, claim, *answer).await
-                                    }
-                                    Outcome::Todos(todos) => {
-                                        email::todos::complete(&db, claim, todos, completed_at)
-                                            .await
-                                    }
-                                    Outcome::Failed(reason) => {
-                                        queue::fail(&db, claim, reason).await
-                                    }
-                                    Outcome::Pause(reason, model) => {
-                                        requeue(
-                                            &db,
-                                            claim,
-                                            Some((completed_at, reason)),
-                                            Some(model),
-                                        )
-                                        .await
-                                    }
-                                    Outcome::RateLimit(..) | Outcome::Wait | Outcome::Gone => {
-                                        requeue(&db, claim, None, None).await
-                                    }
-                                }
-                            })
-                            .await;
-                        if applied
-                            && matches!(
-                                outcome,
-                                Outcome::Done(_) | Outcome::Todos(_) | Outcome::Failed(_)
-                            )
-                        {
-                            limited = Limited::default();
-                        }
-                        // A limit from before the user went on does not hold the new round back
-                        // either: its own requests find out whether it still holds.
-                        if applied
-                            && let Outcome::RateLimit(limit, _, round) = outcome
-                            && round == processor.round()
-                        {
-                            cooldown.defer((), round, limit.wait);
-                        }
-                        changed();
-                    }
-                    Err(e) => {
-                        tracing::error!("reply processing worker: {e}");
-                        if let Some(claim) = claims.remove(&e.id()) {
-                            let reason = Failure::new(
-                                "回信处理意外中断，请继续或重启应用；仍然出错的，\
-                                可在电脑上的 设置 › 关于和日志 里反馈问题",
-                            );
-                            writes
-                                .retry("recover reply processing worker", || {
-                                    requeue(&db, claim, Some((now(), &reason)), Some(&Guard::Local))
-                                })
-                                .await;
-                        }
-                        changed();
-                    }
-                }
-            },
-            () = processor.wake.notified() => {},
-            () = async {
-                if let Some(at) = retry_at {
-                    tokio::time::sleep_until(at).await;
-                }
-            }, if cooling => {},
-        }
+        tx.commit().await?;
+        Ok(active)
     }
-}
-
-pub(crate) fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[cfg(test)]

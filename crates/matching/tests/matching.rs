@@ -1,6 +1,7 @@
 #![cfg(test)]
-use matching::{MatchFinished, Matcher};
+use matching::MatchFinished;
 use mentor::{MatchState, MentorFields, matching as queue};
+use model::queue::{Handle, Tools};
 use net::Net;
 use provider::{Provider, Response};
 use sqlx::SqlitePool;
@@ -14,7 +15,7 @@ const VALID: &str = "{\"score\":88,\"reason\":\"研究方向相近，有可迁�
     \"highlights\":[\"课程项目\"],\"risks\":[]}";
 
 struct Runner {
-    matcher: Matcher,
+    matcher: Handle,
     changes: mpsc::UnboundedReceiver<()>,
     done: mpsc::UnboundedReceiver<MatchFinished>,
     task: JoinHandle<()>,
@@ -30,15 +31,17 @@ impl Runner {
     }
     /// A runner taking turns at calling models with whoever else holds `turns`.
     fn sharing(db: &SqlitePool, turns: model::background::Turns) -> Self {
-        let matcher = Matcher::default();
+        let matcher = Handle::default();
         let (change_tx, changes) = mpsc::unbounded_channel();
         let (done_tx, done) = mpsc::unbounded_channel();
         let task = tokio::spawn(matching::run(
-            db.clone(),
-            db::Writes::default(),
-            Net::new(Vec::new()).unwrap(),
+            Tools {
+                db: db.clone(),
+                writes: db::Writes::default(),
+                net: Net::new(Vec::new()).unwrap(),
+                turns,
+            },
             matcher.clone(),
-            turns,
             move || {
                 let _ = change_tx.send(());
             },
@@ -230,7 +233,7 @@ async fn invalid_output_retries_once_then_succeeds_or_fails(db: SqlitePool) {
     retry.respond.send(Response::answer(VALID)).ok().unwrap();
     assert_eq!(runner.finished().await.failed, 0);
     queue::enqueue(&db, &ids, true, true, 5).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     for _ in 0..2 {
         request(&mut p)
             .await
@@ -309,7 +312,7 @@ async fn unauthorized_still_pauses_after_name_and_price_edits_then_resumes(db: S
     ));
     assert!(p.requests.try_recv().is_err());
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     request(&mut p)
         .await
         .respond
@@ -425,7 +428,7 @@ async fn a_rate_limit_lasting_past_ten_minutes_pauses_with_the_providers_words(d
     assert!(reason.details.unwrap().contains("coding plan expired"));
     // Going on starts afresh: an ordinary limit right after waits instead of pausing again.
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     let req = request(&mut p).await;
     while runner.changes.try_recv().is_ok() {}
     req.respond
@@ -476,7 +479,7 @@ async fn going_on_after_a_pause_counts_limits_afresh_despite_an_old_call(db: Sql
     let old = request(&mut p).await;
     queue::pause(&db, 10, None).await.unwrap();
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     refuse(old, 1);
     let again = request(&mut p).await;
     while runner.changes.try_recv().is_ok() {}
@@ -515,7 +518,7 @@ async fn going_on_after_limits_met_together_paused_asks_again_at_once(db: Sqlite
     refuse(second, 600);
     runner.progress(&db, |p| p.pause.is_some()).await;
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     tokio::time::resume();
     clock_guard.abort();
     request(&mut p).await;
@@ -529,7 +532,7 @@ async fn a_limit_from_before_going_on_neither_pauses_nor_holds_the_new_round_bac
     let old = request(&mut p).await;
     queue::pause(&db, 10, None).await.unwrap();
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     old.respond
         .send(Response::Refused {
             status: 429,
@@ -575,7 +578,7 @@ async fn a_call_that_waited_for_its_turn_past_going_on_counts_in_the_new_round(d
     runner.changes.recv().await.unwrap();
     queue::pause(&db, 10, None).await.unwrap();
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     drop(turns);
     request(&mut p)
         .await
@@ -598,7 +601,7 @@ async fn asking_again_after_going_on_counts_in_the_new_round(db: SqlitePool) {
     let old = request(&mut p).await;
     queue::pause(&db, 10, None).await.unwrap();
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     old.respond.send(Response::answer("not json")).ok().unwrap();
     request(&mut p)
         .await
@@ -654,7 +657,7 @@ async fn startup_recovers_running_concurrency_is_three_and_pause_stops_claiming(
     model::agree(&db, config, &fields.source).await.unwrap();
     profile::set_default_model(&db, config).await.unwrap();
     queue::resume(&db).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     for _ in 0..2 {
         let req = request(&mut p).await;
         assert_eq!(req.body["model"], "new-default");
@@ -740,7 +743,7 @@ async fn restored_mentor_discards_the_old_request_after_a_new_claim(db: SqlitePo
     mentor::trash::trash(&db, &ids, 3).await.unwrap();
     mentor::trash::restore(&db, &ids, 4).await.unwrap();
     queue::enqueue(&db, &ids, true, true, 5).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     let new = request(&mut p).await;
     while runner.changes.try_recv().is_ok() {}
     old.respond
@@ -999,7 +1002,7 @@ async fn cancelled_inflight_errors_do_not_retry_or_fail(db: SqlitePool) {
     let mut runner = Runner::start(&db);
     for status in [429, 401, 500] {
         queue::enqueue(&db, &ids, true, true, 3).await.unwrap();
-        runner.matcher.restart();
+        runner.matcher.restart(());
         let req = request(&mut p).await;
         queue::cancel(&db).await.unwrap();
         while runner.changes.try_recv().is_ok() {}
@@ -1031,7 +1034,7 @@ async fn cancelled_inflight_errors_do_not_retry_or_fail(db: SqlitePool) {
         assert!(p.requests.try_recv().is_err());
     }
     queue::enqueue(&db, &ids, true, true, 4).await.unwrap();
-    runner.matcher.restart();
+    runner.matcher.restart(());
     let req = request(&mut p).await;
     queue::cancel(&db).await.unwrap();
     req.respond.send(Response::answer(VALID)).ok().unwrap();

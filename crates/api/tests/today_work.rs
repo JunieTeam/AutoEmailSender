@@ -47,11 +47,8 @@ async fn today_work_counts_generated_drafts_retained_matches_and_confirmed_sends
     .unwrap();
     let (done, mut finished) = mpsc::unbounded_channel();
     let worker = tokio::spawn(task::generation::run(
-        ctx.db.clone(),
-        ctx.writes.clone(),
-        ctx.net.clone(),
+        ctx.tools(),
         ctx.generator.clone(),
-        ctx.turns.clone(),
         || {},
         move |result| {
             done.send(result).unwrap();

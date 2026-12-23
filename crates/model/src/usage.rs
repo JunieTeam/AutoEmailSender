@@ -76,7 +76,7 @@ impl Outcome {
                 usage: answer.usage,
             },
             Err(e) => Outcome::Failed {
-                at: crate::client::now(),
+                at: db::now(),
                 failure: e.failure(),
                 kind: e.kind(),
             },

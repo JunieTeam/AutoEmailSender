@@ -20,7 +20,7 @@ pub async fn get_ai_reply_outcome(ctx: &Context, _: Nothing) -> Result<bool, Cal
 }
 pub async fn set_ai_reply_outcome(ctx: &Context, input: crate::Switch) -> Result<(), CallError> {
     email::outcome::set_enabled(&ctx.db, input.enabled).await?;
-    ctx.reply_processor.restart();
+    ctx.reply_processor.restart(());
     Ok(())
 }
 pub async fn set_reply_outcome(ctx: &Context, input: ReplyOutcomeEdit) -> Result<(), CallError> {
@@ -56,7 +56,7 @@ pub async fn reply_processing(
 }
 pub async fn resume_reply_processing(ctx: &Context, _: Nothing) -> Result<(), CallError> {
     email::outcome::resume(&ctx.db).await?;
-    ctx.reply_processor.restart();
+    ctx.reply_processor.restart(());
     Ok(())
 }
 

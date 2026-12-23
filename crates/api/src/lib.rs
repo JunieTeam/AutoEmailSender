@@ -83,7 +83,9 @@ use ui_errors::{UiErrorReport, log_ui_error};
 use writing_turns::{Writing, WritingRequest, cancel_writing};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
+pub use db::now;
 use failure::Failure;
+use model::queue::{Handle, Tools};
 use model::usage::About;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -100,11 +102,13 @@ pub struct Context {
     pub net: net::Net,
     pub sender: send::Sender,
     pub receiver: receive::Receiver,
-    pub matcher: matching::Matcher,
-    pub reply_processor: receive::outcome::Processor,
+    pub matcher: Handle,
+    pub reply_processor: Handle,
     pub todo_reminders: receive::reminders::Scheduler,
-    pub crawler: crawl::runner::Crawler,
-    pub generator: task::generation::Generator,
+    /// By crawl.
+    pub crawler: Handle<i64>,
+    /// By task.
+    pub generator: Handle<i64>,
     pub turns: model::background::Turns,
     pub writings: writing_turns::Writings,
     pub mail_domains: MailDomains,
@@ -122,15 +126,14 @@ pub struct Context {
 impl Context {
     /// `data` is the data directory.
     pub fn new(db: SqlitePool, net: net::Net, data: &std::path::Path) -> Self {
-        let writes = db::Writes::default();
         Self {
             account: account::Client::new(&net),
             library: Default::default(),
             agent_settings: Default::default(),
             agent_access: Default::default(),
             phones: Default::default(),
-            crawler: crawl::runner::Crawler::new(writes.clone()),
-            writes,
+            crawler: Default::default(),
+            writes: Default::default(),
             db,
             net,
             cloud_backup: backup::cloud::CloudBackup::new(data),
@@ -149,6 +152,16 @@ impl Context {
             turns: Default::default(),
             writings: Default::default(),
             mail_domains: Default::default(),
+        }
+    }
+
+    /// What the queues of model work run with.
+    pub fn tools(&self) -> Tools {
+        Tools {
+            db: self.db.clone(),
+            writes: self.writes.clone(),
+            net: self.net.clone(),
+            turns: self.turns.clone(),
         }
     }
 }
@@ -1274,11 +1287,4 @@ fn diagnosed(e: &impl std::fmt::Display, diagnostic: Option<String>) -> String {
         Some(words) => format!("{e} ({words})"),
         None => e.to_string(),
     }
-}
-
-/// UTC milliseconds.
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }

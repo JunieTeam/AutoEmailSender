@@ -13,48 +13,23 @@ use crate::{
 use failure::Failure;
 use mentor::{Affiliation, MentorFields};
 use model::{
-    Chosen,
-    background::{CONCURRENCY, Effect, LASTING, Limited, RateLimit, Rounds, Turns},
+    Chosen, Feature,
+    background::{Effect, LASTING, RateLimit},
+    queue::{Blamed, Call, Called, Handle, Outcome, Queue, Stop, Tools},
 };
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool, types::Json};
-use std::{collections::HashMap, sync::Arc, time::Duration};
-use tokio::{
-    sync::{Notify, watch},
-    task::JoinSet,
-    time::Instant,
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
 };
-use tracing::Instrument;
+use tokio::{sync::watch, time::Instant};
 use ts_rs::TS;
-/// Crawls share it: they can use the same model and websites.
-type Cooldown = model::background::Cooldown<i64>;
 const READ_FAILED: &str = "整理数据暂时无法读取，请继续或重启应用";
 const SAVE_FAILED: &str = "网页资料暂时无法保存，请继续或重启应用";
 const MODEL_READ_FAILED: &str = "模型配置暂时无法读取，请重试";
 const CANDIDATE_READ_FAILED: &str = "候选资料暂时无法读取，请继续或重启应用";
-#[derive(Clone, Default)]
-pub struct Crawler {
-    wake: Arc<Notify>,
-    rounds: Arc<Rounds<i64>>,
-    writes: db::Writes,
-}
-impl Crawler {
-    pub fn new(writes: db::Writes) -> Self {
-        Self {
-            wake: Arc::default(),
-            rounds: Arc::default(),
-            writes,
-        }
-    }
-    pub fn wake(&self) {
-        self.wake.notify_one();
-    }
-    /// The user resumed or retried `crawl`.
-    pub fn restart(&self, crawl: i64) {
-        self.rounds.next(crawl);
-        self.wake();
-    }
-}
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CrawlFinished {
@@ -62,7 +37,6 @@ pub struct CrawlFinished {
     pub message: String,
 }
 struct Pages {
-    writes: db::Writes,
     http: Fetcher,
     browser: Option<Arc<dyn Browser>>,
     recognize: embedded::Recognize,
@@ -115,16 +89,16 @@ impl Pages {
     /// reached at, where the browser opens it too.
     async fn fetch(
         &self,
-        db: &SqlitePool,
+        call: Call<'_, i64>,
         c: &Claim,
         target: &mut PageTarget,
-        cooldown: &Cooldown,
     ) -> Result<(Material, bool), ReadError> {
+        let db = &call.tools.db;
         // A limit can begin while this page is being claimed; it then waits its turn again.
-        if cooldown.until().is_some() {
+        if call.cooldown.until().is_some() {
             return Err(ReadError::Wait);
         }
-        let round = cooldown.round(&c.crawl);
+        let round = call.round();
         let documents = c.kind == PageKind::EnrichChild;
         let fetched = self
             .http
@@ -134,7 +108,7 @@ impl Pages {
                 // Like a model's rate limit: no new pages start until then, and this one goes again.
                 crate::CrawlError::SlowDown(wait) => {
                     tracing::info!(wait_ms = wait.as_millis(), "website rate limited");
-                    hold_back(cooldown, c.crawl, round, wait);
+                    call.hold_back(round, wait);
                     ReadError::RateLimit(
                         RateLimit {
                             wait,
@@ -336,19 +310,14 @@ impl Page {
         }
     }
 }
-enum Outcome {
-    Done(Box<Page>),
-    Failed(Failure),
+/// What came of reading a page.
+enum Read {
+    Page(Box<Page>),
+    /// It proved to be someone else's than the candidate's it was read for.
     Mismatched {
         reason: Failure,
         reached: PageUrl,
     },
-    Pause(Failure, Option<Chosen>),
-    /// With the round of the limited request.
-    RateLimit(RateLimit, Chosen, u64),
-    /// A rate limit began while the page was being claimed.
-    Wait,
-    Gone,
 }
 
 #[derive(Debug)]
@@ -383,15 +352,6 @@ impl ReadError {
     }
 }
 
-/// Holds the crawls back from the moment a call meets a limit, not once its page is done: the
-/// page's other calls may take a while yet. A limit met in a round the user has since gone on
-/// from holds nothing back: the new round's own calls find out whether it still holds.
-fn hold_back(cooldown: &Cooldown, crawl: i64, round: u64, wait: Duration) {
-    if round == cooldown.round(&crawl) {
-        cooldown.defer(crawl, round, wait);
-    }
-}
-
 fn database(
     operation: &'static str,
     reason: &'static str,
@@ -404,13 +364,9 @@ fn database(
 }
 
 struct Reader<'a> {
-    writes: &'a db::Writes,
-    db: &'a SqlitePool,
-    net: &'a net::Net,
-    turns: &'a Turns,
+    call: Call<'a, i64>,
     claim: &'a Claim,
     chosen: &'a Chosen,
-    cooldown: &'a Cooldown,
     /// Set once one of the page's calls has failed: the page is read again later, so its calls not
     /// sent yet are not sent.
     failed: watch::Sender<bool>,
@@ -428,17 +384,23 @@ impl Reader<'_> {
         )]
         let data = serde_json::to_string(&data)
             .unwrap_or_else(|_| unreachable!("page data is text, numbers and lists"));
+        let Tools {
+            db,
+            writes,
+            net,
+            turns,
+        } = self.call.tools;
+        let cooldown = self.call.cooldown;
         let mut rules = system.to_owned();
         let mut attempt = 0;
         loop {
             let turn = loop {
                 let mut failed = self.failed.subscribe();
                 let turn = tokio::select! {
-                    turn = self.cooldown.acquire(self.turns, self.chosen) => turn,
+                    turn = cooldown.acquire(turns, self.chosen) => turn,
                     _ = failed.wait_for(|&failed| failed) => return Err(ReadError::Wait),
                 };
-                let mut conn = self
-                    .db
+                let mut conn = db
                     .acquire()
                     .await
                     .map_err(database("acquire model claim connection", READ_FAILED))?;
@@ -448,10 +410,9 @@ impl Reader<'_> {
                 {
                     return Err(ReadError::Gone);
                 }
-                let current =
-                    model::selected(&mut *conn, self.claim.model_id, model::Feature::Crawl)
-                        .await
-                        .map_err(database("read model configuration", MODEL_READ_FAILED))?;
+                let current = model::selected(&mut *conn, self.claim.model_id, Feature::Crawl)
+                    .await
+                    .map_err(database("read model configuration", MODEL_READ_FAILED))?;
                 if !current.as_ref().is_some_and(|m| {
                     m.agreed
                         && m.provider == self.chosen.provider
@@ -463,18 +424,18 @@ impl Reader<'_> {
                 if *self.failed.borrow() {
                     return Err(ReadError::Wait);
                 }
-                if self.cooldown.until().is_none() {
+                if cooldown.until().is_none() {
                     break turn;
                 }
             };
-            let round = self.cooldown.round(&self.claim.crawl);
+            let round = self.call.round();
             let started = Instant::now();
-            let answer = model::ask(self.net, &turn, &rules, &data, true).await;
+            let answer = model::ask(net, &turn, &rules, &data, true).await;
             let call = model::usage::Outcome::of(&answer);
-            self.writes
+            writes
                 .retry("record crawl usage", || {
                     model::usage::record(
-                        self.db,
+                        db,
                         self.chosen,
                         model::usage::Purpose::Crawl,
                         model::usage::About {
@@ -522,7 +483,7 @@ impl Reader<'_> {
                     Effect::Pause(r) => ReadError::Pause(r),
                     Effect::RateLimit(limit) => {
                         tracing::info!(wait_ms = limit.wait.as_millis(), "model cooldown");
-                        hold_back(self.cooldown, self.claim.crawl, round, limit.wait);
+                        self.call.hold_back(round, limit.wait);
                         ReadError::RateLimit(limit, round)
                     }
                     Effect::Failed(r) => ReadError::Failed(r),
@@ -566,70 +527,67 @@ impl Reader<'_> {
     }
 }
 #[tracing::instrument(name = "crawl", parent = None, skip_all, fields(id = c.crawl))]
-async fn process(
-    db: &SqlitePool,
-    net: &net::Net,
-    fetcher: &Pages,
-    turns: &Turns,
-    c: &Claim,
-    cooldown: &Cooldown,
-) -> Result<Outcome, sqlx::Error> {
+async fn process(call: Call<'_, i64>, pages: &Pages, c: &Claim) -> Result<Read, Stop> {
     tracing::info!(
         url = c.url.as_str(),
         kind = ?c.kind,
         "page started"
     );
-    let Some(chosen) = model::selected(db, c.model_id, model::Feature::Crawl).await? else {
+    let feature = Feature::Crawl;
+    let Some(chosen) = model::selected(&call.tools.db, c.model_id, feature).await? else {
         tracing::info!(reason = "missing_model", "crawl cannot continue");
-        return Ok(Outcome::Pause(
+        return Err(Stop::Pause(
             Failure::new("尚未添加模型，请在“设置 › AI › 模型”中添加后继续"),
-            None,
+            Blamed::NoModel(feature),
         ));
     };
-    if !chosen.agreed {
+    let called = Called {
+        chosen: Box::new(chosen),
+        feature,
+    };
+    if !called.chosen.agreed {
         tracing::info!(reason = "model_consent_required", "crawl cannot continue");
-        return Ok(Outcome::Pause(
+        return Err(Stop::Pause(
             Failure::new("模型配置需要确认，请确认网页内容将发往的服务商后继续"),
-            Some(chosen),
+            Blamed::Model(called),
         ));
     }
-    Ok(
-        match read(db, net, fetcher, turns, c, &chosen, cooldown).await {
-            Ok(page) => Outcome::Done(Box::new(page)),
-            Err(ReadError::Pause(reason)) => Outcome::Pause(reason, Some(chosen)),
-            Err(ReadError::Database {
-                source,
+    match read(call, pages, c, &called.chosen).await {
+        Ok(page) => Ok(Read::Page(Box::new(page))),
+        Err(ReadError::Mismatched { reason, reached }) => Ok(Read::Mismatched {
+            reason,
+            reached: *reached,
+        }),
+        Err(ReadError::Failed(reason)) => Err(Stop::Failed(reason)),
+        Err(ReadError::Pause(reason)) => Err(Stop::Pause(reason, Blamed::Model(called))),
+        Err(ReadError::Database {
+            source,
+            operation,
+            reason,
+        }) => {
+            tracing::error!(
                 operation,
-                reason,
-            }) => {
-                tracing::error!(
-                    operation,
-                    error = %source,
-                    "crawl database"
-                );
-                Outcome::Pause(Failure::new(reason), Some(chosen))
-            }
-            Err(ReadError::Failed(reason)) => Outcome::Failed(reason),
-            Err(ReadError::Mismatched { reason, reached }) => Outcome::Mismatched {
-                reason,
-                reached: *reached,
-            },
-            Err(ReadError::RateLimit(limit, round)) => Outcome::RateLimit(limit, chosen, round),
-            Err(ReadError::Wait) => Outcome::Wait,
-            Err(ReadError::Gone) => Outcome::Gone,
-        },
-    )
+                error = %source,
+                "crawl database"
+            );
+            Err(Stop::Pause(Failure::new(reason), Blamed::App))
+        }
+        Err(ReadError::RateLimit(limit, round)) => Err(Stop::RateLimit(limit, called, round)),
+        Err(ReadError::Wait) => Err(Stop::Requeue),
+        Err(ReadError::Gone) => {
+            tracing::info!(url = c.url.as_str(), "page claim invalidated");
+            Err(Stop::Requeue)
+        }
+    }
 }
 
 async fn read(
-    db: &SqlitePool,
-    net: &net::Net,
-    fetcher: &Pages,
-    turns: &Turns,
+    call: Call<'_, i64>,
+    pages: &Pages,
     c: &Claim,
     chosen: &Chosen,
-    cooldown: &Cooldown,
 ) -> Result<Page, ReadError> {
+    let db = &call.tools.db;
     let scope = Scope::new(&c.scope);
     // External targets can only have been persisted from Scope::linked_profile.
     let mut target = if c.kind == PageKind::Profile {
@@ -639,15 +597,11 @@ async fn read(
             .page(c.url.clone())
             .map_err(|e| ReadError::Failed(e.failure()))?
     };
-    let (mut m, mut rendered) = fetcher.fetch(db, c, &mut target, cooldown).await?;
+    let (mut m, mut rendered) = pages.fetch(call, c, &mut target).await?;
     let reader = Reader {
-        writes: &fetcher.writes,
-        db,
-        net,
-        turns,
+        call,
         claim: c,
         chosen,
-        cooldown,
         failed: watch::Sender::new(false),
     };
     let targeted = targeted(c.kind);
@@ -655,7 +609,7 @@ async fn read(
     if !rendered
         && m.units.is_empty()
         && m.needs_browser.is_none()
-        && let Some(material) = fetcher.render_again(db, c, &target, &m).await?
+        && let Some(material) = pages.render_again(db, c, &target, &m).await?
     {
         (m, rendered) = (material, true);
     }
@@ -673,21 +627,13 @@ async fn read(
         .await
         .map_err(database("read crawl unit", READ_FAILED))?;
     if targeted {
-        return read_for_candidate(
-            &reader,
-            fetcher,
-            &scope,
-            &target,
-            m,
-            rendered,
-            unit.as_ref(),
-        )
-        .await;
+        return read_for_candidate(&reader, pages, &scope, &target, m, rendered, unit.as_ref())
+            .await;
     }
     if let Some(kind) = read_before(db, c, &m, rendered).await? {
         return Ok(read_again(c, m, kind));
     }
-    let page = interpret(&reader, fetcher, &scope, m, rendered, unit.as_ref()).await?;
+    let page = interpret(&reader, pages, &scope, m, rendered, unit.as_ref()).await?;
     // A list that loads its teachers with scripts gives none over HTTP, though its menu may link
     // other lists. Another page is read again only when it leads nowhere, as an entry links to
     // the lists it is for or shows them by its controls, unless they are a link too far.
@@ -695,7 +641,7 @@ async fn read(
     if rendered || !page.people.is_empty() || (page.kind != PageKind::List && leads) {
         return Ok(page);
     }
-    match fetcher.render_again(db, c, &target, &page.material).await {
+    match pages.render_again(db, c, &target, &page.material).await {
         Ok(Some(material)) => {
             // What its scripts left as the model sees it reads as it did, though it pages on as
             // the browser shows it.
@@ -704,7 +650,7 @@ async fn read(
             } else if let Some(kind) = read_before(db, c, &material, true).await? {
                 Ok(read_again(c, material, kind))
             } else {
-                interpret(&reader, fetcher, &scope, material, true, unit.as_ref()).await
+                interpret(&reader, pages, &scope, material, true, unit.as_ref()).await
             }
         }
         Ok(None) => Ok(page),
@@ -1048,8 +994,8 @@ async fn read_for_candidate(
     unit: Option<&Affiliation>,
 ) -> Result<Page, ReadError> {
     let c = reader.claim;
-    let mut conn = reader
-        .db
+    let db = &reader.call.tools.db;
+    let mut conn = db
         .acquire()
         .await
         .map_err(database("read page candidate", CANDIDATE_READ_FAILED))?;
@@ -1080,7 +1026,7 @@ async fn read_for_candidate(
     let (m, rendered) = if !rendered
         && c.kind != PageKind::EnrichChild
         && !extract::mentions(&m, &names)
-        && let Some(material) = pages.render_again(reader.db, c, at, &m).await?
+        && let Some(material) = pages.render_again(db, c, at, &m).await?
     {
         (material, true)
     } else {
@@ -1090,7 +1036,7 @@ async fn read_for_candidate(
     // each time. Once one copy was read, another adds nothing.
     if c.kind == PageKind::Profile {
         let emails: Vec<_> = m.units.iter().flat_map(|u| &u.emails).collect();
-        let known = review::known(reader.db, c.crawl, id, &compared(c, &m), &emails)
+        let known = review::known(db, c.crawl, id, &compared(c, &m), &emails)
             .await
             .map_err(database("read page candidate", CANDIDATE_READ_FAILED))?;
         if !known.is_empty() {
@@ -1115,7 +1061,7 @@ async fn read_for_candidate(
     let files = embedded::Reader {
         fetcher: &pages.http,
         recognize: pages.recognize,
-        cooldown: reader.cooldown,
+        cooldown: reader.call.cooldown,
         crawl: c.crawl,
     };
     let read = files.read(
@@ -1126,7 +1072,7 @@ async fn read_for_candidate(
     // Its images and PDFs can take minutes, which a pause or cancellation does not wait out.
     let m = tokio::select! {
         m = read => m.map_err(|e| ReadError::Failed(e.failure()))?,
-        error = invalidated(reader.db, c) => return Err(error),
+        error = invalidated(db, c) => return Err(error),
     };
     if m.units.is_empty() {
         return Ok(Page::nothing(m, c.kind));
@@ -1277,7 +1223,7 @@ async fn read_parts(
     let (research, contact) = (whom.research.is_none(), whom.emails.is_empty());
     for url in extract::subpages(m, research, contact) {
         // A site asking to slow down is asked for nothing the page can do without.
-        if reader.cooldown.until().is_some() {
+        if reader.call.cooldown.until().is_some() {
             break;
         }
         let Some(part) = subpage(reader, pages, scope, url, rendered, &whom).await? else {
@@ -1329,7 +1275,7 @@ async fn subpage(
         };
         let page = tokio::select! {
             page = browser.render(&at, &[]) => page,
-            error = invalidated(reader.db, reader.claim) => return Err(error),
+            error = invalidated(&reader.call.tools.db, reader.claim) => return Err(error),
         };
         let Ok(page) = page else {
             return skipped("not_rendered");
@@ -1350,8 +1296,7 @@ async fn subpage(
             Ok(fetched) => fetched.material,
             Err(error) => {
                 if let crate::CrawlError::SlowDown(wait) = error {
-                    let round = reader.cooldown.round(&reader.claim.crawl);
-                    reader.cooldown.defer(reader.claim.crawl, round, wait);
+                    reader.call.hold_back(reader.call.round(), wait);
                 }
                 return skipped("not_fetched");
             }
@@ -1363,7 +1308,7 @@ async fn subpage(
     let files = embedded::Reader {
         fetcher: &pages.http,
         recognize: pages.recognize,
-        cooldown: reader.cooldown,
+        cooldown: reader.call.cooldown,
         crawl: reader.claim.crawl,
     };
     let read = files.read(
@@ -1376,7 +1321,7 @@ async fn subpage(
             Ok(m) => m,
             Err(_) => return skipped("embedded_failed"),
         },
-        error = invalidated(reader.db, reader.claim) => return Err(error),
+        error = invalidated(&reader.call.tools.db, reader.claim) => return Err(error),
     };
     // Its documents can name them, as a page showing only the CV it embeds.
     if !extract::mentions(&m, &names) {
@@ -1426,14 +1371,14 @@ fn browser(reason: &crate::BrowserReason) -> &'static str {
     }
 }
 #[tracing::instrument(name = "crawl", parent = None, skip_all, fields(id = c.crawl))]
-async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sqlx::Error> {
+async fn save(db: &SqlitePool, c: &Claim, outcome: Outcome<'_, Read>) -> Result<bool, sqlx::Error> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     if !queue::valid(&mut tx, c).await? {
         tracing::info!(url = c.url.as_str(), "page claim invalidated");
         return Ok(false);
     }
     match outcome {
-        Outcome::Done(p) => {
+        Outcome::Done(Read::Page(p)) => {
             let text = compared(c, &p.material);
             let (status, reason) = match (&p.material.needs_browser, &p.failure) {
                 (Some(r), _) => (PageStatus::NeedsBrowser, Some(Failure::new(browser(r)))),
@@ -1646,7 +1591,7 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
                 }
             }
         }
-        Outcome::Failed(reason) | Outcome::Mismatched { reason, .. } => {
+        Outcome::Failed(reason) | Outcome::Done(Read::Mismatched { reason, .. }) => {
             sqlx::query!(
                 r#"UPDATE crawl_page
                 SET work_state = 'done', status = 'failed', error = ?, fetched_at = ?
@@ -1657,7 +1602,7 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
             )
             .execute(&mut *tx)
             .await?;
-            if let Outcome::Mismatched { reached, .. } = outcome {
+            if let Outcome::Done(Read::Mismatched { reached, .. }) = outcome {
                 let candidate = match c.candidate_id {
                     Some(id) => id,
                     // A valid claim's page has whom it was read for.
@@ -1669,19 +1614,14 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
                 review::mismatched(&mut tx, candidate, &urls, now()).await?;
             }
         }
-        Outcome::Pause(reason, expected) => {
+        Outcome::Pause(reason, blamed) => {
             sqlx::query!(
                 "UPDATE crawl_page SET work_state = 'queued' WHERE id = ?",
                 c.id
             )
             .execute(&mut *tx)
             .await?;
-            let current = model::selected(&mut *tx, c.model_id, model::Feature::Crawl).await?;
-            if expected.as_ref().is_none_or(|e| {
-                current
-                    .as_ref()
-                    .is_some_and(|m| model::background::same_config(m, e))
-            }) {
+            if blamed.stands(&mut tx, c.model_id).await? {
                 sqlx::query!(
                     r#"UPDATE crawl
                     SET state = 'paused', error = ?
@@ -1708,7 +1648,7 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
                 .await?;
             }
         }
-        Outcome::RateLimit(..) | Outcome::Wait | Outcome::Gone => {
+        Outcome::Requeue => {
             sqlx::query!(
                 "UPDATE crawl_page SET work_state = 'queued',claim = claim + 1 WHERE id = ?",
                 c.id
@@ -1722,7 +1662,7 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
     }
     tx.commit().await?;
     match outcome {
-        Outcome::Done(p) => tracing::info!(
+        Outcome::Done(Read::Page(p)) => tracing::info!(
             url = c.url.as_str(),
             kind = ?p.kind,
             people = p.people.len(),
@@ -1730,14 +1670,13 @@ async fn save(db: &SqlitePool, c: &Claim, outcome: &Outcome) -> Result<bool, sql
             needs_browser = p.material.needs_browser.is_some(),
             "page completed"
         ),
-        Outcome::Failed(_) | Outcome::Mismatched { .. } => tracing::info!(
+        Outcome::Failed(_) | Outcome::Done(Read::Mismatched { .. }) => tracing::info!(
             url = c.url.as_str(),
             kind = ?c.kind,
             "page failed"
         ),
         Outcome::Pause(_, _) => tracing::info!("crawl paused"),
-        Outcome::RateLimit(..) | Outcome::Wait => {}
-        Outcome::Gone => tracing::info!(url = c.url.as_str(), "page claim invalidated"),
+        Outcome::Requeue => {}
     }
     Ok(true)
 }
@@ -1851,139 +1790,101 @@ async fn finish(db: &SqlitePool, at: i64) -> Result<Vec<CrawlFinished>, sqlx::Er
     }
     Ok(result)
 }
+/// Reads the pages of the crawls running.
 pub async fn run(
-    db: SqlitePool,
-    net: net::Net,
-    crawler: Crawler,
-    turns: Turns,
+    tools: Tools,
+    crawler: Handle<i64>,
     browser: Option<Arc<dyn Browser>>,
-    changed: impl Fn() + Send + 'static,
-    finished: impl Fn(CrawlFinished) + Send + 'static,
+    changed: impl Fn() + Clone + Send + Sync + 'static,
+    finished: impl Fn(CrawlFinished) + Send + Sync + 'static,
 ) {
-    let fetcher = Arc::new(Pages {
-        writes: crawler.writes.clone(),
-        http: Fetcher::new(&net),
+    let pages = Pages {
+        http: Fetcher::new(&tools.net),
         browser,
         recognize: ocr::recognize,
         answered: Default::default(),
-    });
-    run_with_pages(db, net, fetcher, crawler, turns, changed, finished).await;
+    };
+    run_with_pages(tools, pages, crawler, changed, finished).await;
 }
+
 async fn run_with_pages(
-    db: SqlitePool,
-    net: net::Net,
-    fetcher: Arc<Pages>,
-    crawler: Crawler,
-    turns: Turns,
-    changed: impl Fn() + Send + 'static,
-    finished: impl Fn(CrawlFinished) + Send + 'static,
+    tools: Tools,
+    pages: Pages,
+    crawler: Handle<i64>,
+    changed: impl Fn() + Clone + Send + Sync + 'static,
+    finished: impl Fn(CrawlFinished) + Send + Sync + 'static,
 ) {
-    let writes = &fetcher.writes;
-    writes.retry("recover crawl", || queue::recover(&db)).await;
-    let mut workers = JoinSet::new();
-    let mut claims = HashMap::new();
-    let cooldown = Cooldown::new(crawler.rounds.clone());
-    // By crawl: each has its own websites and model.
-    let mut limited: HashMap<i64, Limited> = HashMap::new();
-    loop {
-        for result in writes.retry("finish crawl", || finish(&db, now())).await {
-            changed();
-            finished(result);
+    let crawling = Crawling {
+        pages,
+        changed: changed.clone(),
+        finished,
+    };
+    model::queue::run(crawling, tools, crawler, changed).await;
+}
+
+struct Crawling<C, F> {
+    pages: Pages,
+    changed: C,
+    finished: F,
+}
+
+impl<C, F> Queue for Crawling<C, F>
+where
+    C: Fn() + Send + Sync + 'static,
+    F: Fn(CrawlFinished) + Send + Sync + 'static,
+{
+    /// A crawl.
+    type Key = i64;
+    type Claim = Claim;
+    type Done = Read;
+
+    const NAME: &'static str = "crawl";
+    const UNREADABLE: &'static str = "整理数据暂时无法保存，请继续或重启应用；仍然出错的，\
+        可在电脑上的 设置 › 关于和日志 里反馈问题";
+    const INTERRUPTED: &'static str = "整理意外中断，请继续或重启应用；仍然出错的，\
+        可在电脑上的 设置 › 关于和日志 里反馈问题";
+
+    fn key(c: &Claim) -> i64 {
+        c.crawl
+    }
+
+    fn span(c: &Claim) -> tracing::Span {
+        crate::span(c.crawl)
+    }
+
+    async fn recover(&self, db: &SqlitePool) -> Result<(), sqlx::Error> {
+        queue::recover(db).await
+    }
+
+    /// The crawls running, once those out of pages are closed: also one that ran out as the app
+    /// quit, or had no page to read from the start.
+    async fn left(&self, db: &SqlitePool) -> Result<HashSet<i64>, sqlx::Error> {
+        for result in finish(db, now()).await? {
+            (self.changed)();
+            (self.finished)(result);
         }
-        // Crawls that stopped running count and read afresh when they go on, so drop them.
-        if !limited.is_empty() || !fetcher.answered.lock().await.is_empty() {
-            let running = writes.retry("running crawls", || queue::running(&db)).await;
-            limited.retain(|id, _| running.contains(id));
-            (fetcher.answered.lock().await).retain(|(crawl, ..), _| running.contains(crawl));
-        }
-        let retry_at = cooldown.until();
-        let cooling = retry_at.is_some();
-        if !cooling
-            && workers.len() < CONCURRENCY
-            && let Some(c) = writes.retry("claim crawl", || queue::next(&db)).await
-        {
-            let (db, net, turns, fetcher) =
-                (db.clone(), net.clone(), turns.clone(), fetcher.clone());
-            let claim = c.clone();
-            let cooldown = cooldown.clone();
-            let task = workers.spawn(async move {
-                let result = process(&db, &net, &fetcher, &turns, &claim, &cooldown).await;
-                (claim, result)
-            });
-            claims.insert(task.id(), c);
-            changed();
-            continue;
-        }
-        tokio::select! {
-            Some(joined) = workers.join_next_with_id(), if !workers.is_empty() => {
-                let (c, outcome) = match joined {
-                    Ok((id, (c, result))) => {
-                        claims.remove(&id);
-                        let current = |round| round == crawler.rounds.current(&c.crawl);
-                        let outcome = match result {
-                            Ok(Outcome::RateLimit(limit, chosen, round))
-                                if current(round)
-                                    && limited.entry(c.crawl).or_default().lasting(
-                                        round,
-                                        Instant::now(),
-                                        limit.wait,
-                                        &chosen,
-                                    ) =>
-                            {
-                                Outcome::Pause(limit.lasting, Some(chosen))
-                            }
-                            Ok(o) => o,
-                            Err(e) => {
-                                crate::span(c.crawl).in_scope(|| tracing::error!("crawl database: {e}"));
-                                Outcome::Pause(
-                                    Failure::new(
-                                        "整理数据暂时无法保存，请继续或重启应用；仍然出错的，\
-                                        可在电脑上的 设置 › 关于和日志 里反馈问题",
-                                    ),
-                                    None,
-                                )
-                            }
-                        };
-                        (c, outcome)
-                    }
-                    Err(e) => {
-                        let Some(c) = claims.remove(&e.id()) else {
-                            continue;
-                        };
-                        crate::span(c.crawl).in_scope(|| tracing::error!("crawl worker: {e}"));
-                        (
-                            c,
-                            Outcome::Pause(
-                                Failure::new(
-                                    "整理意外中断，请继续或重启应用；仍然出错的，\
-                                    可在电脑上的 设置 › 关于和日志 里反馈问题",
-                                ),
-                                None,
-                            ),
-                        )
-                    }
-                };
-                let applied = writes
-                    .retry("save crawl", || save(&db, &c, &outcome))
-                    .instrument(crate::span(c.crawl))
-                    .await;
-                if applied
-                    && matches!(
-                        outcome,
-                        Outcome::Done(_) | Outcome::Failed(_) | Outcome::Mismatched { .. }
-                    )
-                {
-                    limited.remove(&c.crawl);
-                }
-                changed();
-            },
-            () = crawler.wake.notified() => {},
-            () = async {
-                if let Some(at) = retry_at {
-                    tokio::time::sleep_until(at).await;
-                }
-            }, if cooling => {},
-        }
+        let running: HashSet<i64> = queue::running(db).await?.into_iter().collect();
+        // Crawls that stopped running read afresh when they go on.
+        let mut answered = self.pages.answered.lock().await;
+        answered.retain(|(crawl, ..), _| running.contains(crawl));
+        Ok(running)
+    }
+
+    async fn next(&self, db: &SqlitePool) -> Result<Option<Claim>, sqlx::Error> {
+        queue::next(db).await
+    }
+
+    async fn work(&self, call: Call<'_, i64>, c: &Claim) -> Result<Read, Stop> {
+        process(call, &self.pages, c).await
+    }
+
+    async fn save(
+        &self,
+        db: &SqlitePool,
+        c: &Claim,
+        outcome: Outcome<'_, Read>,
+    ) -> Result<bool, sqlx::Error> {
+        save(db, c, outcome).await
     }
 }
 

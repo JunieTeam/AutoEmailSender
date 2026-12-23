@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (\n                SELECT 1\n                FROM message_mentor mm\n                JOIN mentor m ON m.id = mm.mentor_id\n                WHERE mm.message_id = ? AND m.trashed_at IS NULL\n            ) AS \"active!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "active!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7252622c35db77cc908c9c810994db3434afea7d3a2f63a82b95da901be7fee4"
+}

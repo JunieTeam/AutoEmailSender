@@ -2,7 +2,6 @@
 //! produces the same data.
 
 use std::collections::HashSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use failure::Failure;
 use fastrand::Rng;
@@ -17,12 +16,6 @@ pub struct Scale {
     pub mentors: usize,
     pub emails: usize,
     pub messages: usize,
-}
-
-pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 const SURNAMES: &str = "王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董\

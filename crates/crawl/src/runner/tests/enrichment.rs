@@ -43,7 +43,7 @@ async fn process_answer(
     provider: &mut Provider,
     claim: &Claim,
     answer: Value,
-) -> Outcome {
+) -> Result<Read, Stop> {
     answered(db, site, provider, claim, answer).await.0
 }
 /// Reads the claimed page with the model answering `answer`, and what the model was given.
@@ -53,12 +53,11 @@ pub(super) async fn answered(
     provider: &mut Provider,
     claim: &Claim,
     answer: Value,
-) -> (Outcome, String) {
-    let net = net::Net::new(vec![]).unwrap();
+) -> (Result<Read, Stop>, String) {
     let fetcher = Pages::local(site.port);
     let turns = Turns::default();
     let cooldown = Cooldown::new(Arc::default());
-    let read = process(db, &net, &fetcher, &turns, claim, &cooldown);
+    let read = process(db, &fetcher, &turns, claim, &cooldown);
     tokio::pin!(read);
     let respond = async {
         let request = provider.requests.recv().await.unwrap();
@@ -75,7 +74,7 @@ pub(super) async fn answered(
         given = respond => given,
         result = &mut read => panic!("read without asking the model: {:?}", result.err()),
     };
-    (read.await.unwrap(), given)
+    (read.await, given)
 }
 async fn detail(db: &SqlitePool, id: i64) -> review::CandidateDetail {
     review::detail(db, id).await.unwrap().unwrap()
@@ -422,14 +421,12 @@ async fn enrichment_failure_reasons_and_single_page_retry(db: SqlitePool) {
     let c = queue::next(&db).await.unwrap().unwrap();
     let result = process(
         &db,
-        &net::Net::new(vec![]).unwrap(),
         &Pages::local(site.port),
         &Turns::default(),
         &c,
         &Cooldown::new(Arc::default()),
     )
-    .await
-    .unwrap();
+    .await;
     save(&db, &c, &result).await.unwrap();
     finish(&db, now()).await.unwrap();
     assert!(
@@ -478,14 +475,12 @@ async fn enrichment_failure_reasons_and_single_page_retry(db: SqlitePool) {
         } else {
             process(
                 &db,
-                &net::Net::new(vec![]).unwrap(),
                 &Pages::local(site.port),
                 &Turns::default(),
                 &c,
                 &Cooldown::new(Arc::default()),
             )
             .await
-            .unwrap()
         };
         save(&db, &c, &result).await.unwrap();
         let d = detail(&db, id).await;
@@ -546,17 +541,15 @@ async fn enrichment_waiting_for_quota_rechecks_default_deletion_edits_and_consen
                 )
                 .await,
         ];
-        let net = net::Net::new(vec![]).unwrap();
         let cooldown = Cooldown::new(Arc::default());
-        let writes = db::Writes::default();
         let reader = Reader {
-            writes: &writes,
-            db: &db,
-            net: &net,
-            turns: &turns,
+            call: Call {
+                tools: &tools(&db, &turns),
+                cooldown: &cooldown,
+                key: c.crawl,
+            },
             claim: &c,
             chosen: &chosen,
-            cooldown: &cooldown,
             failed: watch::Sender::new(false),
         };
         let ask = reader.ask::<extract::Targeted>(
@@ -623,12 +616,10 @@ async fn enrichment_waiting_for_quota_rechecks_default_deletion_edits_and_consen
             r = &mut ask => assert!(matches!(r, Err(ReadError::Gone))),
             _ = old.requests.recv() => panic!("stale model request started")
         }
-        save(&db, &c, &Outcome::Gone).await.unwrap();
+        save(&db, &c, &Err(Stop::Requeue)).await.unwrap();
         let c = queue::next(&db).await.unwrap().unwrap();
-        let outcome = process(&db, &net, &Pages::local(site.port), &turns, &c, &cooldown)
-            .await
-            .unwrap();
-        assert!(matches!(outcome, Outcome::Pause(_, _)));
+        let outcome = process(&db, &Pages::local(site.port), &turns, &c, &cooldown).await;
+        assert!(matches!(outcome, Err(Stop::Pause(_, _))));
         save(&db, &c, &outcome).await.unwrap();
         assert!(detail(&db, id).await.candidate.fields.emails.is_empty());
         let address = if mode == "consent" {
@@ -676,16 +667,7 @@ async fn enrichment_rate_limit_cools_other_pages_format_retry(db: SqlitePool) {
     let start = |claim: Claim| {
         let (db, cd, turns, port) = (db.clone(), cooldown.clone(), turns.clone(), site.port);
         tokio::spawn(async move {
-            let result = process(
-                &db,
-                &net::Net::new(vec![]).unwrap(),
-                &Pages::local(port),
-                &turns,
-                &claim,
-                &cd,
-            )
-            .await
-            .unwrap();
+            let result = process(&db, &Pages::local(port), &turns, &claim, &cd).await;
             (claim, result)
         })
     };
@@ -713,7 +695,7 @@ async fn enrichment_rate_limit_cools_other_pages_format_retry(db: SqlitePool) {
         r = &mut b => (false, r.unwrap())
     };
     assert!(
-        matches!(result, Outcome::RateLimit(..)),
+        matches!(result, Err(Stop::RateLimit(..))),
         "the first page was limited"
     );
     save(&db, &claim, &result).await.unwrap();
@@ -1404,7 +1386,7 @@ async fn enrichment_deleting_crawl_clears_queued_and_running_candidates(db: Sqli
         assert_eq!(d.candidate.enrichment.enrich_changes.len(), 1);
         if let Some(c) = claim {
             assert!(
-                !save(&db, &c, &Outcome::Failed(Failure::new("迟到结果")))
+                !save(&db, &c, &Err(Stop::Failed(Failure::new("迟到结果"))))
                     .await
                     .unwrap()
             );
@@ -1689,7 +1671,7 @@ async fn enrichment_completion_counts_unreported_candidates_and_distinguishes_cr
         assert_eq!(queue::retry(&db, crawl, Some(page), 200).await.unwrap(), 1);
         let c = queue::next(&db).await.unwrap().unwrap();
         assert_eq!(c.id, page);
-        save(&db, &c, &Outcome::Failed(Failure::new("读取失败")))
+        save(&db, &c, &Err(Stop::Failed(Failure::new("读取失败"))))
             .await
             .unwrap();
         sqlx::query("UPDATE crawl_page SET fetched_at=210 WHERE id=?")
@@ -1839,11 +1821,10 @@ async fn enrichment_model_receives_existing_affiliations(db: SqlitePool) {
         .unwrap();
     enrich::start(&db, &[id], 2).await.unwrap();
     let c = queue::next(&db).await.unwrap().unwrap();
-    let net = net::Net::new(vec![]).unwrap();
     let fetcher = Pages::local(site.port);
     let turns = Turns::default();
     let cooldown = Cooldown::new(Arc::default());
-    let read = process(&db, &net, &fetcher, &turns, &c, &cooldown);
+    let read = process(&db, &fetcher, &turns, &c, &cooldown);
     let respond = async {
         let request = provider.requests.recv().await.unwrap();
         let data: Value =
@@ -1858,7 +1839,7 @@ async fn enrichment_model_receives_existing_affiliations(db: SqlitePool) {
             .unwrap();
     };
     let (result, ()) = tokio::join!(read, respond);
-    save(&db, &c, &result.unwrap()).await.unwrap();
+    save(&db, &c, &result).await.unwrap();
     assert_eq!(
         detail(&db, id).await.candidate.fields.emails,
         vec!["a@example.edu"]

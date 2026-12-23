@@ -86,14 +86,14 @@ async fn seed() -> Result {
             emails: 150,
             messages: 50,
         },
-        sample::now(),
+        db::now(),
     )
     .await?;
-    sample::crawls(&db, sample::now()).await?;
-    sample::scheduled(&db, sample::now()).await?;
-    sample::follow_up(&db, sample::now()).await?;
+    sample::crawls(&db, db::now()).await?;
+    sample::scheduled(&db, db::now()).await?;
+    sample::follow_up(&db, db::now()).await?;
     sample::reply_outcomes(&db).await?;
-    sample::todos(&db, sample::now()).await?;
+    sample::todos(&db, db::now()).await?;
     sample::fact_checks(&db).await?;
     println!("已生成 300 位导师、往来邮件、定时任务、追问任务、单独追问草稿和整理候选");
     Ok(())

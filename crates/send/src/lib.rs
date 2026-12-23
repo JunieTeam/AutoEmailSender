@@ -41,14 +41,14 @@ pub async fn run(
     changed: impl Fn() + Send + 'static,
 ) {
     writes
-        .retry("recover interrupted emails", || recover(&db, now()))
+        .retry("recover interrupted emails", || recover(&db, db::now()))
         .await;
     let dealt = Notify::new();
     let sending = async {
         loop {
             let next = writes
                 .retry("find emails to send", || {
-                    step(&db, &writes, &net, &materials, now)
+                    step(&db, &writes, &net, &materials, db::now)
                 })
                 .await;
             let wait = match next {
@@ -56,7 +56,7 @@ pub async fn run(
                     dealt.notify_one();
                     continue;
                 }
-                Next::At(at) => Some(at - now()),
+                Next::At(at) => Some(at - db::now()),
                 Next::Idle => None,
             };
             match wait {
@@ -850,12 +850,6 @@ async fn record(
 }
 
 /// UTC milliseconds.
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

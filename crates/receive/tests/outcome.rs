@@ -3,8 +3,8 @@
 use email::outcome::{self as queue, ReplyOutcome as R, ReplyProcessing};
 use failure::Failure;
 use mentor::{ContactStatus, MentorFields, MentorQuery, ReplyOutcomeFilter as F};
+use model::queue::{Handle, Tools};
 use provider::{Provider, Response};
-use receive::outcome::Processor;
 use serde_json::Value;
 use sqlx::SqlitePool;
 use test_fixtures::provider;
@@ -21,7 +21,7 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 const SWITCHED: i64 = 15 * DAY;
 
 struct Runner {
-    processor: Processor,
+    processor: Handle,
     changes: mpsc::UnboundedReceiver<()>,
     task: JoinHandle<()>,
 }
@@ -32,14 +32,16 @@ impl Drop for Runner {
 }
 impl Runner {
     fn start(db: &SqlitePool, turns: model::background::Turns) -> Self {
-        let processor = Processor::default();
+        let processor = Handle::default();
         let (tx, changes) = mpsc::unbounded_channel();
         let task = tokio::spawn(receive::outcome::run(
-            db.clone(),
-            db::Writes::default(),
-            net::Net::new(vec![]).unwrap(),
+            Tools {
+                db: db.clone(),
+                writes: db::Writes::default(),
+                net: net::Net::new(vec![]).unwrap(),
+                turns,
+            },
             processor.clone(),
-            turns,
             move || {
                 let _ = tx.send(());
             },
@@ -507,7 +509,7 @@ async fn missing_model_and_consent_pause_and_resume_without_losing_the_queue(db:
         .await
         .unwrap();
     queue::resume(&db).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     runner
         .until(&db, |p| {
             p.pause
@@ -522,7 +524,7 @@ async fn missing_model_and_consent_pause_and_resume_without_losing_the_queue(db:
         .await
         .unwrap();
     queue::resume(&db).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     request(&mut p)
         .await
         .respond
@@ -567,7 +569,7 @@ async fn late_model_results_and_errors_cannot_override_manual_changes_or_new_wor
     let old = request(&mut p).await;
     queue::set_enabled(&db, false).await.unwrap();
     queue::set_enabled(&db, true).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     let new = request(&mut p).await;
     old.respond
         .send(Response::Refused {
@@ -616,7 +618,7 @@ async fn current_config_errors_pause_old_config_errors_only_requeue(db: SqlitePo
     let progress = queue::progress(&db).await.unwrap();
     assert_eq!((progress.remaining, progress.failed), (1, 0));
     queue::resume(&db).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     request(&mut new_provider)
         .await
         .respond
@@ -669,7 +671,7 @@ async fn waiting_for_shared_capacity_reads_latest_model_and_consent(db: SqlitePo
         .await
         .unwrap();
     queue::resume(&db).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     request(&mut new)
         .await
         .respond
@@ -763,7 +765,7 @@ async fn turning_processing_off_and_on_counts_limits_afresh_despite_an_old_call(
     let old = request(&mut p).await;
     queue::set_enabled(&db, false).await.unwrap();
     queue::set_enabled(&db, true).await.unwrap();
-    runner.processor.restart();
+    runner.processor.restart(());
     // The old round's call, limited now, makes way for the new round's.
     refuse(old, 1);
     let again = request(&mut p).await;

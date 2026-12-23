@@ -13,8 +13,8 @@ struct FakeBrowser {
     /// Where each render opened the page.
     opened: Mutex<Vec<String>>,
     steps: Mutex<Vec<Vec<PageStep>>>,
-    entered: Notify,
-    release: Notify,
+    entered: tokio::sync::Notify,
+    release: tokio::sync::Notify,
     active: AtomicUsize,
 }
 impl FakeBrowser {
@@ -120,27 +120,16 @@ async fn browser_extracts_people_and_replays_each_list_page(db: SqlitePool) {
     });
     let id = queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
         answered: Default::default(),
     };
-    let net = net::Net::new(vec![]).unwrap();
     let turns = Turns::default();
     for _ in 0..3 {
         let claim = queue::next(&db).await.unwrap().unwrap();
-        let outcome = process(
-            &db,
-            &net,
-            &pages,
-            &turns,
-            &claim,
-            &Cooldown::new(Arc::default()),
-        )
-        .await
-        .unwrap();
-        assert!(matches!(outcome, Outcome::Done(_)));
+        let outcome = process(&db, &pages, &turns, &claim, &Cooldown::new(Arc::default())).await;
+        assert!(matches!(outcome, Ok(Read::Page(_))));
         assert!(save(&db, &claim, &outcome).await.unwrap());
     }
     assert!(queue::next(&db).await.unwrap().is_none());
@@ -193,15 +182,13 @@ async fn drain(db: &SqlitePool, pages: &Pages) {
 async fn finish(db: &SqlitePool, pages: &Pages, claim: &queue::Claim) {
     let outcome = process(
         db,
-        &net::Net::new(vec![]).unwrap(),
         pages,
         &Turns::default(),
         claim,
         &Cooldown::new(Arc::default()),
     )
-    .await
-    .unwrap();
-    assert!(matches!(outcome, Outcome::Done(_)));
+    .await;
+    assert!(matches!(outcome, Ok(Read::Page(_))));
     assert!(save(db, claim, &outcome).await.unwrap());
 }
 
@@ -264,7 +251,6 @@ async fn categories_a_list_loads_when_clicked_are_each_read_in_the_browser(db: S
     });
     let id = queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -341,7 +327,6 @@ async fn a_page_reached_over_http_opens_there_in_the_browser(db: SqlitePool) {
     let https = PageUrl::parse(&format!("https://school.example.edu:{}/", site.port)).unwrap();
     let id = queue::start(&db, &[https], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -370,7 +355,6 @@ async fn browser_failures_preserve_http_text_and_preview_still_needs_browser(db:
     let mut claim = queue::next(&db).await.unwrap().unwrap();
     let browser = Arc::new(FakeBrowser::default());
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -430,13 +414,21 @@ async fn browser_failures_preserve_http_text_and_preview_still_needs_browser(db:
     ] {
         browser.results.lock().unwrap().push_back(result);
         let Err(ReadError::Failed(error)) = pages
-            .fetch(&db, &claim, &mut target, &Cooldown::new(Arc::default()))
+            .fetch(
+                Call {
+                    tools: &tools(&db, &Turns::default()),
+                    cooldown: &Cooldown::new(Arc::default()),
+                    key: claim.crawl,
+                },
+                &claim,
+                &mut target,
+            )
             .await
         else {
             panic!("browser should fail");
         };
         assert!(error.message.contains(reason), "{error:?}");
-        assert!(save(&db, &claim, &Outcome::Failed(error)).await.unwrap());
+        assert!(save(&db, &claim, &Err(Stop::Failed(error))).await.unwrap());
         let (status, mode, text): (String, String, String) =
             sqlx::query_as("SELECT status,mode,text FROM crawl_page WHERE id=?")
                 .bind(claim.id)
@@ -449,7 +441,15 @@ async fn browser_failures_preserve_http_text_and_preview_still_needs_browser(db:
         claim = queue::next(&db).await.unwrap().unwrap();
     }
     let (m, _) = Pages::local(site.port)
-        .fetch(&db, &claim, &mut target, &Cooldown::new(Arc::default()))
+        .fetch(
+            Call {
+                tools: &tools(&db, &Turns::default()),
+                cooldown: &Cooldown::new(Arc::default()),
+                key: claim.crawl,
+            },
+            &claim,
+            &mut target,
+        )
         .await
         .unwrap_or_else(|_| panic!("preview HTTP material"));
     assert_eq!(m.needs_browser, Some(crate::BrowserReason::Challenge));
@@ -467,7 +467,6 @@ async fn pause_and_cancel_drop_browser_and_reject_late_results(db: SqlitePool) {
         let claim = queue::next(&db).await.unwrap().unwrap();
         let browser = Arc::new(FakeBrowser::default());
         let pages = Pages {
-            writes: db::Writes::default(),
             http: Fetcher::local(site.port),
             browser: Some(browser.clone()),
             recognize: super::recognize,
@@ -475,7 +474,13 @@ async fn pause_and_cancel_drop_browser_and_reject_late_results(db: SqlitePool) {
         };
         let mut target = Scope::new(&claim.scope).page(claim.url.clone()).unwrap();
         let cooldown = Cooldown::new(Arc::default());
-        let read = pages.fetch(&db, &claim, &mut target, &cooldown);
+        let tools = tools(&db, &Turns::default());
+        let call = Call {
+            tools: &tools,
+            cooldown: &cooldown,
+            key: claim.crawl,
+        };
+        let read = pages.fetch(call, &claim, &mut target);
         tokio::pin!(read);
         tokio::select! {
             _ = browser.entered.notified() => {},
@@ -498,7 +503,7 @@ async fn pause_and_cancel_drop_browser_and_reject_late_results(db: SqlitePool) {
             !save(
                 &db,
                 &claim,
-                &Outcome::Failed(Failure::new("迟到的浏览器结果"))
+                &Err(Stop::Failed(Failure::new("迟到的浏览器结果")))
             )
             .await
             .unwrap()
@@ -552,13 +557,11 @@ async fn page_failures_and_browser_takeover_log_the_crawl_without_private_conten
         .unwrap()
         .push_back(Err(BrowserError::TimedOut));
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser),
         recognize: super::recognize,
         answered: Default::default(),
     };
-    let net = net::Net::new(vec![]).unwrap();
     let turns = Turns::default();
     for challenge in [false, true] {
         if challenge {
@@ -573,17 +576,8 @@ async fn page_failures_and_browser_takeover_log_the_crawl_without_private_conten
             queue::retry(&db, id, None, 2).await.unwrap();
         }
         let claim = queue::next(&db).await.unwrap().unwrap();
-        let outcome = process(
-            &db,
-            &net,
-            &pages,
-            &turns,
-            &claim,
-            &Cooldown::new(Arc::default()),
-        )
-        .await
-        .unwrap();
-        assert!(matches!(outcome, Outcome::Failed(_)));
+        let outcome = process(&db, &pages, &turns, &claim, &Cooldown::new(Arc::default())).await;
+        assert!(matches!(outcome, Err(Stop::Failed(_))));
         save(&db, &claim, &outcome).await.unwrap();
     }
     drop(guard);
@@ -622,16 +616,14 @@ async fn a_profile_the_browser_shows_as_only_a_picture_is_read(db: SqlitePool) {
     crate::enrich::start(&db, &[id], 2).await.unwrap();
     let claim = queue::next(&db).await.unwrap().unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser),
         recognize: super::recognize,
         answered: Default::default(),
     };
-    let net = net::Net::new(vec![]).unwrap();
     let turns = Turns::default();
     let cooldown = Cooldown::new(Arc::default());
-    let read = process(&db, &net, &pages, &turns, &claim, &cooldown);
+    let read = process(&db, &pages, &turns, &claim, &cooldown);
     tokio::pin!(read);
     let request = tokio::select! {
         request = provider.requests.recv() => request.unwrap(),
@@ -644,7 +636,7 @@ async fn a_profile_the_browser_shows_as_only_a_picture_is_read(db: SqlitePool) {
         .send(Response::answer(&answer))
         .ok()
         .unwrap();
-    save(&db, &claim, &read.await.unwrap()).await.unwrap();
+    save(&db, &claim, &read.await).await.unwrap();
     let d = review::detail(&db, id).await.unwrap().unwrap();
     assert_eq!(d.candidate.fields.emails, vec!["zs@example.edu"]);
 }
@@ -692,19 +684,15 @@ async fn a_list_that_shows_no_teacher_over_http_is_read_in_the_browser(db: Sqlit
         .await
         .unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser),
         recognize: super::recognize,
         answered: Default::default(),
     };
-    let net = net::Net::new(vec![]).unwrap();
     let turns = Turns::default();
     while let Some(claim) = queue::next(&db).await.unwrap() {
         let cooldown = Cooldown::new(Arc::default());
-        let outcome = process(&db, &net, &pages, &turns, &claim, &cooldown)
-            .await
-            .unwrap();
+        let outcome = process(&db, &pages, &turns, &claim, &cooldown).await;
         assert!(save(&db, &claim, &outcome).await.unwrap());
     }
     let records: Vec<(String, String)> =
@@ -804,7 +792,6 @@ async fn a_list_filled_in_by_scripts_is_read_in_the_browser_though_it_links_othe
     let starts = [site.url("/"), site.url("/assistant")];
     queue::start(&db, &starts, model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -849,7 +836,6 @@ async fn a_page_leading_only_a_link_too_far_is_read_in_the_browser(db: SqlitePoo
     route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -894,7 +880,6 @@ async fn a_list_read_again_with_an_address_its_scripts_fill_in_is_read_again(db:
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -926,7 +911,6 @@ async fn a_page_the_browser_finds_moved_to_its_link_does_not_lead_on_to_itself(d
     route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -974,7 +958,6 @@ async fn a_category_showing_nothing_new_when_clicked_is_not_read_again(db: Sqlit
     let routed = route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1019,7 +1002,6 @@ async fn a_list_at_another_address_is_read_once(db: SqlitePool) {
     let routed = route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1053,7 +1035,6 @@ async fn a_list_a_link_too_far_at_another_address_is_read_once_though_its_menu_l
     let routed = route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1135,7 +1116,6 @@ async fn a_list_a_link_too_far_linking_its_teacher_s_page_elsewhere_is_read() {
         });
         queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
         let pages = Pages {
-            writes: db::Writes::default(),
             http: Fetcher::local(site.port),
             browser: None,
             recognize: super::recognize,
@@ -1207,7 +1187,6 @@ async fn a_list_a_link_too_far_reading_as_a_page_read_as_no_list_is_read() {
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1244,7 +1223,6 @@ async fn a_page_reading_as_another_but_leading_elsewhere_is_read(db: SqlitePool)
     route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1299,7 +1277,6 @@ async fn a_list_reading_as_another_but_for_the_addresses_its_links_give_is_read(
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1334,7 +1311,6 @@ async fn a_page_read_before_a_link_too_far_is_read_again_nearer_the_start(db: Sq
     route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1375,7 +1351,6 @@ async fn a_page_reading_as_another_but_offering_a_category_to_click_is_read(db: 
     route_all(provider, "entry");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1409,7 +1384,6 @@ async fn a_list_reading_as_another_but_paging_on_is_read(db: SqlitePool) {
     route_from_start(provider, |_| "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1442,7 +1416,6 @@ async fn a_page_reading_as_another_but_for_its_title_is_read(db: SqlitePool) {
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1492,7 +1465,6 @@ async fn a_page_reading_as_another_but_for_where_an_address_sits_is_read(db: Sql
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -1557,7 +1529,6 @@ async fn a_category_showing_one_teacher_s_page_is_not_where_their_page_is(db: Sq
     route_profiles(provider);
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1603,7 +1574,6 @@ async fn a_list_naming_its_teachers_leaves_its_index_of_initials_alone() {
         route_profiles(provider);
         queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
         let pages = Pages {
-            writes: db::Writes::default(),
             http: Fetcher::local(site.port),
             browser: Some(browser.clone()),
             recognize: super::recognize,
@@ -1647,7 +1617,6 @@ async fn a_category_whose_first_page_reads_as_the_list_s_pages_on(db: SqlitePool
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1682,7 +1651,6 @@ async fn a_page_turn_showing_the_page_it_turned_from_fails() {
         route_all(provider, "list");
         queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
         let pages = Pages {
-            writes: db::Writes::default(),
             http: Fetcher::local(site.port),
             browser: Some(browser.clone()),
             recognize: super::recognize,
@@ -1728,7 +1696,6 @@ async fn a_list_reading_over_http_as_one_its_scripts_left_alone_is_read_in_the_b
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1823,7 +1790,6 @@ async fn a_list_paging_on_only_by_a_jump_notes_its_later_pages_unread() {
             .await
             .unwrap();
         let pages = Pages {
-            writes: db::Writes::default(),
             http: Fetcher::local(site.port),
             browser: None,
             recognize: super::recognize,
@@ -1863,7 +1829,6 @@ async fn a_list_read_again_as_it_was_but_for_controls_is_routed_again(db: Sqlite
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1897,7 +1862,6 @@ async fn a_list_the_browser_fails_to_read_again_still_leads_to_the_others(db: Sq
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser.clone()),
         recognize: super::recognize,
@@ -1956,7 +1920,6 @@ async fn a_profile_that_shows_no_teacher_over_http_is_read_in_the_browser(db: Sq
     });
     let id = queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: Some(browser),
         recognize: super::recognize,
@@ -2014,7 +1977,6 @@ async fn a_list_stops_at_a_page_turned_to_finding_no_one_new(db: SqlitePool) {
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2079,7 +2041,6 @@ async fn a_list_stops_at_a_page_turned_to_finding_no_one_new_among_those_queued_
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2167,7 +2128,6 @@ async fn read_pages_sharing_a_part(db: &SqlitePool, change: bool) -> (Vec<String
     });
     queue::start(db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2207,7 +2167,6 @@ async fn a_last_page_turned_to_finding_no_one_new_leaves_nothing_unread(db: Sqli
     route_all(provider, "list");
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2259,14 +2218,12 @@ async fn read_all(db: &SqlitePool, pages: &Pages) {
     while let Some(claim) = queue::next(db).await.unwrap() {
         let outcome = process(
             db,
-            &net::Net::new(vec![]).unwrap(),
             pages,
             &Turns::default(),
             &claim,
             &Cooldown::new(Arc::default()),
         )
-        .await
-        .unwrap();
+        .await;
         save(db, &claim, &outcome).await.unwrap();
     }
 }
@@ -2349,7 +2306,6 @@ async fn a_namesake_waits_for_the_teacher_s_page_that_failed_to_read(db: SqliteP
     });
     let crawl = queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2399,7 +2355,6 @@ async fn a_namesake_of_two_told_apart_is_neither(db: SqlitePool) {
         .await
         .unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2447,7 +2402,6 @@ async fn a_namesake_is_not_another_s_while_a_page_that_can_tell_them_apart_faile
         .await
         .unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2502,7 +2456,6 @@ async fn a_teacher_s_page_read_takes_no_namesake_who_can_as_well_be_another_s(db
         .await
         .unwrap();
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,
@@ -2557,7 +2510,6 @@ async fn a_list_pages_on_past_the_limit_of_pages_finding_no_one_new(db: SqlitePo
         .unwrap();
     }
     let pages = Pages {
-        writes: db::Writes::default(),
         http: Fetcher::local(site.port),
         browser: None,
         recognize: super::recognize,

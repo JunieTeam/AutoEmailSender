@@ -282,7 +282,7 @@ async fn call(
         .bearer_auth(access.api_key.as_deref().ok_or(ModelError::MissingKey)?)
         .json(&body);
     let started = std::time::Instant::now();
-    let sent_at = now();
+    let sent_at = db::now();
     let response = send(request, access).await?;
     let answer = match api {
         Api::Chat => chat(response, access, sent_at).await,
@@ -619,10 +619,4 @@ fn without_key(text: &str, access: &Access) -> String {
         None | Some("") => text.to_owned(),
         Some(key) => text.replace(key, "***"),
     }
-}
-
-pub(crate) fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }

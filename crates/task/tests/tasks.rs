@@ -1691,7 +1691,7 @@ async fn stale_generation_results_cannot_revive_removed_or_regenerated_items(db:
         .unwrap()
     );
     assert!(
-        !generation::requeue(&db, old, Some((&Failure::new("旧错误"), None)), T)
+        !queue::requeue(&mut db.acquire().await.unwrap(), old)
             .await
             .unwrap()
     );

@@ -35,7 +35,7 @@ pub async fn export_backup(
     let db = ctx.db.clone();
     blocking(app, "export_backup", move |app| {
         let dir = crate::data(app)?;
-        let now = now();
+        let now = api::now();
         let date: String = tauri::async_runtime::block_on(
             sqlx::query_scalar("SELECT date(? / 1000, 'unixepoch', 'localtime')")
                 .bind(now)
@@ -126,16 +126,10 @@ pub async fn restore_backup(
             &db,
             &dir,
             exported_at,
-            now(),
+            api::now(),
         ))?)
     })
     .await?;
     tracing::info!(exported_at, "restore confirmed; restarting to install it");
     app.restart();
-}
-
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }

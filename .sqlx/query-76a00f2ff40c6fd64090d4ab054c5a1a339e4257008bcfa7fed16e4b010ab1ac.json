@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id, t.name, t.state, (\n                    SELECT count(*)\n                    FROM email\n                    WHERE task_id = t.id AND state = 'generating'\n                ) AS remaining, (\n                    SELECT count(*)\n                    FROM email\n                    WHERE task_id = t.id AND model IS NOT NULL\n                    AND state NOT IN ('generating', 'generation_failed',\n                        'canceled')\n                ) AS generated, (\n                    SELECT count(*)\n                    FROM email\n                    WHERE task_id = t.id AND state = 'generation_failed'\n                ) AS failed\n                FROM task t\n                WHERE t.id = ?",
+  "query": "SELECT id, name, state, (\n                SELECT count(*)\n                FROM email\n                WHERE task_id = t.id AND model IS NOT NULL\n                AND state NOT IN ('generating', 'generation_failed',\n                    'canceled')\n            ) AS generated, (\n                SELECT count(*)\n                FROM email\n                WHERE task_id = t.id AND state = 'generation_failed'\n            ) AS failed\n            FROM task t\n            WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -37,20 +37,14 @@
         }
       },
       {
-        "name": "remaining",
+        "name": "generated",
         "ordinal": 3,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
-        "name": "generated",
-        "ordinal": 4,
-        "type_info": "Integer",
-        "origin": "Expression"
-      },
-      {
         "name": "failed",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -63,9 +57,8 @@
       false,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "7fd99063868531f8bb9aab76ec2fb175653f593c07e4602b7e9e48e92d4d39d2"
+  "hash": "76a00f2ff40c6fd64090d4ab054c5a1a339e4257008bcfa7fed16e4b010ab1ac"
 }

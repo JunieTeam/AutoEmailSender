@@ -296,11 +296,10 @@ async fn a_pause_stops_the_pictures_still_to_be_read(db: SqlitePool) {
     let (crawl, id) = enrichment::candidate(&db, &site, "/p").await;
     enrich::start(&db, &[id], 2).await.unwrap();
     let claim = queue::next(&db).await.unwrap().unwrap();
-    let net = net::Net::new(vec![]).unwrap();
     let pages = Pages::local(site.port);
     let turns = Turns::default();
     let cooldown = Cooldown::new(Arc::default());
-    let read = process(&db, &net, &pages, &turns, &claim, &cooldown);
+    let read = process(&db, &pages, &turns, &claim, &cooldown);
     let pause = async {
         tokio::time::timeout(GUARD_TIMEOUT, async {
             while visited(&site, "/1.png").is_empty() {
@@ -314,6 +313,6 @@ async fn a_pause_stops_the_pictures_still_to_be_read(db: SqlitePool) {
     let (outcome, ()) = tokio::time::timeout(GUARD_TIMEOUT, async { tokio::join!(read, pause) })
         .await
         .unwrap();
-    assert!(matches!(outcome.unwrap(), Outcome::Gone));
+    assert!(matches!(outcome, Err(Stop::Requeue)));
     assert!(visited(&site, "/2.png").is_empty());
 }

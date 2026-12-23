@@ -1,9 +1,10 @@
 #![cfg(test)]
+use model::queue::{Handle, Tools};
 use provider::{Provider, Response};
 use sqlx::SqlitePool;
 use task::{
     NewTask, Writer,
-    generation::{self, DraftsFinished, Generator},
+    generation::{self, DraftsFinished},
 };
 use test_fixtures::provider;
 use tokio::{
@@ -17,7 +18,7 @@ const LETTER: &str = "<subject>申请</subject><body>王老师：您好，我希
 const MATCH: &str =
     r#"{"score":80,"reason":"方向相近","directions":[],"highlights":[],"risks":[]}"#;
 struct Runner {
-    handle: Generator,
+    handle: Handle<i64>,
     writes: db::Writes,
     changes: mpsc::UnboundedReceiver<()>,
     done: mpsc::UnboundedReceiver<DraftsFinished>,
@@ -30,16 +31,18 @@ impl Drop for Runner {
 }
 impl Runner {
     fn start(db: &SqlitePool, turns: model::background::Turns) -> Self {
-        let handle = Generator::default();
+        let handle = Handle::default();
         let (tx, changes) = mpsc::unbounded_channel();
         let (done_tx, done) = mpsc::unbounded_channel();
         let writes = db::Writes::default();
         let worker = tokio::spawn(generation::run(
-            db.clone(),
-            writes.clone(),
-            net::Net::new(vec![]).unwrap(),
+            Tools {
+                db: db.clone(),
+                writes: writes.clone(),
+                net: net::Net::new(vec![]).unwrap(),
+                turns,
+            },
             handle.clone(),
-            turns,
             move || {
                 let _ = tx.send(());
             },
@@ -574,13 +577,14 @@ async fn matching_and_writing_share_three_actual_model_calls(db: SqlitePool) {
         .unwrap();
     let turns = model::background::Turns::default();
     let _drafts = Runner::start(&db, turns.clone());
-    let matcher = matching::Matcher::default();
     let match_worker = tokio::spawn(matching::run(
-        db.clone(),
-        db::Writes::default(),
-        net::Net::new(vec![]).unwrap(),
-        matcher,
-        turns,
+        Tools {
+            db: db.clone(),
+            writes: db::Writes::default(),
+            net: net::Net::new(vec![]).unwrap(),
+            turns,
+        },
+        Handle::default(),
         || {},
         |_| {},
     ));

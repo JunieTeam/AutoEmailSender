@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT task_id\n                    FROM email\n                    WHERE state = 'generating' AND task_id IS NOT NULL",
+  "query": "SELECT DISTINCT task_id AS \"task_id!\"\n            FROM email\n            WHERE state = 'generating' AND task_id IS NOT NULL",
   "describe": {
     "columns": [
       {
-        "name": "task_id",
+        "name": "task_id!",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
@@ -22,5 +22,5 @@
       true
     ]
   },
-  "hash": "53d5440dc1804c0c90e75b314cc1a7726b33df16fc8b60ae6633e9927ac84824"
+  "hash": "23658e691a41ef8b34752a9657095f7e1d9d21825990491b2e89a1c09b04a839"
 }

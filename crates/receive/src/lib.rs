@@ -103,14 +103,14 @@ pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, changed: impl Fn(
         // Kept when the round stops or fails partway: the replies stored so far are still new.
         let mut r = Round::default();
         let done = tokio::select! {
-            done = receive_all(&db, &net, now(), &mut r) => Some(done),
+            done = receive_all(&db, &net, db::now(), &mut r) => Some(done),
             () = stop => None,
         };
         drop(busy);
         let wait = match done {
             Some(Ok(())) => {
                 shared.ended.send_replace(Ended {
-                    received_at: Some(now()),
+                    received_at: Some(db::now()),
                     error: None,
                 });
                 if r.changed {
@@ -685,7 +685,7 @@ impl Session<'_> {
             message.text,
             message.truncated,
             // Not the round's start: a round may run past midnight, when the day is reported.
-            now(),
+            db::now(),
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -1017,13 +1017,6 @@ pub async fn queued(db: &SqlitePool, mentor_id: i64) -> Result<bool, sqlx::Error
     )
     .fetch_one(db)
     .await
-}
-
-/// UTC milliseconds.
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 /// A copy showing the official server sent an email: its mentor's later emails go from that

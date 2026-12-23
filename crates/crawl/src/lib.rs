@@ -1,6 +1,7 @@
 //! Public school pages, structured evidence, ownership checks, and the page ledger.
 
 pub mod browser;
+pub(crate) use db::now;
 use failure::Failure;
 
 mod email;
@@ -133,12 +134,6 @@ fn chain(e: &(dyn std::error::Error + 'static)) -> String {
         next = e.source();
     }
     words
-}
-
-pub(crate) fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 pub mod enrich;

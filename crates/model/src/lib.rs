@@ -11,6 +11,7 @@ mod error;
 pub mod output;
 pub mod pricing;
 pub mod providers;
+pub mod queue;
 pub mod usage;
 
 pub use client::{Access, Answer, CUT_OFF, Finish, ListedModel, ask, list_models, test};

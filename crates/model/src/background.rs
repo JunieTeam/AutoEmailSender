@@ -320,6 +320,10 @@ impl<K: Eq + Hash> Cooldown<K> {
             (round, at)
         };
     }
+    /// What `key` met holds nothing back any more.
+    pub fn lift(&self, key: &K) {
+        self.lock().remove(key);
+    }
     /// A turn at `chosen`'s model, once no limit holds back.
     pub async fn acquire(&self, turns: &Turns, chosen: &Chosen) -> Turn {
         loop {

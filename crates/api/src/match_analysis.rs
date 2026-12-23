@@ -17,7 +17,7 @@ pub async fn plan_matching(
 pub async fn start_matching(ctx: &Context, input: MatchBatch) -> Result<u64, CallError> {
     matching::ready(&ctx.db).await?;
     let count = mentor::matching::enqueue(&ctx.db, &input.ids, false, input.redo, now()).await?;
-    ctx.matcher.restart();
+    ctx.matcher.restart(());
     Ok(count)
 }
 pub async fn match_mentor(ctx: &Context, input: MentorId) -> Result<u64, CallError> {
@@ -32,7 +32,7 @@ pub async fn match_mentor(ctx: &Context, input: MentorId) -> Result<u64, CallErr
         ));
     }
     let count = mentor::matching::enqueue(&ctx.db, &[input.id], true, true, now()).await?;
-    ctx.matcher.restart();
+    ctx.matcher.restart(());
     Ok(count)
 }
 
@@ -48,7 +48,7 @@ pub async fn pause_matching(ctx: &Context, _: Nothing) -> Result<(), CallError> 
 pub async fn resume_matching(ctx: &Context, _: Nothing) -> Result<(), CallError> {
     matching::ready(&ctx.db).await?;
     mentor::matching::resume(&ctx.db).await?;
-    ctx.matcher.restart();
+    ctx.matcher.restart(());
     Ok(())
 }
 pub async fn cancel_matching(ctx: &Context, _: Nothing) -> Result<(), CallError> {
@@ -59,7 +59,7 @@ pub async fn cancel_matching(ctx: &Context, _: Nothing) -> Result<(), CallError>
 pub async fn retry_matching(ctx: &Context, _: Nothing) -> Result<u64, CallError> {
     matching::ready(&ctx.db).await?;
     let count = mentor::matching::retry(&ctx.db, now()).await?;
-    ctx.matcher.restart();
+    ctx.matcher.restart(());
     Ok(count)
 }
 impl From<matching::Error> for CallError {

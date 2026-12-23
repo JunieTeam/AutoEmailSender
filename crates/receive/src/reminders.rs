@@ -23,7 +23,7 @@ pub async fn run(
     loop {
         let result = writes
             .retry("todo reminders", || {
-                email::todos::local_reminders(&db, super::outcome::now())
+                email::todos::local_reminders(&db, db::now())
             })
             .await;
         for message in result.messages {
@@ -34,7 +34,7 @@ pub async fn run(
             () = scheduler.0.notified() => {},
             () = async {
                 if let Some(at) = result.next_at {
-                    until(at, super::outcome::now).await;
+                    until(at, db::now).await;
                 }
             }, if result.next_at.is_some() => {},
         }

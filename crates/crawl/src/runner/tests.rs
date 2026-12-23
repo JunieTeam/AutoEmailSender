@@ -4,9 +4,11 @@ use crate::{
     review::{CandidateFilter, CandidateQuery, CandidateSelection, ReviewInput},
 };
 use mentor::{MentorFields, import::Decisions};
+use model::background::Turns;
 use provider::{Provider, Response};
 use serde_json::{Value, json};
 use std::sync::Mutex;
+use std::time::Duration;
 use test_fixtures::provider;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -15,7 +17,40 @@ use tokio::{
 };
 // Signals and database state determine progress; this only bounds hangs under load.
 const GUARD_TIMEOUT: Duration = Duration::from_secs(60);
+type Cooldown = model::background::Cooldown<i64>;
 type Files = Arc<Mutex<HashMap<String, (u16, &'static str, Vec<u8>)>>>;
+/// What the queue's loop gives the work on a page.
+fn tools(db: &SqlitePool, turns: &Turns) -> Tools {
+    Tools {
+        db: db.clone(),
+        writes: db::Writes::default(),
+        net: net::Net::new(vec![]).unwrap(),
+        turns: turns.clone(),
+    }
+}
+/// Reads the page claimed, as the loop does.
+async fn process(
+    db: &SqlitePool,
+    pages: &Pages,
+    turns: &Turns,
+    c: &Claim,
+    cooldown: &Cooldown,
+) -> Result<Read, Stop> {
+    let call = Call {
+        tools: &tools(db, turns),
+        cooldown,
+        key: c.crawl,
+    };
+    super::process(call, pages, c).await
+}
+/// Writes down what came of the page, as the loop does.
+async fn save(
+    db: &SqlitePool,
+    c: &Claim,
+    result: &Result<Read, Stop>,
+) -> Result<bool, sqlx::Error> {
+    super::save(db, c, Outcome::of(result)).await
+}
 struct Site {
     port: u16,
     pages: Arc<Mutex<HashMap<String, (u16, String)>>>,
@@ -203,13 +238,13 @@ async fn extraction_requests_a_json_object(db: SqlitePool) {
         .unwrap();
     chosen.access.provider = model::providers::find("deepseek");
     let reader = Reader {
-        writes: &db::Writes::default(),
-        db: &db,
-        net: &net::Net::new(vec![]).unwrap(),
-        turns: &Turns::default(),
+        call: Call {
+            tools: &tools(&db, &Turns::default()),
+            cooldown: &Cooldown::new(Arc::default()),
+            key: claim.crawl,
+        },
         claim: &claim,
         chosen: &chosen,
-        cooldown: &Cooldown::new(Arc::default()),
         failed: watch::Sender::new(false),
     };
     let ask = reader.ask::<extract::Route>("route", extract::ROUTE, json!({}));
@@ -385,15 +420,13 @@ async fn home_categories_pagination_profiles_evidence_and_retry_end_to_end() {
         }
     });
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
-    let runner = Crawler::default();
+    let runner = Handle::default();
     let (tx, mut events) = mpsc::unbounded_channel();
     let (done, mut finished) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
         runner.clone(),
-        Turns::default(),
         move || {
             tx.send(()).ok();
         },
@@ -511,7 +544,7 @@ async fn claims_pause_resume_cancel_restart_and_limits(db: SqlitePool) {
     let old = queue::next(&db).await.unwrap().unwrap();
     queue::control(&db, id, "pause", 2).await.unwrap();
     assert!(
-        !save(&db, &old, &Outcome::Failed(Failure::new("旧错误")))
+        !save(&db, &old, &Err(Stop::Failed(Failure::new("旧错误"))))
             .await
             .unwrap()
     );
@@ -519,14 +552,18 @@ async fn claims_pause_resume_cancel_restart_and_limits(db: SqlitePool) {
     let interrupted = queue::next(&db).await.unwrap().unwrap();
     queue::recover(&db).await.unwrap();
     assert!(
-        !save(&db, &interrupted, &Outcome::Failed(Failure::new("旧错误")))
-            .await
-            .unwrap()
+        !save(
+            &db,
+            &interrupted,
+            &Err(Stop::Failed(Failure::new("旧错误")))
+        )
+        .await
+        .unwrap()
     );
     let next = queue::next(&db).await.unwrap().unwrap();
     queue::control(&db, id, "cancel", 4).await.unwrap();
     assert!(
-        !save(&db, &next, &Outcome::Failed(Failure::new("旧错误")))
+        !save(&db, &next, &Err(Stop::Failed(Failure::new("旧错误"))))
             .await
             .unwrap()
     );
@@ -539,16 +576,14 @@ async fn claims_pause_resume_cancel_restart_and_limits(db: SqlitePool) {
         let port = site.port;
         let c = c.clone();
         async move {
-            super::process(
+            process(
                 &db,
-                &net::Net::new(vec![]).unwrap(),
                 &Pages::local(port),
                 &Turns::default(),
                 &c,
                 &Cooldown::new(Arc::default()),
             )
             .await
-            .unwrap()
         }
     });
     let r = provider.requests.recv().await.unwrap();
@@ -881,32 +916,23 @@ async fn crawling_matching_and_drafting_share_three_actual_calls() {
     )
     .await
     .unwrap();
-    let net = net::Net::new(vec![]).unwrap();
     let turns = Turns::default();
     let crawl = tokio::spawn(run_with_pages(
-        db.clone(),
-        net.clone(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        turns.clone(),
+        tools(&db, &turns),
+        Pages::local(site.port),
+        Handle::default(),
         || {},
         |_| {},
     ));
     let matching = tokio::spawn(matching::run(
-        db.clone(),
-        db::Writes::default(),
-        net.clone(),
-        matching::Matcher::default(),
-        turns.clone(),
+        tools(&db, &turns),
+        Handle::default(),
         || {},
         |_| {},
     ));
     let writing = tokio::spawn(task::generation::run(
-        db.clone(),
-        db::Writes::default(),
-        net,
-        task::generation::Generator::default(),
-        turns,
+        tools(&db, &turns),
+        Handle::default(),
         || {},
         |_| {},
     ));
@@ -984,14 +1010,12 @@ async fn going_on_after_a_lasting_limit_paused_the_crawl_asks_again_at_once(db: 
     let id = queue::start(&db, &[site.url("/")], config, 1)
         .await
         .unwrap();
-    let handle = Crawler::default();
+    let handle = Handle::default();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
         handle.clone(),
-        Turns::default(),
         move || {
             tx.send(()).ok();
         },
@@ -1027,15 +1051,13 @@ async fn late_results_restart_and_retry_after_preserve_work(db: SqlitePool) {
     let id = queue::start(&db, &[site.url("/")], config, 1)
         .await
         .unwrap();
-    let handle = Crawler::default();
+    let handle = Handle::default();
     let (tx, mut events) = mpsc::unbounded_channel();
     let start = |tx: mpsc::UnboundedSender<()>| {
         tokio::spawn(run_with_pages(
-            db.clone(),
-            net::Net::new(vec![]).unwrap(),
-            Arc::new(Pages::local(site.port)),
+            tools(&db, &Turns::default()),
+            Pages::local(site.port),
             handle.clone(),
-            Turns::default(),
             move || {
                 tx.send(()).ok();
             },
@@ -1316,7 +1338,7 @@ async fn a_run_with_only_failed_pages_can_retry_without_losing_its_page(db: Sqli
     save(
         &db,
         &claim,
-        &Outcome::Failed(Failure::new("读取网页超时，请重试")),
+        &Err(Stop::Failed(Failure::new("读取网页超时，请重试"))),
     )
     .await
     .unwrap();
@@ -1535,11 +1557,9 @@ async fn read_for_zhang(
     let crawl = queue::start(db, &[site.url("/")], id, 1).await.unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
             saved.send_replace(());
@@ -1686,11 +1706,9 @@ async fn a_teacher_listed_under_several_categories_is_one_unless_told_apart() {
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
         },
@@ -1824,11 +1842,9 @@ async fn a_teacher_s_page_leaving_their_research_to_a_page_of_its_own_is_read_wi
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
         },
@@ -1911,11 +1927,9 @@ async fn a_teacher_s_page_started_from_is_read_with_the_page_giving_their_resear
         .unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
         },
@@ -2177,11 +2191,9 @@ async fn a_site_read_over_http_after_https_failed_reads_its_start_once() {
         .unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
         },
@@ -2255,11 +2267,9 @@ async fn a_list_routing_takes_for_a_teacher_s_page_is_read_as_a_list() {
     let crawl = queue::start(&db, &[site.url("/")], id, 1).await.unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
     let task = tokio::spawn(run_with_pages(
-        db.clone(),
-        net::Net::new(vec![]).unwrap(),
-        Arc::new(Pages::local(site.port)),
-        Crawler::default(),
-        Turns::default(),
+        tools(&db, &Turns::default()),
+        Pages::local(site.port),
+        Handle::default(),
         move || {
             tx.send(()).ok();
         },
@@ -2493,14 +2503,14 @@ async fn retrying_one_failed_page_after_cancel_does_not_restart_other_planned_pa
     let model = config(&db, "http://127.0.0.1:1").await;
     let id = queue::start(&db, &[first, second], model, 1).await.unwrap();
     let failed = queue::next(&db).await.unwrap().unwrap();
-    save(&db, &failed, &Outcome::Failed(Failure::new("读取超时")))
+    save(&db, &failed, &Err(Stop::Failed(Failure::new("读取超时"))))
         .await
         .unwrap();
     queue::control(&db, id, "cancel", 2).await.unwrap();
     assert_eq!(queue::retry(&db, id, Some(failed.id), 3).await.unwrap(), 1);
     let retry = queue::next(&db).await.unwrap().unwrap();
     assert_eq!(retry.id, failed.id);
-    save(&db, &retry, &Outcome::Failed(Failure::new("仍然超时")))
+    save(&db, &retry, &Err(Stop::Failed(Failure::new("仍然超时"))))
         .await
         .unwrap();
     assert!(queue::next(&db).await.unwrap().is_none());
@@ -2600,7 +2610,7 @@ async fn profile_fixture(db: &SqlitePool, site: &Site) -> (Claim, tokio::task::J
     let model = config(db, &provider.address).await;
     queue::start(db, &[site.url("/")], model, 1).await.unwrap();
     let root = queue::next(db).await.unwrap().unwrap();
-    save(db, &root, &Outcome::Failed(Failure::new("fixture root")))
+    save(db, &root, &Err(Stop::Failed(Failure::new("fixture root"))))
         .await
         .unwrap();
     // The model knows a person's page by its title, and finds their line in a directory.
@@ -2630,19 +2640,17 @@ async fn profile_fixture(db: &SqlitePool, site: &Site) -> (Claim, tokio::task::J
     });
     (root, server)
 }
-async fn read_claim(db: &SqlitePool, site: &Site, claim: &Claim) -> Outcome {
+async fn read_claim(db: &SqlitePool, site: &Site, claim: &Claim) -> Result<Read, Stop> {
     process(
         db,
-        &net::Net::new(vec![]).unwrap(),
         &Pages::local(site.port),
         &Turns::default(),
         claim,
         &Cooldown::new(Arc::default()),
     )
     .await
-    .unwrap()
 }
-async fn process_claim(db: &SqlitePool, site: &Site, claim: &Claim) -> Outcome {
+async fn process_claim(db: &SqlitePool, site: &Site, claim: &Claim) -> Result<Read, Stop> {
     let outcome = read_claim(db, site, claim).await;
     assert!(save(db, claim, &outcome).await.unwrap());
     outcome
@@ -2698,7 +2706,7 @@ async fn b3_redirect_to_another_person_must_not_merge(db: SqlitePool) {
     let claim = queue::next(&db).await.unwrap().unwrap();
     assert!(matches!(
         process_claim(&db, &site, &claim).await,
-        Outcome::Mismatched { .. }
+        Ok(Read::Mismatched { .. })
     ));
     assert_eq!(candidate_ids(&db).await, ids);
     // The link is no profile or homepage of his any more, and identifies nobody.
@@ -2723,7 +2731,7 @@ async fn b3_redirect_to_another_person_must_not_merge(db: SqlitePool) {
     assert!(page.error.as_deref().unwrap().message.contains("张三"));
     let li = queue::next(&db).await.unwrap().unwrap();
     assert_eq!(li.url, site.url("/li"));
-    process_claim(&db, &site, &li).await;
+    process_claim(&db, &site, &li).await.unwrap();
     assert_eq!(
         review::accept(
             &db,
@@ -2761,7 +2769,7 @@ async fn b3_redirect_to_another_person_must_not_merge(db: SqlitePool) {
     );
     let retry = queue::next(&db).await.unwrap().unwrap();
     assert_eq!(retry.id, claim.id);
-    process_claim(&db, &site, &retry).await;
+    process_claim(&db, &site, &retry).await.unwrap();
     assert_eq!(candidate_ids(&db).await, ids);
     let detail = queue::detail(&db, root.crawl, 1, false)
         .await
@@ -2810,7 +2818,7 @@ async fn a_link_found_not_to_be_theirs_is_read_again_for_whom_another_list_gives
     let claim = queue::next(&db).await.unwrap().unwrap();
     assert!(matches!(
         process_claim(&db, &site, &claim).await,
-        Outcome::Mismatched { .. }
+        Ok(Read::Mismatched { .. })
     ));
     // The owner's own list line does not merge into the one the link proved not to be.
     let li_line = list_line(&site, "/li", "李四", "li@example.edu");
@@ -2822,7 +2830,7 @@ async fn a_link_found_not_to_be_theirs_is_read_again_for_whom_another_list_gives
     assert_eq!(again.id, claim.id);
     assert!(matches!(
         process_claim(&db, &site, &again).await,
-        Outcome::Done(_)
+        Ok(Read::Page(_))
     ));
     assert!(queue::next(&db).await.unwrap().is_none());
     assert_eq!(
@@ -2895,7 +2903,7 @@ async fn a_page_counts_for_whom_its_candidate_merges_into_while_it_is_read(db: S
     assert_eq!(zhang.url, site.url("/zhang"));
     let read = read_claim(&db, &site, &zhang).await;
     let misread = read_claim(&db, &site, &wang).await;
-    assert!(matches!(misread, Outcome::Mismatched { .. }));
+    assert!(matches!(misread, Ok(Read::Mismatched { .. })));
     // Another list shows each line to be one read before.
     bare_line(
         &db,
@@ -3167,7 +3175,7 @@ async fn b3_redirects_to_directory_must_not_merge(db: SqlitePool) {
         let claim = queue::next(&db).await.unwrap().unwrap();
         assert!(matches!(
             process_claim(&db, &site, &claim).await,
-            Outcome::Done(_)
+            Ok(Read::Page(_))
         ));
     }
     assert_eq!(candidate_ids(&db).await, ids);
@@ -3216,7 +3224,7 @@ async fn b3_same_request_changed_destination_must_not_merge(db: SqlitePool) {
     }
     let ids = candidate_ids(&db).await;
     let claim = queue::next(&db).await.unwrap().unwrap();
-    let Outcome::Done(page) = process_claim(&db, &site, &claim).await else {
+    let Ok(Read::Page(page)) = process_claim(&db, &site, &claim).await else {
         panic!("profile did not finish")
     };
     assert_eq!(
@@ -3233,7 +3241,7 @@ async fn b3_same_request_changed_destination_must_not_merge(db: SqlitePool) {
     );
     let retry = queue::next(&db).await.unwrap().unwrap();
     assert_eq!(retry.id, claim.id);
-    process_claim(&db, &site, &retry).await;
+    process_claim(&db, &site, &retry).await.unwrap();
     assert_eq!(candidate_ids(&db).await, ids);
     assert_eq!(
         serde_json::to_value(review::detail(&db, ids[0]).await.unwrap()).unwrap(),
@@ -3280,7 +3288,7 @@ async fn b3_five_hop_same_person(db: SqlitePool) {
         .await;
     }
     let claim = queue::next(&db).await.unwrap().unwrap();
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     assert_eq!(candidate_ids(&db).await.len(), 1);
     let identities: Vec<String> =
         sqlx::query_scalar("SELECT url FROM candidate_profile ORDER BY url")
@@ -3313,7 +3321,7 @@ async fn b3_redirect_external_is_rejected(db: SqlitePool) {
     let model = config(&db, &provider.address).await;
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let root = queue::next(&db).await.unwrap().unwrap();
-    save(&db, &root, &Outcome::Failed(Failure::new("fixture root")))
+    save(&db, &root, &Err(Stop::Failed(Failure::new("fixture root"))))
         .await
         .unwrap();
     observation(
@@ -3326,7 +3334,7 @@ async fn b3_redirect_external_is_rejected(db: SqlitePool) {
     )
     .await;
     let claim = queue::next(&db).await.unwrap().unwrap();
-    let Outcome::Failed(reason) = process_claim(&db, &site, &claim).await else {
+    let Err(Stop::Failed(reason)) = process_claim(&db, &site, &claim).await else {
         panic!("external redirect was not rejected")
     };
     assert_eq!(reason, Failure::new("页面超出了这次整理允许访问的网站"));
@@ -3384,7 +3392,7 @@ async fn b3_direct_external_profile_same_site_redirect(db: SqlitePool) {
     tx.commit().await.unwrap();
     let claim = queue::next(&db).await.unwrap().unwrap();
     assert_eq!(claim.url, old);
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     assert_eq!(candidate_ids(&db).await.len(), 1);
     let identities: Vec<String> =
         sqlx::query_scalar("SELECT url FROM candidate_profile ORDER BY url")
@@ -3405,7 +3413,7 @@ async fn redirected_profile_matches_normalized_candidate_alias(db: SqlitePool) {
     fields.aliases = vec![" Ｚｈａｎｇ　 Ｓａｎ ".into()];
     observation(&db, &root, &site, "/old", PageKind::List, fields).await;
     let claim = queue::next(&db).await.unwrap().unwrap();
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     let ids = candidate_ids(&db).await;
     assert_eq!(ids.len(), 1);
     assert_eq!(
@@ -3446,7 +3454,7 @@ async fn a_listed_profile_link_to_another_teacher_fills_nothing(db: SqlitePool) 
     let ids = candidate_ids(&db).await;
     let before = serde_json::to_value(review::detail(&db, ids[0]).await.unwrap()).unwrap();
     let claim = queue::next(&db).await.unwrap().unwrap();
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     assert_eq!(candidate_ids(&db).await, ids);
     assert_eq!(
         serde_json::to_value(review::detail(&db, ids[0]).await.unwrap()).unwrap(),
@@ -3492,7 +3500,7 @@ async fn profile_from_list(
         .await
         .unwrap();
     let list = queue::next(db).await.unwrap().unwrap();
-    process_claim(db, site, &list).await;
+    process_claim(db, site, &list).await.unwrap();
     let ids = candidate_ids(db).await;
     assert_eq!(ids.len(), 1);
     let before = review::detail(db, ids[0]).await.unwrap().unwrap();
@@ -3552,7 +3560,7 @@ async fn b4_slash_english_from_real_sample_should_complete(db: SqlitePool) {
         theirs("zhouzh@nju.edu.cn", Some("Zhi-Hua Zhou")),
     )
     .await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3582,7 +3590,7 @@ async fn b4_www_profile_with_chinese_alias_should_complete(db: SqlitePool) {
     );
     let profile = theirs("zhang@example.edu", Some("Zhang San"));
     let (claim, server) = profile_from_list(&db, &site, "张三", profile).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3607,7 +3615,7 @@ async fn b4_https_profile_with_chinese_alias_should_complete(db: SqlitePool) {
     );
     let profile = theirs("zhang@example.edu", Some("Zhang San"));
     let (claim, server) = profile_from_list(&db, &site, "张三", profile).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3636,7 +3644,7 @@ async fn b4_slash_profile_with_title_should_complete(db: SqlitePool) {
     );
     let (claim, server) =
         profile_from_list(&db, &site, "张三", theirs("zhang@example.edu", None)).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3659,7 +3667,7 @@ async fn b4_changed_path_matches_page_alias_should_complete(db: SqlitePool) {
     );
     let profile = theirs("zhang@example.edu", Some("　Zhang San　"));
     let (claim, server) = profile_from_list(&db, &site, "张三", profile).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3683,7 +3691,7 @@ async fn a_redirected_profile_the_model_is_unsure_of_fills_without_identifying(d
     let mut profile = theirs("zhang@example.edu", Some("Zhang San"));
     profile["relation"] = json!("uncertain");
     let (claim, server) = profile_from_list(&db, &site, "张三", profile).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(
         &db,
         &claim,
@@ -3708,7 +3716,7 @@ async fn a_profile_the_model_is_unsure_of_gives_only_the_addresses_by_their_name
     profile["emails"] = json!(["zhang@example.edu", "li@example.edu"]);
     profile["names"] = json!(["张三", "李四"]);
     let (claim, server) = profile_from_list(&db, &site, "张三", profile).await;
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     expect_completed_profile(&db, &claim, &[&claim.url], "张三", &[], "zhang@example.edu").await;
     server.abort();
 }
@@ -3724,7 +3732,7 @@ async fn redirected_profiles(db: &SqlitePool, paths: &[&str], in_flight: bool) {
     let model = config(db, &provider.address).await;
     queue::start(db, &[site.url("/")], model, 1).await.unwrap();
     let root = queue::next(db).await.unwrap().unwrap();
-    save(db, &root, &Outcome::Failed(Failure::new("fixture root")))
+    save(db, &root, &Err(Stop::Failed(Failure::new("fixture root"))))
         .await
         .unwrap();
     for path in paths {
@@ -3774,15 +3782,13 @@ async fn redirected_profiles(db: &SqlitePool, paths: &[&str], in_flight: bool) {
     } {
         let outcome = process(
             db,
-            &net::Net::new(vec![]).unwrap(),
             &Pages::local(site.port),
             &Turns::default(),
             &c,
             &Cooldown::new(Arc::default()),
         )
-        .await
-        .unwrap();
-        let Outcome::Done(p) = &outcome else {
+        .await;
+        let Ok(Read::Page(p)) = &outcome else {
             panic!("profile did not finish")
         };
         assert_eq!(p.material.url, site.url("/canonical"));
@@ -4184,16 +4190,14 @@ async fn regression_invalid_name_is_corrected_or_fails_with_page_reason(db: Sqli
             let c = c.clone();
             let port = site.port;
             async move {
-                super::process(
+                process(
                     &db,
-                    &net::Net::new(vec![]).unwrap(),
                     &Pages::local(port),
                     &Turns::default(),
                     &c,
                     &Cooldown::new(Arc::default()),
                 )
                 .await
-                .unwrap()
             }
         });
         let server = tokio::spawn(async move {
@@ -4222,10 +4226,10 @@ async fn regression_invalid_name_is_corrected_or_fails_with_page_reason(db: Sqli
             .unwrap()
             .unwrap();
         if correct {
-            assert!(matches!(outcome, Outcome::Done(ref page) if page.people.len()==1));
+            assert!(matches!(outcome, Ok(Read::Page(ref page)) if page.people.len()==1));
         } else {
             assert!(
-                matches!(outcome, Outcome::Failed(ref reason) if reason.message.contains("姓名"))
+                matches!(outcome, Err(Stop::Failed(ref reason)) if reason.message.contains("姓名"))
             );
         }
         save(&db, &c, &outcome).await.unwrap();
@@ -4308,16 +4312,15 @@ async fn regression_deleted_or_changed_config_requeues_and_requires_current_cons
                 )
                 .await,
         ];
-        let net = net::Net::new(vec![]).unwrap();
         let cooldown = Cooldown::new(Arc::default());
         let reader = Reader {
-            writes: &fetcher.writes,
-            db: &db,
-            net: &net,
-            turns: &turns,
+            call: Call {
+                tools: &tools(&db, &turns),
+                cooldown: &cooldown,
+                key: c.crawl,
+            },
             claim: &c,
             chosen: &chosen,
-            cooldown: &cooldown,
             failed: watch::Sender::new(false),
         };
         let ask = reader.ask::<extract::Route>(
@@ -4356,7 +4359,7 @@ async fn regression_deleted_or_changed_config_requeues_and_requires_current_cons
                 panic!("started a request using stale configuration")
             }
         }
-        save(&db, &c, &Outcome::Gone).await.unwrap();
+        save(&db, &c, &Err(Stop::Requeue)).await.unwrap();
         assert!(
             !queue::valid(&mut db.acquire().await.unwrap(), &c)
                 .await
@@ -4368,10 +4371,8 @@ async fn regression_deleted_or_changed_config_requeues_and_requires_current_cons
             .unwrap()
             .unwrap();
         assert_eq!(chosen.id, if deleted { fallback } else { old_id });
-        let outcome = process(&db, &net, &fetcher, &turns, &fresh, &cooldown)
-            .await
-            .unwrap();
-        assert!(matches!(outcome, Outcome::Pause(_, _)));
+        let outcome = process(&db, &fetcher, &turns, &fresh, &cooldown).await;
+        assert!(matches!(outcome, Err(Stop::Pause(_, _))));
         save(&db, &fresh, &outcome).await.unwrap();
         assert!(old_provider.requests.try_recv().is_err());
         assert!(new_provider.requests.try_recv().is_err());
@@ -4384,7 +4385,7 @@ async fn regression_deleted_or_changed_config_requeues_and_requires_current_cons
         .unwrap();
         queue::control(&db, crawl, "resume", 2).await.unwrap();
         let fresh = queue::next(&db).await.unwrap().unwrap();
-        let read = process(&db, &net, &fetcher, &turns, &fresh, &cooldown);
+        let read = process(&db, &fetcher, &turns, &fresh, &cooldown);
         let answer = async {
             new_provider
                 .requests
@@ -4396,7 +4397,7 @@ async fn regression_deleted_or_changed_config_requeues_and_requires_current_cons
                 .ok();
         };
         let (outcome, ()) = tokio::join!(read, answer);
-        save(&db, &fresh, &outcome.unwrap()).await.unwrap();
+        save(&db, &fresh, &outcome).await.unwrap();
         finish(&db, now()).await.unwrap();
     }
 }
@@ -4483,19 +4484,17 @@ async fn a_website_asking_to_slow_down_holds_new_pages_and_keeps_the_page(db: Sq
         let claim = queue::next(&db).await.unwrap().unwrap();
         let outcome = process(
             &db,
-            &net::Net::new(vec![]).unwrap(),
             &Pages::local(site.port),
             &Turns::default(),
             &claim,
             &cooldown,
         )
-        .await
-        .unwrap();
+        .await;
         outcomes.push(outcome);
     }
     assert!(matches!(
         outcomes[..],
-        [Outcome::RateLimit(..), Outcome::Wait]
+        [Err(Stop::RateLimit(..)), Err(Stop::Requeue)]
     ));
     assert_eq!(*site.visits.lock().unwrap(), ["/list"]);
 }
@@ -4537,12 +4536,7 @@ async fn a_long_list_limited_in_one_part_holds_back_at_once_and_pays_for_the_res
         .await;
     let page = tokio::spawn({
         let (db, turns, cooldown, port) = (db.clone(), turns.clone(), cooldown.clone(), site.port);
-        async move {
-            let net = net::Net::new(vec![]).unwrap();
-            process(&db, &net, &Pages::local(port), &turns, &claim, &cooldown)
-                .await
-                .unwrap()
-        }
+        async move { process(&db, &Pages::local(port), &turns, &claim, &cooldown).await }
     });
     let route = p.requests.recv().await.unwrap();
     route
@@ -4569,7 +4563,7 @@ async fn a_long_list_limited_in_one_part_holds_back_at_once_and_pays_for_the_res
         .ok();
     drop(elsewhere);
     tokio::select! {
-        outcome = page => assert!(matches!(outcome.unwrap(), Outcome::RateLimit(..))),
+        outcome = page => assert!(matches!(outcome.unwrap(), Err(Stop::RateLimit(..)))),
         _ = p.requests.recv() => panic!("the part waiting for its turn was sent after the limit"),
     }
     let calls: (i64, i64) = sqlx::query_as(
@@ -4593,18 +4587,15 @@ async fn a_long_list_limited_in_a_later_part_waits_out_the_limit(db: SqlitePool)
     let page = tokio::spawn({
         let (db, port) = (db.clone(), site.port);
         async move {
-            let net = net::Net::new(vec![]).unwrap();
             let cooldown = Cooldown::new(Arc::default());
             process(
                 &db,
-                &net,
                 &Pages::local(port),
                 &Turns::default(),
                 &claim,
                 &cooldown,
             )
             .await
-            .unwrap()
         }
     });
     let route = p.requests.recv().await.unwrap();
@@ -4632,7 +4623,7 @@ async fn a_long_list_limited_in_a_later_part_waits_out_the_limit(db: SqlitePool)
         })
         .ok();
     // Read again once the limit lifts, not failed for what went wrong in the first part.
-    assert!(matches!(page.await.unwrap(), Outcome::RateLimit(..)));
+    assert!(matches!(page.await.unwrap(), Err(Stop::RateLimit(..))));
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -4647,13 +4638,13 @@ async fn a_call_still_checking_its_claim_when_another_part_fails_is_not_sent(db:
         .unwrap()
         .unwrap();
     let reader = Reader {
-        writes: &db::Writes::default(),
-        db: &db,
-        net: &net::Net::new(vec![]).unwrap(),
-        turns: &Turns::default(),
+        call: Call {
+            tools: &tools(&db, &Turns::default()),
+            cooldown: &Cooldown::new(Arc::default()),
+            key: claim.crawl,
+        },
         claim: &claim,
         chosen: &chosen,
-        cooldown: &Cooldown::new(Arc::default()),
         failed: watch::Sender::new(false),
     };
     // With every connection taken, the call has its turn and waits for one to check its claim.
@@ -4691,18 +4682,9 @@ async fn regression_retry_after_blocks_inflight_pages_next_request(db: SqlitePoo
     let turns = Turns::default();
     let start = |claim: Claim| {
         let (db, cooldown, turns, port) = (db.clone(), cooldown.clone(), turns.clone(), site.port);
-        tokio::spawn(async move {
-            process(
-                &db,
-                &net::Net::new(vec![]).unwrap(),
-                &Pages::local(port),
-                &turns,
-                &claim,
-                &cooldown,
-            )
-            .await
-            .unwrap()
-        })
+        tokio::spawn(
+            async move { process(&db, &Pages::local(port), &turns, &claim, &cooldown).await },
+        )
     };
     let a = start(queue::next(&db).await.unwrap().unwrap());
     let b = start(queue::next(&db).await.unwrap().unwrap());
@@ -4728,7 +4710,7 @@ async fn regression_retry_after_blocks_inflight_pages_next_request(db: SqlitePoo
         result = &mut a => (true, result.unwrap()),
         result = &mut b => (false, result.unwrap()),
     };
-    let Outcome::RateLimit(limited, _, round) = result else {
+    let Err(Stop::RateLimit(limited, _, round)) = result else {
         panic!("the first page was limited");
     };
     // As the run loop does with a limit that does not pause the crawl.
@@ -4786,7 +4768,7 @@ async fn regression_retry_after_blocks_inflight_pages_next_request(db: SqlitePoo
     } else {
         a.await.unwrap()
     };
-    assert!(matches!(outcome, Outcome::Done(ref p) if p.people.is_empty()));
+    assert!(matches!(outcome, Ok(Read::Page(ref p)) if p.people.is_empty()));
 }
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn regression_background_includes_old_running_paused_and_failed_crawls(db: SqlitePool) {
@@ -4959,14 +4941,12 @@ async fn restored_key_pauses_crawl_instead_of_failing_pages(db: SqlitePool) {
     let claim = queue::next(&db).await.unwrap().unwrap();
     let result = process(
         &db,
-        &net::Net::new(vec![]).unwrap(),
         &Pages::local(site.port),
         &Turns::default(),
         &claim,
         &Cooldown::new(Arc::default()),
     )
-    .await
-    .unwrap();
+    .await;
     save(&db, &claim, &result).await.unwrap();
     let row =
         sqlx::query_as::<_, (String, Option<String>)>("SELECT state,error FROM crawl WHERE id=?")
@@ -4981,7 +4961,6 @@ async fn restored_key_pauses_crawl_instead_of_failing_pages(db: SqlitePool) {
 impl Pages {
     fn local(port: u16) -> Self {
         Self {
-            writes: db::Writes::default(),
             http: Fetcher::local(port),
             browser: None,
             recognize,
@@ -5162,7 +5141,7 @@ async fn a_crawl_s_pages_name_its_school_and_its_candidates_follow_the_user_s_ch
     });
     let crawl = queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     while let Some(claim) = queue::next(&db).await.unwrap() {
-        process_claim(&db, &site, &claim).await;
+        process_claim(&db, &site, &claim).await.unwrap();
     }
     let unit = |university: &str, school: &str| Affiliation {
         university: Some(university.into()),
@@ -5269,7 +5248,7 @@ async fn a_page_read_while_the_user_changes_the_school_is_saved_at_the_new_one(d
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     while let Some(claim) = queue::next(&db).await.unwrap() {
-        process_claim(&db, &site, &claim).await;
+        process_claim(&db, &site, &claim).await.unwrap();
     }
     let zhang = vec![Affiliation {
         department: Some("软件工程系".into()),
@@ -5297,7 +5276,7 @@ async fn a_crawl_that_finds_no_teacher_fails_and_says_what_to_try(db: SqlitePool
     });
     queue::start(&db, &[site.url("/")], model, 1).await.unwrap();
     let claim = queue::next(&db).await.unwrap().unwrap();
-    process_claim(&db, &site, &claim).await;
+    process_claim(&db, &site, &claim).await.unwrap();
     assert!(
         finish(&db, now()).await.unwrap()[0]
             .message

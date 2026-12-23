@@ -70,6 +70,13 @@ unsafe extern "C" fn skip_sync(
     }
 }
 
+/// The time as the tables keep it: UTC milliseconds.
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
 /// How long a connection waits for another's lock.
 const BUSY: Duration = Duration::from_secs(5);
 
@@ -215,10 +222,7 @@ async fn back_up(conn: &mut SqliteConnection, dir: &Path) -> Result<PathBuf, sql
         .bind(copying.to_string_lossy())
         .execute(conn)
         .await?;
-    let ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    let file = dir.join(format!("{BACKUP_PREFIX}{ms}.db"));
+    let file = dir.join(format!("{BACKUP_PREFIX}{}.db", now()));
     std::fs::rename(&copying, &file)?;
     let mut older = Vec::new();
     for entry in std::fs::read_dir(dir)? {

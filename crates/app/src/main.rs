@@ -246,7 +246,6 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
         todo_reminders,
         crawler,
         generator,
-        turns,
         ..
     } = &**ctx;
     let ui = app.clone();
@@ -287,11 +286,8 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     let ui = app.clone();
     let changed_todos = todo_reminders.clone();
     tauri::async_runtime::spawn(receive::outcome::run(
-        db.clone(),
-        writes.clone(),
-        net.clone(),
+        ctx.tools(),
         reply_processor.clone(),
-        turns.clone(),
         move || {
             changed_todos.wake();
             refresh(&ui, UiEvent::ReplyProcessingChanged);
@@ -317,11 +313,8 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     ));
     let ui = app.clone();
     tauri::async_runtime::spawn(matching::run(
-        db.clone(),
-        writes.clone(),
-        net.clone(),
+        ctx.tools(),
         matcher.clone(),
-        turns.clone(),
         move || refresh(&ui, UiEvent::MatchingChanged),
         finished(
             app,
@@ -339,11 +332,8 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     ));
     let ui = app.clone();
     tauri::async_runtime::spawn(task::generation::run(
-        db.clone(),
-        writes.clone(),
-        net.clone(),
+        ctx.tools(),
         generator.clone(),
-        turns.clone(),
         move || refresh(&ui, UiEvent::TasksChanged),
         finished(
             app,
@@ -359,10 +349,8 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     ));
     let ui = app.clone();
     tauri::async_runtime::spawn(crawl::runner::run(
-        db.clone(),
-        net.clone(),
+        ctx.tools(),
         crawler.clone(),
-        turns.clone(),
         Some(std::sync::Arc::new(browser::Browser::new(app.clone()))),
         move || refresh(&ui, UiEvent::CrawlChanged),
         finished(
@@ -396,7 +384,7 @@ fn finished<T>(
     db: &sqlx::SqlitePool,
     event: UiEvent,
     title: fn(&T) -> Option<String>,
-) -> impl Fn(T) + Send + 'static
+) -> impl Fn(T) + Send + Sync + 'static
 where
     T: serde::Serialize + Clone + Send + 'static,
 {
