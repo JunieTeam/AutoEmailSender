@@ -2,7 +2,7 @@ import { type MutationState, useMutation, useMutationState, useQuery } from "@ta
 import { Link, useRouter } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { openSection } from "@/back";
-import { type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { notificationPermission, requestNotificationPermission } from "@/api/app";
 import { call, failureOf, UiError } from "@/api/call";
 import { callQuery } from "@/api/query";
@@ -109,7 +109,7 @@ export function WelcomePage() {
       done: mailboxes.data.length > 0,
       result: mailboxes.data.map((m) => m.address).join("、"),
       intro: "给导师发信、收导师的回信都用它。QQ、163 这类邮箱要用授权码登录，添加时会写明怎么获取。",
-      action: <AddMailbox />,
+      Action: AddMailbox,
     },
     {
       title: "AI 模型",
@@ -117,7 +117,7 @@ export function WelcomePage() {
       result: models.data.map((m) => m.name ?? m.model).join("、"),
       intro:
         "分析匹配度、起草和改写邮件需要用到它；收到回信后，还可以在“设置 › 邮件 › 回信处理”里让它标出回信结果、找出导师要你做的事。不使用 AI 也可套用模板写信，可先跳过。",
-      action: <AddModel />,
+      Action: AddModel,
     },
     {
       title: "材料",
@@ -131,14 +131,14 @@ export function WelcomePage() {
           ))}
         </ul>
       ),
-      action: <AddMaterial />,
+      Action: AddMaterial,
     },
     {
       title: "模板",
       done: templates.data.length > 0,
       result: defaultTemplate?.name,
       intro: "首封邮件的底稿。用上导师姓名这类占位符，写给每位导师时自动换成导师的资料。",
-      action: <AddTemplate first={templates.data.length === 0} />,
+      Action: AddTemplate,
     },
     {
       title: "试发一封",
@@ -152,18 +152,14 @@ export function WelcomePage() {
       done: mentors.data.total > 0,
       result: `${mentors.data.total} 位导师`,
       intro: "从导师库挑选，从学院官网智能整理，导入表格，或逐位手动添加",
-      action: <AddMentors />,
+      Action: AddMentors,
     },
     {
       title: "第一个任务",
       done: tasks.data.total > 0,
       result: `${tasks.data.total} 个任务`,
       intro: "在导师列表勾选要联系的导师，点“写信”新建任务，为每位导师写好首封邮件，审核后发出",
-      action: (
-        <Link to="/mentors" className={buttonVariants()}>
-          去导师列表
-        </Link>
-      ),
+      Action: ToMentors,
     },
   ];
   return (
@@ -231,8 +227,11 @@ type Step = {
   result?: string | null;
   intro: string;
   body?: ReactNode;
-  action?: ReactNode;
+  /** The button to do it, which stands out until the step is done; then 下一步 does. */
+  Action?: ComponentType<ActionProps>;
 };
+
+type ActionProps = { variant: "default" | "quiet" };
 
 function StepRow({
   step: s,
@@ -270,11 +269,11 @@ function StepRow({
         <CollapsibleContent className="flex flex-col gap-4 pr-1 pb-6 pl-11 phone:pl-1">
           <p className="text-sm text-muted-foreground">{s.intro}</p>
           {s.body}
-          {(s.action ?? onNext) && (
+          {(s.Action ?? onNext) && (
             <div className="flex flex-wrap items-center gap-2">
-              {s.action}
+              {s.Action && <s.Action variant={s.done ? "quiet" : "default"} />}
               {onNext && (
-                <Button variant="quiet" onClick={onNext}>
+                <Button variant={s.done ? "default" : "quiet"} onClick={onNext}>
                   下一步
                 </Button>
               )}
@@ -286,12 +285,12 @@ function StepRow({
   );
 }
 
-function AddMailbox() {
+function AddMailbox({ variant }: ActionProps) {
   const providers = useProviders();
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Button disabled={!providers.data} onClick={() => setAdding(true)}>
+      <Button variant={variant} disabled={!providers.data} onClick={() => setAdding(true)}>
         添加邮箱
       </Button>
       {providers.error && <FailureNote className="text-sm text-destructive" failure={failureOf(providers.error)} />}
@@ -302,12 +301,12 @@ function AddMailbox() {
   );
 }
 
-function AddModel() {
+function AddModel({ variant }: ActionProps) {
   const providers = useModelProviders();
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Button disabled={!providers.data} onClick={() => setAdding(true)}>
+      <Button variant={variant} disabled={!providers.data} onClick={() => setAdding(true)}>
         添加模型
       </Button>
       {providers.error && <FailureNote className="text-sm text-destructive" failure={failureOf(providers.error)} />}
@@ -318,12 +317,13 @@ function AddModel() {
   );
 }
 
-function AddTemplate({ first }: { first: boolean }) {
+function AddTemplate({ variant }: ActionProps) {
+  const first = useQuery(callQuery("listTemplates")).data?.length === 0;
   const placeholders = usePlaceholders();
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Button disabled={!placeholders.data} onClick={() => setAdding(true)}>
+      <Button variant={variant} disabled={!placeholders.data} onClick={() => setAdding(true)}>
         写模板
       </Button>
       {placeholders.error && (
@@ -338,6 +338,14 @@ function AddTemplate({ first }: { first: boolean }) {
         />
       )}
     </>
+  );
+}
+
+function ToMentors({ variant }: ActionProps) {
+  return (
+    <Link to="/mentors" className={buttonVariants({ variant })}>
+      去导师列表
+    </Link>
   );
 }
 
@@ -401,7 +409,11 @@ function TestLetterPreview({ mailbox, materials }: { mailbox: Mailbox; materials
         用的是模板“{l.templateName}”，示例导师是示例大学计算机学院的张明教授
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={last?.status === "pending"} onClick={() => send.mutate({ to: mailbox.address, letter: l })}>
+        <Button
+          variant={last?.status === "success" ? "quiet" : "default"}
+          disabled={last?.status === "pending"}
+          onClick={() => send.mutate({ to: mailbox.address, letter: l })}
+        >
           {last?.status === "pending" ? "正在发送…" : `发给自己（${mailbox.address}）`}
         </Button>
         {last?.status === "success" && <p className="text-sm text-success">已发出，请到邮箱的收件箱查看</p>}
@@ -413,12 +425,12 @@ function TestLetterPreview({ mailbox, materials }: { mailbox: Mailbox; materials
   );
 }
 
-function AddMentors() {
+function AddMentors({ variant }: ActionProps) {
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Link to="/find" search={findSearch({ tab: "library" })} className={buttonVariants()}>
+      <Link to="/find" search={findSearch({ tab: "library" })} className={buttonVariants({ variant })}>
         从导师库添加
       </Link>
       <Link to="/find" search={findSearch({ tab: "crawl" })} className={buttonVariants({ variant: "quiet" })}>

@@ -133,6 +133,7 @@ async function mount(run: () => Promise<void>) {
         </QueryClientProvider>,
       ),
     );
+    await act(async () => button("单价和名称（选填）").click());
     await run();
   } finally {
     await act(async () => root.unmount());

@@ -169,6 +169,9 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
   }
 
   const pending = save.isPending || sending.isPending || receiving.isPending;
+  const [unsent, unread] = [sending, receiving].map((m) => m.error && failureOf(m.error));
+  // One wrong password fails both for one reason, which reads better said once.
+  const alike = !!unsent && unsent.message === unread?.message && unsent.details === unread.details;
   return (
     <Dialog open {...formClose(dirty, save.isPending, onClose)}>
       <DialogContent initialFocus={addressRef}>
@@ -300,8 +303,8 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
           </DialogBody>
           {(sending.status !== "idle" || receiving.status !== "idle") && (
             <div className="flex flex-col gap-1.5 px-6 pt-3 text-sm phone:px-4" aria-live="polite">
-              <TestResult label="发信" mutation={sending} />
-              <TestResult label="收信" mutation={receiving} />
+              <TestResult label={alike ? "发信和收信" : "发信"} mutation={sending} />
+              {!alike && <TestResult label="收信" mutation={receiving} />}
             </div>
           )}
           {mailbox !== null && mailbox.cloudEmails > 0 && dirty && (

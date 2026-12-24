@@ -174,7 +174,6 @@ pub static PROVIDERS: &[Provider] = &[
             key_url: "https://platform.deepseek.com/api_keys",
         }],
         currency: Currency::Cny,
-        // It also counts public holidays as off-peak, which are not known here.
         peak_hours: Some(PeakHours {
             zone: "北京时间",
             utc_offset: 8,

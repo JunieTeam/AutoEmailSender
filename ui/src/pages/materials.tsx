@@ -38,7 +38,7 @@ export function MaterialsSection() {
 }
 
 /** Picks a file and adds it as a material, on the settings page and in the first steps. */
-export function AddMaterial() {
+export function AddMaterial({ variant }: { variant?: "default" | "quiet" }) {
   const picker = useRef<HTMLInputElement>(null);
   const add = useMutation({
     mutationFn: uploadMaterial,
@@ -57,7 +57,7 @@ export function AddMaterial() {
           if (file) add.mutate(file);
         }}
       />
-      <Button disabled={add.isPending} onClick={() => picker.current?.click()}>
+      <Button variant={variant} disabled={add.isPending} onClick={() => picker.current?.click()}>
         {add.isPending ? "正在提取文字…" : "添加材料"}
       </Button>
       {add.error && <FailureNote className="w-full text-sm text-destructive" failure={failureOf(add.error)} />}

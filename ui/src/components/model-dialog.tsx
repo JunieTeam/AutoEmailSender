@@ -17,6 +17,7 @@ import type {
   PeakHours,
 } from "@/api/types";
 import { formClose, Field, TestResult } from "@/components/form";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -292,6 +293,7 @@ export function ModelDialog({
                     id="model-model"
                     autoComplete="off"
                     spellCheck={false}
+                    placeholder={names.length > 0 ? "点击选择，或输入模型名" : "输入模型名，或先获取列表"}
                     items={names}
                     value={form.model}
                     onValueChange={(model) => edit({ model })}
@@ -332,59 +334,65 @@ export function ModelDialog({
                   {models.isError && <FailureNote className="text-destructive" failure={failureOf(models.error)} />}
                 </div>
               </Field>
-              <div role="group" aria-labelledby="model-prices">
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span id="model-prices" className="text-sm text-muted-foreground">
-                    单价（{UNITS[form.currency]}／百万 Token）
-                  </span>
-                  <RadioGroup
-                    aria-label="单价的币种"
-                    value={form.currency}
-                    onValueChange={(currency) => edit({ currency })}
-                    className="flex gap-4 text-sm"
-                  >
-                    {(["cny", "usd"] as const).map((c) => (
-                      <label key={c} className="flex items-center gap-2">
-                        <RadioGroupItem value={c} />
-                        {UNITS[c]}
-                      </label>
-                    ))}
-                  </RadioGroup>
-                </div>
-                {provider?.peakHours ? (
-                  <div className="flex flex-col gap-3">
-                    <div>
-                      <p className="mb-1.5 text-sm">高峰时段：{hours(provider.peakHours)}</p>
-                      <PriceFields
-                        id="model-peak"
-                        label="高峰时段"
-                        prices={form.prices}
-                        onChange={(prices) => edit({ prices })}
-                      />
+              {/* Filled in by itself for known models; only the estimated cost needs it. */}
+              <Collapsible>
+                <CollapsibleTrigger className="text-sm">单价和名称（选填）</CollapsibleTrigger>
+                <CollapsibleContent className="flex flex-col gap-3.5 pt-3">
+                  <div role="group" aria-labelledby="model-prices">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span id="model-prices" className="text-sm text-muted-foreground">
+                        单价（{UNITS[form.currency]}／百万 Token）
+                      </span>
+                      <RadioGroup
+                        aria-label="单价的币种"
+                        value={form.currency}
+                        onValueChange={(currency) => edit({ currency })}
+                        className="flex gap-4 text-sm"
+                      >
+                        {(["cny", "usd"] as const).map((c) => (
+                          <label key={c} className="flex items-center gap-2">
+                            <RadioGroupItem value={c} />
+                            {UNITS[c]}
+                          </label>
+                        ))}
+                      </RadioGroup>
                     </div>
-                    <div>
-                      <p className="mb-1.5 text-sm">空闲时段：其余时间，不填时按高峰时段估算</p>
-                      <PriceFields
-                        id="model-off-peak"
-                        label="空闲时段"
-                        prices={form.offPeak}
-                        onChange={(offPeak) => edit({ offPeak })}
-                      />
-                    </div>
+                    {provider?.peakHours ? (
+                      <div className="flex flex-col gap-3">
+                        <div>
+                          <p className="mb-1.5 text-sm">高峰时段：{hours(provider.peakHours)}</p>
+                          <PriceFields
+                            id="model-peak"
+                            label="高峰时段"
+                            prices={form.prices}
+                            onChange={(prices) => edit({ prices })}
+                          />
+                        </div>
+                        <div>
+                          <p className="mb-1.5 text-sm">空闲时段：其余时间，不填时按高峰时段估算</p>
+                          <PriceFields
+                            id="model-off-peak"
+                            label="空闲时段"
+                            prices={form.offPeak}
+                            onChange={(offPeak) => edit({ offPeak })}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <PriceFields id="model-price" prices={form.prices} onChange={(prices) => edit({ prices })} />
+                    )}
                   </div>
-                ) : (
-                  <PriceFields id="model-price" prices={form.prices} onChange={(prices) => edit({ prices })} />
-                )}
-              </div>
-              <Field label="名称" id="model-name">
-                <Input
-                  id="model-name"
-                  autoComplete="off"
-                  placeholder="可以不填，不填时显示模型名"
-                  value={form.name}
-                  onChange={(e) => edit({ name: e.target.value })}
-                />
-              </Field>
+                  <Field label="名称" id="model-name">
+                    <Input
+                      id="model-name"
+                      autoComplete="off"
+                      placeholder="不填时显示模型名"
+                      value={form.name}
+                      onChange={(e) => edit({ name: e.target.value })}
+                    />
+                  </Field>
+                </CollapsibleContent>
+              </Collapsible>
             </fieldset>
           </DialogBody>
           {test.status !== "idle" && (
