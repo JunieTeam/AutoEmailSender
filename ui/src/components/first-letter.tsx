@@ -420,7 +420,7 @@ function Composer({
       {scheduleOpen && (
         <DateTimeDialog
           title="定时发送"
-          problems={problems.length}
+          problems={problems}
           pending={approving}
           error={approve.error}
           onClose={() => setScheduleOpen(false)}

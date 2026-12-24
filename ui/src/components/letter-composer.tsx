@@ -232,7 +232,7 @@ export function LetterSend({
       {problems.length > 0 ? (
         <Confirm
           trigger={button}
-          message={`还有 ${problems.length} 个问题，仍要${verb}？`}
+          message={<SendAnyway problems={problems} verb={verb} />}
           action={`仍要${verb}`}
           onConfirm={() => {
             countProblems(problems);
@@ -242,6 +242,20 @@ export function LetterSend({
       ) : (
         button
       )}
+    </>
+  );
+}
+
+/** Asks whether to send a letter with these problems, which the question may lie over. */
+export function SendAnyway({ problems, verb }: { problems: Problem[]; verb: "发送" | "批准" }) {
+  return (
+    <>
+      <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-warning">
+        {problems.map((p) => (
+          <li key={problemText(p)}>{problemText(p)}</li>
+        ))}
+      </ul>
+      <p className="mt-2">仍要{verb}？</p>
     </>
   );
 }

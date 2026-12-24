@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { call, failureOf } from "@/api/call";
 import { ErrorAlert, FailureNote } from "@/components/failure";
-import type { Schedule, TaskSummary } from "@/api/types";
+import type { Problem, Schedule, TaskSummary } from "@/api/types";
 import { Field, formClose } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -10,6 +10,7 @@ import { NumberField, U32 } from "@/components/ui/number-field";
 import { TimeSelect } from "@/components/ui/time-select";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Confirm } from "@/components/batch-bar";
+import { SendAnyway } from "@/components/letter-composer";
 import { day, time } from "@/format";
 
 export function localDate(date: Date): string {
@@ -186,7 +187,7 @@ export function DateTimeDialog({
   onConfirm,
   pending = false,
   error,
-  problems = 0,
+  problems = [],
 }: {
   title?: string;
   initial?: number;
@@ -194,7 +195,7 @@ export function DateTimeDialog({
   onConfirm: (at: number) => void;
   pending?: boolean;
   error?: unknown;
-  problems?: number;
+  problems?: Problem[];
 }) {
   const [now] = useState(() => Date.now());
   const [today] = useState(() => new Date(new Date().setHours(0, 0, 0, 0)));
@@ -226,10 +227,10 @@ export function DateTimeDialog({
           <Button variant="ghost" disabled={pending} onClick={onClose}>
             取消
           </Button>
-          {problems > 0 ? (
+          {problems.length > 0 ? (
             <Confirm
               trigger={<Button disabled={pending || !Number.isFinite(at) || at <= now}>确认{title}</Button>}
-              message={`还有 ${problems} 个问题，仍要发送？`}
+              message={<SendAnyway problems={problems} verb="发送" />}
               action="仍要定时发送"
               onConfirm={() => onConfirm(at)}
             />

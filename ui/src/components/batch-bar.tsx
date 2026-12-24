@@ -76,7 +76,7 @@ export function Confirm({
   onConfirm,
 }: {
   trigger: ReactElement;
-  message: string;
+  message: ReactNode;
   action: string;
   side?: "top" | "bottom";
   onConfirm: () => void;
@@ -86,7 +86,7 @@ export function Confirm({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger} />
       <PopoverContent side={side} align="end" className="w-80 p-3">
-        <p>{message}</p>
+        <div>{message}</div>
         <div className="mt-3 flex justify-end gap-2">
           <Button variant="quiet" onClick={() => setOpen(false)}>
             取消
