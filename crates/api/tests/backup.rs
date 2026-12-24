@@ -683,8 +683,7 @@ async fn failed_export_preserves_the_previous_file_and_cleans_temporary_files(db
     let error = backup::export(&db, dir.path(), &target, NOW)
         .await
         .unwrap_err();
-    assert!(matches!(error, backup::Error::Io { .. }));
-    assert!(std::error::Error::source(&error).is_some());
+    assert!(error.failure().message.contains("材料“简历.pdf”"));
     assert_eq!(fs::read(target).unwrap(), b"previous complete backup");
     let names: Vec<_> = fs::read_dir(dir.path())
         .unwrap()

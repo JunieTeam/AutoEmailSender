@@ -27,6 +27,11 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
     Invalid(String),
+    /// The file of the material `name` is gone, such as deleted outside the app.
+    MissingMaterial {
+        id: i64,
+        name: String,
+    },
     Io {
         operation: &'static str,
         source: io::Error,
@@ -44,6 +49,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(message) => f.write_str(message),
+            Self::MissingMaterial { id, .. } => write!(f, "backup: material {id} has no file"),
             Self::Io { operation, source } => write!(f, "backup file ({operation}): {source}"),
             Self::Archive { detail, source } => write!(f, "backup archive ({detail}): {source}"),
             Self::Database(e) => write!(f, "backup database: {e}"),
@@ -55,7 +61,7 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Invalid(_) => None,
+            Self::Invalid(_) | Self::MissingMaterial { .. } => None,
             Self::Io { source, .. } => Some(source),
             Self::Archive { source, .. } => Some(source.as_ref()),
             Self::Database(e) => Some(e),
@@ -86,6 +92,10 @@ impl Error {
     pub fn failure(&self) -> Failure {
         match self {
             Self::Invalid(message) => Failure::new(message.clone()),
+            Self::MissingMaterial { name, .. } => Failure::new(format!(
+                "材料“{name}”的文件不见了，未能备份。请在“设置 › 个人 › 材料”里删除它，\
+                需要的重新添加，然后重试。"
+            )),
             Self::Archive { detail, .. } => archive::invalid(detail).failure(),
             Self::Io { source, .. } => failure::file("备份处理未能完成", source),
             Self::Database(_) => Failure::new(
@@ -105,9 +115,10 @@ impl From<Error> for CallError {
         match e {
             Error::Worker(_) => CallError::internal(e),
             Error::Io { .. } | Error::Database(_) => CallError::external(e.failure(), e),
-            Error::Invalid(_) | Error::Archive { .. } | Error::Migration(_) => {
-                CallError::invalid(e.failure().message).logging(e)
-            }
+            Error::Invalid(_)
+            | Error::MissingMaterial { .. }
+            | Error::Archive { .. }
+            | Error::Migration(_) => CallError::invalid(e.failure().message).logging(e),
         }
     }
 }
@@ -152,16 +163,26 @@ pub async fn export(db: &SqlitePool, dir: &Path, target: &Path, now: i64) -> Res
             database_version: snapshot.version,
             exported_at: now,
         };
-        let ids: Vec<i64> = snapshot.materials.iter().map(|(id, _)| *id).collect();
-        let (path, materials, target) = (path.clone(), dir.join("materials"), target.to_owned());
+        let (path, dir, target) = (path.clone(), dir.join("materials"), target.to_owned());
         tokio::task::spawn_blocking(move || {
-            archive::write(&target, &path, &materials, &ids, &manifest)
+            archive::write(&target, &path, &dir, &snapshot.materials, &manifest)
         })
         .await?
     }
     .await;
     remove_file(&path)?;
     exported
+}
+
+/// Opens the file of a material, by its id and name, to copy it into a backup.
+fn open_material(dir: &Path, id: i64, name: &str) -> Result<File> {
+    File::open(material::file(dir, id)).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => Error::MissingMaterial {
+            id,
+            name: name.to_owned(),
+        },
+        _ => e.into(),
+    })
 }
 
 /// What a snapshot holds, besides the database file itself.

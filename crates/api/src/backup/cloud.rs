@@ -758,7 +758,7 @@ fn seal_all(
                     Some((object, ..)) => object.clone(),
                     None => random_id()?,
                 };
-                let file = File::open(material::file(materials, *id))?;
+                let file = super::open_material(materials, *id, name)?;
                 let data = seal(
                     key,
                     Kind::Material,

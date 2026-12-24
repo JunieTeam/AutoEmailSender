@@ -8,7 +8,7 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use super::{Error, Manifest, Result, sync_dir};
+use super::{Error, Manifest, Result, open_material, sync_dir};
 
 const MANIFEST_LIMIT: u64 = 64 * 1024;
 const DATABASE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
@@ -77,16 +77,16 @@ fn extract(input: &mut dyn Read, output: &mut dyn Write) -> Result<u64> {
 pub(super) fn write(
     target: &Path,
     snapshot: &Path,
-    materials: &Path,
-    ids: &[i64],
+    dir: &Path,
+    materials: &[(i64, String)],
     manifest: &Manifest,
 ) -> Result<()> {
     let mut total = fs::metadata(snapshot)?.len();
-    if total > DATABASE_LIMIT || ids.len() + 2 > ENTRY_LIMIT {
+    if total > DATABASE_LIMIT || materials.len() + 2 > ENTRY_LIMIT {
         return Err(invalid("数据库超过 2 GB 或材料数量过多"));
     }
-    for id in ids {
-        let size = fs::metadata(material::file(materials, *id))?.len();
+    for (id, name) in materials {
+        let size = open_material(dir, *id, name)?.metadata()?.len();
         if size > material::MAX_SIZE as u64 {
             return Err(invalid("材料文件超过 20 MB"));
         }
@@ -110,10 +110,10 @@ pub(super) fn write(
     zip.start_file("app.db", options)
         .map_err(|e| zip_error("无法写入数据库", e))?;
     std::io::copy(&mut File::open(snapshot)?, &mut zip)?;
-    for id in ids {
+    for (id, name) in materials {
         zip.start_file(format!("materials/{id}"), options)
             .map_err(|e| zip_error("无法写入材料", e))?;
-        std::io::copy(&mut File::open(material::file(materials, *id))?, &mut zip)?;
+        std::io::copy(&mut open_material(dir, *id, name)?, &mut zip)?;
     }
     zip.finish().map_err(|e| zip_error("zip 未能写完", e))?;
     temporary.as_file().sync_all()?;
