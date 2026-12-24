@@ -73,10 +73,6 @@ export function forget(room: string) {
   store(pairings().filter((p) => p.room !== room));
 }
 
-export function named(room: string, computer: string) {
-  store(pairings().map((p) => (p.room === room ? { ...p, computer } : p)));
-}
-
 /** The pairing key's bytes. */
 export function keyBytes(pairing: Pairing): Uint8Array {
   const base64 = pairing.key.replaceAll("-", "+").replaceAll("_", "/");

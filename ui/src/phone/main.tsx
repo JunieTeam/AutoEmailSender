@@ -15,7 +15,7 @@ import { router } from "@/router";
 import { listenForUiErrors } from "@/ui-errors";
 import "@/index.css";
 import { followTheme } from "@/theme";
-import { forget, named, type Pairing, pairings, Unreadable } from "./pairings";
+import { forget, type Pairing, pairings, save, Unreadable } from "./pairings";
 import { CLOSE, Connection, DISCONNECTED, type Status } from "./session";
 
 declare global {
@@ -101,8 +101,8 @@ class Link {
       // Things may have changed meanwhile.
       if (again) void refresh();
       // The browser's storage last, here and below, so that a browser refusing it holds up nothing
-      // on screen.
-      named(room, status.welcome.computer);
+      // on screen. The whole pairing, which another page let in later may have removed.
+      save(this.pairing);
       return;
     }
     this.connection = null;
