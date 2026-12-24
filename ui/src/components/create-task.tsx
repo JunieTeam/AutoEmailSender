@@ -188,7 +188,7 @@ function TaskSteps({
                     <ul className="space-y-2 pt-1 pb-1.5 text-muted-foreground">
                       {unavailable.map((m) => (
                         <li key={m.id}>
-                          {m.name}：{m.reason}
+                          {[m.name, m.place].filter(Boolean).join(" ")}：{m.reason}
                         </li>
                       ))}
                     </ul>
@@ -235,7 +235,10 @@ function TaskSteps({
                 {eligible.map((m) => (
                   <div key={m.id} className="flex items-center gap-2 rounded-md bg-muted px-3 py-2">
                     <div className="min-w-0 grow">
-                      <p>{m.name}</p>
+                      <p className="truncate">
+                        {m.name}
+                        {m.place && <span className="ml-2 text-xs text-muted-foreground">{m.place}</span>}
+                      </p>
                       {m.previous && (
                         <p className="text-xs text-muted-foreground">
                           {m.previous.subject ?? "（无主题）"} · {sentFor(m.previous.sentAt, openedAt)}

@@ -56,6 +56,8 @@ pub struct NewTask {
 pub struct Candidate {
     pub id: i64,
     pub name: String,
+    /// The university and school of the main affiliation, which tell namesakes apart.
+    pub place: Option<String>,
     pub reason: Option<String>,
     pub contact_count: i64,
     pub last_contact_at: Option<i64>,
@@ -126,6 +128,8 @@ async fn candidates(
 ) -> std::result::Result<Vec<Candidate>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.name,
+             (SELECT nullif(concat_ws(' ', university, school), '') FROM mentor_affiliation
+                WHERE mentor_id = m.id ORDER BY position LIMIT 1) AS "place: String",
              CASE WHEN m.trashed_at IS NOT NULL THEN '导师在回收站里'
                WHEN NOT EXISTS (SELECT 1 FROM mentor_email WHERE mentor_id = m.id)
                  THEN '导师尚未填写邮箱'
@@ -168,6 +172,7 @@ async fn candidates(
         candidates.push(Candidate {
             id: row.id,
             name: row.name,
+            place: row.place,
             reason,
             contact_count: row.contact_count,
             last_contact_at: row.last_contact_at,

@@ -143,14 +143,12 @@ async fn subject_is_from_the_latest_nonautomatic_mail(db: SqlitePool) {
         .execute(&db)
         .await
         .unwrap();
-        assert_eq!(
-            list(&db, false, 1).await.conversations[0]
-                .subject
-                .as_deref(),
-            Some("申请")
-        );
+        let listed = &list(&db, false, 1).await.conversations[0];
+        assert_eq!(listed.subject.as_deref(), Some("申请"));
+        assert_eq!(listed.bounced, state == "bounced");
     }
     message(&db, li, "reply", 20, Some("欢迎报考")).await;
+    assert!(!list(&db, false, 1).await.conversations[0].bounced);
     assert_eq!(
         list(&db, false, 1).await.conversations[0]
             .subject

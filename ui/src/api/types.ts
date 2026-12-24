@@ -64,7 +64,11 @@ export type CallMentor = { id: number, name: string, };
 
 export type CallResult = { "kind": "answered", tokens: Usage | null, cost: Costs, } | { "kind": "failed", failure: Failure, };
 
-export type Candidate = { id: number, name: string, reason: string | null, contactCount: number, lastContactAt: number | null, libraryStatus: LibraryStatus | null,
+export type Candidate = { id: number, name: string,
+/**
+ * The university and school of the main affiliation, which tell namesakes apart.
+ */
+place: string | null, reason: string | null, contactCount: number, lastContactAt: number | null, libraryStatus: LibraryStatus | null,
 /**
  * Without one, AI can only write in general terms.
  */
@@ -249,7 +253,11 @@ export type Conversation = { mentorId: number, name: string, subject: string | n
 /**
  * The last letter is the user's: the mentor has not answered it yet.
  */
-mine: boolean, };
+mine: boolean,
+/**
+ * That letter came back, so that the mentor never got it.
+ */
+bounced: boolean, };
 
 export type ConversationPage = { conversations: Array<Conversation>, total: number, };
 

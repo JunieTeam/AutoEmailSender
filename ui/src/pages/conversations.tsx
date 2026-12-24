@@ -185,7 +185,7 @@ export function ConversationsPage() {
                     </div>
                     <div className="mt-1 flex items-center gap-2">
                       <p className="min-w-0 grow truncate text-sm text-muted-foreground">
-                        {c.mine && "我："}
+                        {c.bounced ? <span className="text-warning">退信：</span> : c.mine && "我："}
                         {c.subject ?? "（无主题）"}
                       </p>
                       {c.unread > 0 && (
