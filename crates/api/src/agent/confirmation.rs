@@ -680,7 +680,8 @@ async fn describe(
             let input: crate::MailboxEdit = parse(input)?;
             let fields = input.form.check().map_err(CallError::invalid)?;
             let row = sqlx::query!(
-                "SELECT address, sender_name, smtp_host, paused_until FROM mailbox WHERE id = ?",
+                r#"SELECT address, sender_name, smtp_host, imap_host, paused_until
+                FROM mailbox WHERE id = ?"#,
                 input.id
             )
             .fetch_optional(&mut *conn)
@@ -698,9 +699,10 @@ async fn describe(
             };
             let address = change("邮箱地址", &row.address, fields.address.as_ref());
             let name = change("发件人名称", &row.sender_name, &fields.sender_name);
-            // Whoever runs it reads every letter sent from here, also those approved later on.
-            let server = change("发信服务器", &row.smtp_host, &fields.smtp.host);
-            let changed = address || name || server;
+            // Whoever runs them gets the password, and reads the letters that pass from then on.
+            let outgoing = change("发信服务器", &row.smtp_host, &fields.smtp.host);
+            let incoming = change("收信服务器", &row.imap_host, &fields.imap.host);
+            let changed = address || name || outgoing;
             let resumes = row.paused_until.is_some_and(|until| until > crate::now());
             let ids = if changed || resumes {
                 mailbox_emails(conn, input.id, changed).await?
@@ -708,10 +710,10 @@ async fn describe(
                 Vec::new()
             };
             if ids.is_empty() {
-                if !server {
+                if !outgoing && !incoming {
                     return Ok(None);
                 }
-                object("更改 1 个邮箱的发信服务器，之后的邮件都经它发出", target)
+                object("更改 1 个邮箱的服务器，之后的邮件都经它收发", target)
             } else {
                 let action = if resumes {
                     "改 1 个邮箱的设置并恢复发信"

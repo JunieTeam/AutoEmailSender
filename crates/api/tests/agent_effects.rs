@@ -1020,7 +1020,7 @@ async fn changing_an_active_mailbox_address_requires_confirmation_for_approved_m
     }
 }
 
-/// Whoever runs the server a mailbox sends by reads every letter sent from it.
+/// Whoever runs the servers of a mailbox gets its password, and reads every letter that passes.
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn servers_an_agent_names_are_shown_to_the_user_first(db: SqlitePool) {
     let ctx = Context::new(db, net::Net::new(vec![]).unwrap(), std::path::Path::new(""));
@@ -1045,9 +1045,14 @@ async fn servers_an_agent_names_are_shown_to_the_user_first(db: SqlitePool) {
         .unwrap()["id"]
         .clone();
     // No letter waits yet, but those the user approves later would go there too.
-    let mut edit = mailbox("me@qq.com", "smtp.example.invalid", "imap.qq.com");
-    edit["id"] = id.clone();
-    refused(&ctx, "updateMailbox", edit).await;
+    for (smtp, imap) in [
+        ("smtp.example.invalid", "imap.qq.com"),
+        ("smtp.qq.com", "imap.example.invalid"),
+    ] {
+        let mut edit = mailbox("me@qq.com", smtp, imap);
+        edit["id"] = id.clone();
+        refused(&ctx, "updateMailbox", edit).await;
+    }
     let mut limits = mailbox("me@qq.com", "smtp.qq.com", "imap.qq.com");
     limits["id"] = id;
     limits["dailyLimit"] = json!(20);

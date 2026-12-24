@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT address, sender_name, smtp_host, paused_until FROM mailbox WHERE id = ?",
+  "query": "SELECT address, sender_name, smtp_host, imap_host, paused_until\n                FROM mailbox WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "paused_until",
+        "name": "imap_host",
         "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mailbox",
+            "name": "imap_host"
+          }
+        }
+      },
+      {
+        "name": "paused_until",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -55,8 +66,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "1e63db5fee5600c25aaf5175a21a25909f6d5eb1d5d665fe1e9eae188eaa8494"
+  "hash": "41a41a8a34cde5217e89e11c63f3a8ab13d9fd3a0502a3baf643b62397851874"
 }
