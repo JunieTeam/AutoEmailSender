@@ -12,6 +12,7 @@ use failure::Failure;
 use serde::{Deserialize, Serialize};
 use sqlx::migrate::MigrateError;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+use sqlx::types::Json;
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use ts_rs::TS;
 
@@ -235,6 +236,39 @@ async fn scrub(conn: &mut SqliteConnection) -> Result<()> {
     Ok(())
 }
 
+/// What was waiting to go out when the backup was made may have gone since, so none of it goes by
+/// itself (docs/design.md#备份): tasks are paused and other letters set aside, each saying why. They
+/// keep when they last changed, which a copy in the sent folder is told by. The official server is to
+/// give back what it was handed since.
+async fn hold(conn: &mut SqliteConnection, exported_at: i64) -> Result<()> {
+    let backup = format!("恢复自 {} 的备份", crate::display_time(exported_at));
+    sqlx::query(
+        r#"UPDATE task
+        SET state = 'paused', generation_paused_at = ?, generation_pause_reason = ?
+        WHERE state <> 'stopped'
+          AND id IN (SELECT task_id FROM email WHERE state IN ('approved', 'cloud'))"#,
+    )
+    .bind(crate::now())
+    .bind(Json(Failure::new(format!(
+        "{backup}，之后可能已经发出一部分。请到邮箱的“已发送”里核对后再继续。"
+    ))))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        r#"UPDATE email SET state = 'failed', latest_at = NULL, error = ?
+        WHERE state = 'approved' AND task_id IS NULL"#,
+    )
+    .bind(Json(Failure::new(format!(
+        "{backup}，之后可能已经发出。请到邮箱的“已发送”里核对，没发出的再重试。"
+    ))))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE profile SET cloud_reclaim = 1")
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn prepare(dir: &Path, source: &Path) -> Result<RestoreInfo> {
     let source = source.to_owned();
     stage(dir, move |stage| archive::unpack(&source, stage)).await
@@ -262,9 +296,13 @@ async fn stage(
                         .journal_mode(SqliteJournalMode::Delete),
                 )
                 .await?;
-                let scrubbed = scrub(&mut conn).await;
+                let ready = async {
+                    scrub(&mut conn).await?;
+                    hold(&mut conn, manifest.exported_at).await
+                }
+                .await;
                 conn.close().await?;
-                scrubbed?;
+                ready?;
                 // Confirmation checks the staged database, which has already been upgraded.
                 manifest.database_version = database_version();
                 serde_json::to_writer(File::create(stage.join("manifest.json"))?, &manifest)

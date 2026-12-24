@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use cloud_api::plus::{Duration, Method};
 
-use crate::{CallError, Context};
+use crate::{CallError, Context, display, display_time};
 
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Description {
@@ -249,18 +249,8 @@ async fn cloud_hand_off(
     ))
 }
 
-fn display_time(at: i64) -> String {
-    display(at, "%Y年%-m月%-d日 %H:%M")
-}
-
 fn display_day(at: i64) -> String {
     display(at, "%Y年%-m月%-d日")
-}
-
-fn display(at: i64, format: &str) -> String {
-    chrono::DateTime::from_timestamp_millis(at)
-        .map(|at| at.with_timezone(&chrono::Local).format(format).to_string())
-        .unwrap_or_else(|| format!("无法识别的时间：{at}"))
 }
 
 fn sending_times(times: Vec<Option<i64>>) -> String {

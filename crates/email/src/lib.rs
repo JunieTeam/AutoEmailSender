@@ -963,6 +963,8 @@ pub struct Copy<'a> {
 /// An email the copy may be of.
 pub struct Candidate {
     pub id: i64,
+    /// It was handed over, or tried, from this data; settle one that was not by `went_elsewhere`.
+    pub handed: bool,
     pub text: String,
     /// The names and sizes of the files it was approved with.
     pub attachments: Vec<(String, i64)>,
@@ -974,24 +976,31 @@ const COPY_WINDOW: i64 = 60 * 60 * 1000;
 /// Some providers (QQ) keep the copy of an email under a Message-ID of their own. The emails it may
 /// be a copy of, nearest in time first: sent, or tried, from the same sender address about the same
 /// time (with the official server, any time it may have gone) to the same address, with the same
-/// subject, and no copy turned up yet. Which one it is, if any, the text and attachments tell.
+/// subject, and no copy turned up yet. Then those still waiting that never went from here: the same
+/// letter to the mentor after it was approved is that one, gone since the backup this data was
+/// restored from, from another computer, or by hand. Which one it is, if any, the text and
+/// attachments tell.
 pub async fn copy_candidates(
     conn: &mut SqliteConnection,
     copy: &Copy<'_>,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT id AS "id!", text AS "text!",
+             (sent_at IS NOT NULL OR cloud_at IS NOT NULL) AS "handed!: bool",
              (SELECT json_group_array(json_array(file_name, size)) FROM email_attachment
               WHERE email_id = email.id) AS "attachments!: Json<Vec<(String, i64)>>"
            FROM email
-           WHERE from_address = ?1 COLLATE NOCASE
-             AND (state IN ('approved', 'failed', 'cloud', 'sending', 'maybe_sent', 'sent',
-                 'bounced')
-               OR (state = 'canceled' AND sent_at IS NOT NULL))
-             AND (sent_at BETWEEN ?2 - ?3 AND ?2 + ?3
-               OR ?2 BETWEEN cloud_at - ?3 AND latest_at + ?3)
-             AND copy_message_id IS NULL AND subject = ?4 AND to_address = ?5
-           ORDER BY abs(coalesce(sent_at, cloud_at) - ?2)"#,
+           WHERE copy_message_id IS NULL AND subject = ?4
+             AND ((from_address = ?1 COLLATE NOCASE AND to_address = ?5
+                 AND (state IN ('approved', 'failed', 'cloud', 'sending', 'maybe_sent', 'sent',
+                     'bounced')
+                   OR (state = 'canceled' AND sent_at IS NOT NULL))
+                 AND (sent_at BETWEEN ?2 - ?3 AND ?2 + ?3
+                   OR ?2 BETWEEN cloud_at - ?3 AND latest_at + ?3))
+               OR (state IN ('approved', 'failed') AND sent_at IS NULL AND ?2 >= updated_at
+                 AND ?5 IN (SELECT address FROM mentor_email WHERE mentor_id = email.mentor_id)))
+           ORDER BY sent_at IS NULL AND cloud_at IS NULL,
+             abs(coalesce(sent_at, cloud_at, planned_at) - ?2)"#,
         copy.from_address,
         copy.at,
         COPY_WINDOW,
@@ -1004,6 +1013,7 @@ pub async fn copy_candidates(
         .into_iter()
         .map(|r| Candidate {
             id: r.id,
+            handed: r.handed,
             text: r.text,
             attachments: r.attachments.0,
         })
@@ -1061,6 +1071,34 @@ pub async fn copied(
     } else {
         SentCopy::Own
     })
+}
+
+/// Marks a letter still waiting here as sent, as its copy in `mailbox` shows it went out without
+/// being handed over from this data; the mentor it was to, or None when it went or changed meanwhile.
+pub async fn went_elsewhere(
+    conn: &mut SqliteConnection,
+    id: i64,
+    copy: &Copy<'_>,
+    message_id: &str,
+    mailbox: i64,
+    now: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"UPDATE email SET state = 'sent', planned_at = coalesce(planned_at, ?1),
+             latest_at = NULL, error = NULL, mailbox_id = ?2, from_address = ?3, to_address = ?4,
+             message_id = ?5, sent_at = ?1, updated_at = ?6
+           WHERE id = ?7 AND state IN ('approved', 'failed') AND sent_at IS NULL
+           RETURNING mentor_id"#,
+        copy.at,
+        mailbox,
+        copy.from_address,
+        copy.recipient,
+        message_id,
+        now,
+        id,
+    )
+    .fetch_optional(conn)
+    .await
 }
 
 /// Marks the email that went out with this Message-ID, or whose copy had it, as bounced for this

@@ -7,7 +7,8 @@ use std::time::Duration;
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use cloud_api::cloud_send::{
     EMAILS, EmailUpload, Ids, LEAD, MAILBOXES, MAX_IDS, MAX_SIZE, MAX_WAITING, MAX_WAITING_SIZE,
-    MailboxSaved, Mailboxes, Outcome, RESULTS, RESULTS_ACK, Results, Withdrawal,
+    MailboxSaved, Mailboxes, Outcome, RECLAIM, RESULTS, RESULTS_ACK, Reclaimed, Results,
+    Withdrawal,
 };
 use cloud_api::{ApiError, Empty, ErrorCode};
 use failure::Failure;
@@ -95,6 +96,9 @@ pub async fn sync(ctx: &Context, now: i64) -> Result<(), account::Error> {
 async fn exchange(ctx: &Context, login: &account::Login, now: i64) -> Result<(), account::Error> {
     let db = &ctx.db;
     let account = &login.email;
+    if profile::cloud_reclaim(db).await? {
+        reclaim(ctx, login).await?;
+    }
     settle_left(ctx, login, now).await?;
     for cloud_id in email::cloud::to_withdraw(&mut *db.acquire().await?, account, now).await? {
         let answer = ask_back(ctx, login, &cloud_id).await?;
@@ -180,6 +184,24 @@ async fn exchange(ctx: &Context, login: &account::Login, now: i64) -> Result<(),
         .await?;
     }
     Ok(())
+}
+
+/// Has the server give back what this data does not know of: handed over since the backup it was
+/// restored from, and here still as it was before that.
+async fn reclaim(ctx: &Context, login: &account::Login) -> Result<(), account::Error> {
+    let ids = email::cloud::handed(&mut *ctx.db.acquire().await?, &login.email).await?;
+    let Reclaimed { withdrawn } = ctx
+        .account
+        .authenticated_as(&ctx.db, login, Method::POST, RECLAIM, Some(&Ids { ids }))
+        .await?;
+    tracing::info!(
+        withdrawn,
+        "the official server gave back what a restored backup does not know of"
+    );
+    until_saved(&ctx.writes, "note cloud emails given back", || async {
+        Ok(profile::cloud_reclaimed(&ctx.db).await?)
+    })
+    .await
 }
 
 /// Writes down the results the server answered for those `handed`, and the pauses of its

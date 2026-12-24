@@ -84,6 +84,17 @@ use writing_turns::{Writing, WritingRequest, cancel_writing};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 pub use db::now;
+
+/// A moment on this computer's clock, as the messages put together here write it.
+pub(crate) fn display_time(at: i64) -> String {
+    display(at, "%Y年%-m月%-d日 %H:%M")
+}
+
+pub(crate) fn display(at: i64, format: &str) -> String {
+    chrono::DateTime::from_timestamp_millis(at)
+        .map(|at| at.with_timezone(&chrono::Local).format(format).to_string())
+        .unwrap_or_else(|| format!("无法识别的时间：{at}"))
+}
 use failure::Failure;
 use model::queue::{Handle, Tools};
 use model::usage::About;

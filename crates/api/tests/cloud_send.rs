@@ -684,6 +684,45 @@ async fn a_mailbox_changed_to_what_the_server_cannot_log_in_with_takes_no_more_e
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn after_a_restore_the_server_gives_back_what_the_backup_does_not_know_of(db: SqlitePool) {
+    let setup = Setup::new(db).await;
+    let before = setup.scheduled("王伟", NOW + DAY).await;
+    let since = setup.scheduled("李娜", NOW + DAY).await;
+    setup.hand_off().await;
+    // As a backup made between the two has it.
+    sqlx::query(
+        r#"UPDATE email SET state = 'failed', error = '{"message": ""}', latest_at = NULL,
+            cloud_id = NULL, cloud_account = NULL, cloud_account_id = NULL, cloud_at = NULL,
+            message_id = NULL, from_address = NULL, to_address = NULL
+        WHERE id = ?"#,
+    )
+    .bind(since)
+    .execute(&setup.ctx.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE profile SET cloud_reclaim = 1")
+        .execute(&setup.ctx.db)
+        .await
+        .unwrap();
+
+    setup.sync().await;
+    let waiting = |setup: &Setup| setup.server().emails.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(waiting(&setup), [setup.cloud_id(before).await]);
+
+    // Once: what is handed over later, here or on another computer, stays.
+    setup.server().ids.clear();
+    let other = setup.scheduled("张敏", NOW + DAY).await;
+    setup.hand_off().await;
+    sqlx::query("DELETE FROM email WHERE id = ?")
+        .bind(other)
+        .execute(&setup.ctx.db)
+        .await
+        .unwrap();
+    setup.sync().await;
+    assert_eq!(waiting(&setup).len(), 2);
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn its_copy_in_the_sent_folder_shows_the_server_sent_it(db: SqlitePool) {
     let setup = Setup::new(db).await;
     let id = setup.scheduled("王伟", NOW + DAY).await;

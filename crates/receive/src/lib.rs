@@ -619,6 +619,17 @@ impl Session<'_> {
         };
         let mut conn = self.durable().await?;
         let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+        if !c.handed {
+            let mentor =
+                email::went_elsewhere(&mut tx, c.id, &copy, message_id, self.mailbox_id, self.now)
+                    .await?;
+            if let Some(mentor) = mentor {
+                mentor::assign_mailbox(&mut tx, mentor, self.mailbox_id).await?;
+                tracing::info!(email = c.id, "a letter still waiting had gone out");
+            }
+            tx.commit().await?;
+            return Ok(mentor.is_some());
+        }
         let found = email::copied(
             &mut tx,
             c.id,

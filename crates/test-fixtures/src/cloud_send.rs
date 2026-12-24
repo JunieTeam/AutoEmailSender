@@ -7,7 +7,7 @@ use cloud_api::{
     Account, Empty, Session,
     cloud_send::{
         EMAILS, EmailUpload, Finished, Ids, MAILBOXES, Mailbox, MailboxSaved, MailboxUpload,
-        Mailboxes, Outcome, RESULTS, RESULTS_ACK, Results, Withdrawal,
+        Mailboxes, Outcome, RECLAIM, RESULTS, RESULTS_ACK, Reclaimed, Results, Withdrawal,
     },
     path,
     tracking::Quota,
@@ -221,6 +221,22 @@ fn respond(state: &mut State, method: &str, path: &str, body: Vec<u8>) -> Reply 
                 Some(Sending::Done(outcome)) => Withdrawal::Finished { outcome },
             };
             ok(serde_json::to_value(answer).unwrap())
+        }
+        ("POST", RECLAIM, _) => {
+            let known: Ids = serde_json::from_slice(&body).unwrap();
+            let unknown: Vec<String> = state
+                .emails
+                .iter()
+                .filter(|(id, e)| e.state == Sending::Waiting && !known.ids.contains(id))
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in &unknown {
+                let email = state.emails.remove(id).unwrap();
+                state.release(&email.upload.mailbox);
+                state.ids.insert(id.clone(), true);
+            }
+            let withdrawn = u32::try_from(unknown.len()).unwrap();
+            ok(serde_json::to_value(Reclaimed { withdrawn }).unwrap())
         }
         ("POST", RESULTS, _) => {
             state.results_asked += 1;

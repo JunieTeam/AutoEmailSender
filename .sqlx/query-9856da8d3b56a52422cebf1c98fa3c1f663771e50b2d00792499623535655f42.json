@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE email SET state = 'sent', planned_at = coalesce(planned_at, ?1),\n             latest_at = NULL, error = NULL, mailbox_id = ?2, from_address = ?3, to_address = ?4,\n             message_id = ?5, sent_at = ?1, updated_at = ?6\n           WHERE id = ?7 AND state IN ('approved', 'failed') AND sent_at IS NULL\n           RETURNING mentor_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "mentor_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "email",
+            "name": "mentor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9856da8d3b56a52422cebf1c98fa3c1f663771e50b2d00792499623535655f42"
+}

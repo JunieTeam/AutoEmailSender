@@ -989,6 +989,72 @@ async fn a_copy_under_another_message_id_is_still_the_apps(db: SqlitePool) {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_letter_still_waiting_that_went_from_elsewhere_does_not_go_again(db: SqlitePool) {
+    let (net, store) = mailbox(&db, SECRET).await;
+    // Approved in a backup and never handed over from this data, the second set aside as it was
+    // restored.
+    let waiting = async |name: &str, address: &str, state: &str| {
+        let mentor = mentor(&db, name, address).await;
+        sqlx::query(
+            r#"INSERT INTO email (mentor_id, kind, state, planned_at, error, created_at, updated_at,
+                subject, body_md, html, text)
+            VALUES (?1, 'first', ?2, ?3, CASE ?2 WHEN 'failed' THEN '{"message": "恢复自备份"}' END,
+                0, ?3, '申请读博', '老师您好', '<p>老师您好</p>', '老师您好')"#,
+        )
+        .bind(mentor)
+        .bind(state)
+        .bind(T - DAY)
+        .execute(&db)
+        .await
+        .unwrap();
+        mentor
+    };
+    let li = waiting("李明", "li@pku.edu.cn", "approved").await;
+    let wang = waiting("王伟", "wang@thu.edu.cn", "failed").await;
+    let zhang = waiting("张华", "zhang@fudan.edu.cn", "approved").await;
+    let zhao = waiting("赵静", "zhao@sjtu.edu.cn", "approved").await;
+    round(&db, &net, T - 2 * DAY).await;
+    let kept = |to: &str, at: i64, text: &str| {
+        store.deliver(
+            SENT,
+            at,
+            &format!(
+                "From: me@example.com\nTo: {to}\nSubject: 申请读博\nMessage-ID: <{to}>\n\n{text}"
+            ),
+        );
+    };
+    kept("li@pku.edu.cn", T - MINUTE, "老师您好");
+    kept("wang@thu.edu.cn", T - MINUTE, "老师您好");
+    // Another letter, and one from before this was approved.
+    kept(
+        "zhang@fudan.edu.cn",
+        T - MINUTE,
+        "老师您好，补充一份成绩单。",
+    );
+    kept("zhao@sjtu.edu.cn", T - DAY - MINUTE, "老师您好");
+    round(&db, &net, T).await;
+
+    for mentor in [li, wang] {
+        assert!(matches!(
+            email::list(&db, mentor).await.unwrap()[0].delivery,
+            Delivery::Sent { .. }
+        ));
+        assert!(messages(&db, mentor).await.is_empty());
+        assert!(matches!(
+            contact(&db, mentor).await,
+            Contact::Contacted { .. }
+        ));
+    }
+    for mentor in [zhang, zhao] {
+        assert!(matches!(
+            email::list(&db, mentor).await.unwrap()[0].delivery,
+            Delivery::Approved
+        ));
+        assert_eq!(messages(&db, mentor).await.len(), 1);
+    }
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn address_edit_with_only_old_letter(db: SqlitePool) {
     let (net, store) = mailbox(&db, SECRET).await;
     let port = mailbox::list(&db, T).await.unwrap()[0].imap.port;

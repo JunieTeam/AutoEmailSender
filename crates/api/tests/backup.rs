@@ -58,7 +58,7 @@ async fn readonly(path: &Path) -> SqliteConnection {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
-async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start(db: SqlitePool) {
+async fn round_trip_strips_private_data_and_installs_on_start(db: SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     fixture(&db, dir.path()).await;
     sqlx::raw_sql(
@@ -151,13 +151,6 @@ async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start
         (String::new(), None)
     );
     assert_eq!(
-        sqlx::query_scalar::<_, String>("SELECT state FROM email ORDER BY id")
-            .fetch_all(&mut conn)
-            .await
-            .unwrap(),
-        ["approved", "review"]
-    );
-    assert_eq!(
         fs::read(dir.path().join("restore/materials/1")).unwrap(),
         b"resume"
     );
@@ -201,6 +194,62 @@ async fn round_trip_strips_private_data_preserves_approval_and_installs_on_start
             .is_empty()
     );
     restored.close().await;
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePool) {
+    let dir = tempfile::tempdir().unwrap();
+    fixture(&db, dir.path()).await;
+    // Letter 1 is approved and letter 2 a draft, both outside a task.
+    sqlx::raw_sql(
+        r#"INSERT INTO task (id, name, kind, writer, schedule, state, created_at)
+        VALUES (1, '等着发的', 'first', 'ai', 'now', 'active', 0),
+            (2, '还在审核的', 'first', 'ai', 'now', 'active', 0),
+            (3, '停止的', 'first', 'ai', 'now', 'stopped', 0);
+        INSERT INTO email (mentor_id, task_id, kind, state, planned_at, subject, body_md, html, text,
+            created_at, updated_at)
+        VALUES (1, 1, 'first', 'approved', 1000, '申请', '您好', '<p>您好</p>', '您好', 0, 5),
+            (1, 2, 'first', 'review', NULL, '申请', '您好', NULL, NULL, 0, 5);"#,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let target = dir.path().join("backup.zip");
+    backup::export(&db, dir.path(), &target, NOW).await.unwrap();
+    backup::prepare(dir.path(), &target).await.unwrap();
+    backup::confirm(&db, dir.path(), NOW, NOW + 1)
+        .await
+        .unwrap();
+    let (ctx, _) = api::startup::open(dir.path()).await.unwrap();
+
+    let tasks: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT state, generation_pause_reason ->> 'message' FROM task ORDER BY id")
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
+    assert_eq!(tasks[0].0, "paused");
+    assert!(tasks[0].1.as_ref().unwrap().contains("可能已经发出"));
+    assert_eq!(
+        tasks[1..],
+        [("active".into(), None), ("stopped".into(), None)]
+    );
+    // The letters keep when they were approved, which tells a copy of them in the sent folder.
+    let letters: Vec<(String, Option<String>, i64)> =
+        sqlx::query_as("SELECT state, error ->> 'message', updated_at FROM email ORDER BY id")
+            .fetch_all(&ctx.db)
+            .await
+            .unwrap();
+    assert_eq!(letters[0].0, "failed");
+    assert!(letters[0].1.as_ref().unwrap().contains("可能已经发出"));
+    assert_eq!(
+        letters[1..],
+        [
+            ("review".into(), None, 0),
+            ("approved".into(), None, 5),
+            ("review".into(), None, 5)
+        ]
+    );
+    assert!(profile::cloud_reclaim(&ctx.db).await.unwrap());
 }
 
 fn manifest() -> serde_json::Value {

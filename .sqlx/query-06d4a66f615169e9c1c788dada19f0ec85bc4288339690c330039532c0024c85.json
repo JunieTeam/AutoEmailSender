@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cloud_reclaim AS \"reclaim: bool\" FROM profile",
+  "describe": {
+    "columns": [
+      {
+        "name": "reclaim: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "profile",
+            "name": "cloud_reclaim"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "06d4a66f615169e9c1c788dada19f0ec85bc4288339690c330039532c0024c85"
+}

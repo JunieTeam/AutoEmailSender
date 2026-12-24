@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub const MAILBOXES: &str = "/v1/cloud/mailboxes";
 /// Followed by `/{id}`.
 pub const EMAILS: &str = "/v1/cloud/emails";
+/// After a backup is restored: takes back every waiting email but the `Ids`, those the app knows of.
+pub const RECLAIM: &str = "/v1/cloud/reclaim";
 pub const RESULTS: &str = "/v1/cloud/results";
 pub const RESULTS_ACK: &str = "/v1/cloud/results/ack";
 
@@ -109,6 +111,11 @@ pub struct Finished {
 #[serde(deny_unknown_fields)]
 pub struct Ids {
     pub ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Reclaimed {
+    pub withdrawn: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

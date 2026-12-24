@@ -152,6 +152,21 @@ pub async fn rotation(db: impl sqlx::SqliteExecutor<'_>) -> Result<Rotation, sql
         .await
 }
 
+/// The official server is to give back what was handed to it since the backup this data was restored
+/// from.
+pub async fn cloud_reclaim(db: &SqlitePool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT cloud_reclaim AS "reclaim: bool" FROM profile"#)
+        .fetch_one(db)
+        .await
+}
+
+pub async fn cloud_reclaimed(db: &SqlitePool) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE profile SET cloud_reclaim = 0")
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 pub async fn set_rotation(db: &SqlitePool, rotation: Rotation) -> Result<(), sqlx::Error> {
     sqlx::query!("UPDATE profile SET rotation = ?", rotation)
         .execute(db)
