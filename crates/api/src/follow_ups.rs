@@ -43,10 +43,12 @@ pub async fn save_follow_up_draft(
     }: Saving<FollowUpEdit, email::StoredLetter>,
 ) -> Result<Option<email::follow_up::FollowUpDraft>, CallError> {
     let letter = email::Writing::Email { id: input.draft_id };
-    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
     let d = input.letter;
+    let mut tx = ctx
+        .saving_letter(letter, &d.stored(), before.as_deref())
+        .await?;
     let saved = email::follow_up::save(
-        &ctx.db,
+        &mut *tx,
         d.mentor_id,
         input.draft_id,
         &d.reply_to,
@@ -60,6 +62,7 @@ pub async fn save_follow_up_draft(
             "追问已取消或已发送，请刷新往来后查看".into(),
         ));
     }
+    tx.commit().await?;
     Ok(saved)
 }
 pub async fn approve_follow_up(ctx: &Context, input: ReplyEmail) -> Result<(), CallError> {

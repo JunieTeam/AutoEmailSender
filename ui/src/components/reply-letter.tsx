@@ -14,7 +14,6 @@ import type {
 } from "@/api/types";
 import {
   AiButton,
-  Difference,
   FactCheckStatus,
   forgetWriting,
   Rewrite,
@@ -40,7 +39,7 @@ import {
   useLetterChecks,
   useUploading,
 } from "@/components/letter-composer";
-import { SaveConflict, SaveFailed } from "@/components/autosave";
+import { LetterDifference, SaveConflict, SaveFailed } from "@/components/autosave";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { usePlaceholders } from "@/components/template-dialog";
 import { composing } from "@/composing";
@@ -133,6 +132,11 @@ export function FollowUpLetter({ mentor }: { mentor: MentorDetail }) {
 }
 
 type ThreadTarget = Omit<ReplyTarget, "id">;
+
+/** The message a letter answers, as the composer names it. */
+function targetText({ subject, fromAddress, sentAt }: ThreadTarget) {
+  return `“${subject ?? "无主题"}” · ${fromAddress} · ${day(sentAt)} ${time(sentAt)}`;
+}
 
 function Composer({
   mentor,
@@ -386,10 +390,7 @@ function Composer({
               </p>
               {shownTarget && (
                 <Tooltip content={shownTarget.subject ?? undefined}>
-                  <p className="truncate text-xs text-muted-foreground">
-                    “{shownTarget.subject ?? "无主题"}” · {shownTarget.fromAddress} · {day(shownTarget.sentAt)}{" "}
-                    {time(shownTarget.sentAt)}
-                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{targetText(shownTarget)}</p>
                 </Tooltip>
               )}
             </div>
@@ -422,13 +423,19 @@ function Composer({
               onKeep={keep}
               onTake={() => {
                 drop();
+                setChoice(null);
                 setEditing(undefined);
               }}
             >
               {!reading && (
-                <Difference
-                  before={{ subject: "", bodyMd: letter.bodyMd }}
-                  after={{ subject: "", bodyMd: draft?.bodyMd ?? "" }}
+                <LetterDifference
+                  here={{ ...letter, answers: shownTarget ? targetText(shownTarget) : undefined }}
+                  there={{
+                    bodyMd: draft?.bodyMd ?? null,
+                    attachments: draft?.attachments ?? [],
+                    answers: draft?.target ? targetText(draft.target) : undefined,
+                  }}
+                  materials={materials}
                 />
               )}
             </SaveConflict>

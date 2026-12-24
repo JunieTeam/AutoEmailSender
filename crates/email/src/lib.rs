@@ -19,7 +19,7 @@ pub use stored::{StoredLetter, Writing};
 use failure::Failure;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
-use sqlx::{Connection, SqliteConnection, SqlitePool};
+use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool};
 use ts_rs::TS;
 
 /// A first email being written on the mentor's page, outside any task.
@@ -64,8 +64,8 @@ pub async fn first_draft(
 /// Saves the mentor's first draft and returns it as saved: none when both parts are blank, or when
 /// the mentor has been moved to the trash, which canceled the draft. Attachments alone make no
 /// draft.
-pub async fn save_first_draft(
-    db: &SqlitePool,
+pub async fn save_first_draft<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
     mentor_id: i64,
     subject: &str,
     body_md: &str,
@@ -74,17 +74,18 @@ pub async fn save_first_draft(
 ) -> Result<Option<FirstDraft>, sqlx::Error> {
     let subject = Some(subject.trim()).filter(|s| !s.is_empty());
     let body_md = Some(body_md).filter(|b| !b.trim().is_empty());
+    let mut tx = conn.begin().await?;
     if subject.is_none() && body_md.is_none() {
         sqlx::query!(
             "DELETE FROM email
              WHERE mentor_id = ? AND kind = 'first' AND task_id IS NULL AND state = 'review'",
             mentor_id
         )
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         return Ok(None);
     }
-    let mut tx = db.begin().await?;
     let Some(row) = sqlx::query!(
         r#"INSERT INTO email (mentor_id, kind, state, created_at, updated_at, subject,
             body_md)

@@ -54,11 +54,16 @@ fn letter(body: &str) -> Value {
     json!({"subject": "申请", "bodyMd": body, "attachments": [1]})
 }
 
-/// What the core says a letter reads as; a follow-up and a reply have no subject of their own.
+/// What an editor reads a letter as; a follow-up and a reply have no subject of their own.
 fn stored(op: &str, mut letter: Value) -> Value {
     if matches!(op, "saveFollowUpDraft" | "saveReplyDraft") {
         letter["subject"] = Value::Null;
     }
+    letter["replyTo"] = match op {
+        "saveFollowUpDraft" => json!("<sent@me>"),
+        "saveReplyDraft" => json!("<reply@pku>"),
+        _ => Value::Null,
+    };
     letter
 }
 
@@ -103,9 +108,11 @@ async fn a_letter_changed_elsewhere_is_not_written_over(db: SqlitePool) {
         );
         assert_eq!(body(&ctx, *email).await.as_deref(), Some("电脑上写的"));
         // The page that wrote it never heard that it was saved.
-        let sent = [read, stored(op, computer)];
+        let sent = [read.clone(), stored(op, computer)];
         save(&phone, Some(&sent)).await.unwrap();
         assert_eq!(body(&ctx, *email).await.as_deref(), Some("手机上写的"));
+        // Another page saved the very same text first.
+        save(&phone, Some(once)).await.unwrap();
         // An Agent says nothing of what it goes over.
         save(&letter("Agent 写的"), None).await.unwrap();
         assert_eq!(body(&ctx, *email).await.as_deref(), Some("Agent 写的"));
@@ -126,7 +133,8 @@ async fn files_changed_elsewhere_count_unless_the_material_was_deleted(db: Sqlit
             )
         };
         save(&more, &read).await.unwrap();
-        assert_eq!(code(save(&more, &read).await), Some(ErrorCode::Changed));
+        let other = letter("手机上写的");
+        assert_eq!(code(save(&other, &read).await), Some(ErrorCode::Changed));
         // The order they were added in is not kept.
         let mut either = stored(op, more);
         either["attachments"] = json!([1, 2]);
@@ -165,6 +173,53 @@ async fn a_letter_approved_elsewhere_says_so(db: SqlitePool) {
         assert_eq!(code(result), Some(expected), "{op}");
         assert_eq!(body(&ctx, *email).await.as_deref(), Some("老师：您好。"));
     }
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn answering_another_message_counts_as_a_change(db: SqlitePool) {
+    let (ctx, _) = context(db).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO mailbox (id, address, sender_name, provider, smtp_host, smtp_port,
+            smtp_security, imap_host, imap_port, imap_security, auth, secret, daily_limit,
+            min_interval_s, rotation_order, created_at)
+        VALUES (1, 'me@pku', '我', 'custom', 'localhost', 465, 'tls', 'localhost', 993, 'tls',
+            'password', '', 50, 0, 0, 0);
+        INSERT INTO message (id, mailbox_id, folder, uidvalidity, uid, kind, message_id, sent_at,
+            from_address, truncated, received_at)
+        VALUES (1, 1, 'INBOX', 1, 1, 'reply', '<reply@pku>', 1, 'li@pku', 0, 1),
+            (2, 1, 'INBOX', 1, 2, 'reply', '<later@pku>', 2, 'li@pku', 0, 2);
+        INSERT INTO message_mentor (mentor_id, message_id) VALUES (2, 1), (2, 2);"#,
+    )
+    .execute(&ctx.db)
+    .await
+    .unwrap();
+    let save = |reply_to: &str, body: &str, before: Value| {
+        let input = json!({"mentorId": 2, "replyTo": reply_to, "bodyMd": body, "attachments": [1],
+            "before": [before]});
+        call(&ctx, "saveReplyDraft", input)
+    };
+    let read = stored("saveReplyDraft", letter("老师：您好。"));
+    save("<later@pku>", "老师：您好。", read.clone())
+        .await
+        .unwrap();
+    let result = save("<reply@pku>", "手机上写的", read).await;
+    assert_eq!(code(result), Some(ErrorCode::Changed));
+}
+
+/// Clearing the text removes a draft, whatever files are still attached to what was typed.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_cleared_draft_is_recognized_when_nothing_was_heard_of_it(db: SqlitePool) {
+    let (ctx, _) = context(db).await;
+    let save = |body: &str, before: &[Value]| {
+        let input = json!({"mentorId": 1, "subject": "", "bodyMd": body, "attachments": [1],
+            "before": before});
+        call(&ctx, "saveFirstDraft", input)
+    };
+    let read = letter("老师：您好。");
+    let once = std::slice::from_ref(&read);
+    assert!(save("", once).await.unwrap().is_null());
+    let cleared = json!({"subject": "", "bodyMd": "", "attachments": [1]});
+    save("重新写的", &[read, cleared]).await.unwrap();
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

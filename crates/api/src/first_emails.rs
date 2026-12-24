@@ -44,9 +44,15 @@ pub async fn save_first_draft(
     let letter = email::Writing::First {
         mentor: input.mentor_id,
     };
-    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
+    let edit = email::StoredLetter {
+        subject: Some(input.subject.clone()),
+        body_md: Some(input.body_md.clone()),
+        attachments: input.attachments.clone(),
+        ..Default::default()
+    };
+    let mut tx = ctx.saving_letter(letter, &edit, before.as_deref()).await?;
     let saved = email::save_first_draft(
-        &ctx.db,
+        &mut *tx,
         input.mentor_id,
         &input.subject,
         &input.body_md,
@@ -59,6 +65,7 @@ pub async fn save_first_draft(
             "还有一封未发出的首封或追问，请先在任务或往来里处理".into(),
         ));
     }
+    tx.commit().await?;
     Ok(saved)
 }
 

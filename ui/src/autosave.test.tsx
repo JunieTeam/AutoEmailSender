@@ -186,23 +186,37 @@ it("stops at a text changed elsewhere until the user picks one", async () => {
   await box.leave();
 });
 
+it("sends again what went out unanswered over the text it went over", async () => {
+  queryClient.clear();
+  queryClient.setQueryData(["text", 2], "原文");
+  const box = compared();
+  await box.type("一");
+  await box.answer(0);
+  await box.type("二");
+  await box.answer(1, failure("external"));
+  await act(async () => saveAgain(queryClient));
+  expect(box.sent[2]).toMatchObject({ text: "二", before: ["一", "二"] });
+  await box.answer(2);
+  await box.leave();
+});
+
 it("brings back what a page left unsaved, and saves it as its page is opened again", async () => {
   queryClient.clear();
   queryClient.setQueryData(["text", 2], "原文");
   const page = compared();
   await page.type("离线写的");
   // Cut off with the page, so it may have been stored.
-  const texts = unsavedTexts(queryClient, failure("external"));
+  const texts = [...unsavedTexts(queryClient)];
   await page.leave();
   queryClient.clear();
-  expect(unsavedTexts(queryClient, null)).toBeNull();
+  expect(unsavedTexts(queryClient).size).toBe(0);
 
-  if (texts === null) throw new Error("nothing was kept");
-  bringBack(queryClient, texts);
+  expect(texts).toHaveLength(1);
+  for (const [save, text] of texts) bringBack(queryClient, save, text, failure("external"));
   const box = compared();
   await vi.waitFor(() => expect(box.sent).toHaveLength(1));
   expect(box.sent[0]).toMatchObject({ text: "离线写的", before: ["原文", "离线写的"] });
   await box.answer(0);
-  await vi.waitFor(() => expect(unsavedTexts(queryClient, null)).toBeNull());
+  await vi.waitFor(() => expect(unsavedTexts(queryClient).size).toBe(0));
   await box.leave();
 });

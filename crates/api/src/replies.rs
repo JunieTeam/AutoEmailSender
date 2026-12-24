@@ -32,6 +32,17 @@ pub struct ReplyDraftEdit {
     pub attachments: Vec<i64>,
 }
 
+impl ReplyDraftEdit {
+    pub fn stored(&self) -> email::StoredLetter {
+        email::StoredLetter {
+            reply_to: Some(self.reply_to.clone()),
+            subject: None,
+            body_md: Some(self.body_md.clone()),
+            attachments: self.attachments.clone(),
+        }
+    }
+}
+
 pub async fn save_reply_draft(
     ctx: &Context,
     Saving {
@@ -42,9 +53,11 @@ pub async fn save_reply_draft(
     let letter = email::Writing::Reply {
         mentor: input.mentor_id,
     };
-    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
+    let mut tx = ctx
+        .saving_letter(letter, &input.stored(), before.as_deref())
+        .await?;
     let saved = email::save_reply_draft(
-        &ctx.db,
+        &mut *tx,
         input.mentor_id,
         &input.reply_to,
         &input.body_md,
@@ -57,6 +70,7 @@ pub async fn save_reply_draft(
             "回的那封信已不在这位导师的往来里，或导师已移入回收站。请选择另一封回信后再试。",
         ));
     }
+    tx.commit().await?;
     Ok(saved)
 }
 

@@ -24,7 +24,7 @@ import type {
   TemplateSummary,
 } from "@/api/types";
 import { useChangedElsewhere } from "@/changed-elsewhere";
-import { AiButton, Difference, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
+import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
 import {
   AttachMenu,
   LetterProblems,
@@ -37,7 +37,7 @@ import {
   useLetterChecks,
   useUploading,
 } from "@/components/letter-composer";
-import { SaveConflict, SaveFailed } from "@/components/autosave";
+import { LetterDifference, SaveConflict, SaveFailed } from "@/components/autosave";
 import { Attachments } from "@/components/attachments";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { dropDrafts } from "@/components/mentor";
@@ -245,7 +245,9 @@ function Composer({
             take(stored ?? null);
           }}
         >
-          {!reading && <Difference before={letter} after={edited(mentorId, stored ?? null)} />}
+          {!reading && (
+            <LetterDifference here={letter} there={edited(mentorId, stored ?? null)} materials={materials} />
+          )}
         </SaveConflict>
       )}
       {review && <Rewrite {...review} />}

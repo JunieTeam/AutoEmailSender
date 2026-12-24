@@ -1382,7 +1382,11 @@ export type StatsQuery = { page: number, range: Range, timezone: string, now: nu
 
 export type StoredLetter = {
 /**
- * None too for a reply or a follow-up, whose subject follows from the letter before.
+ * The message a reply answers.
+ */
+replyTo: string | null,
+/**
+ * None for a reply or a follow-up, whose subject follows from the letter before.
  */
 subject: string | null, bodyMd: string | null,
 /**
@@ -1711,7 +1715,7 @@ export interface Operations {
   listTaskDrafts: { input: DraftQuery; output: DraftPage };
   getTaskDraft: { input: TaskEmail; output: TaskDraft };
   attachTaskMaterial: { input: TaskMaterial; output: boolean };
-  saveTaskDraft: { input: Saving<DraftEdit, StoredLetter>; output: null };
+  saveTaskDraft: { input: Saving<DraftEdit, StoredLetter>; output: TaskDraft };
   checkTaskDraft: { input: DraftEdit; output: Array<Problem> };
   writeTaskDraft: { input: Writing<DraftEdit>; output: Letter };
   prepareTaskApproval: { input: TaskId; output: Array<ApprovalCandidate> };

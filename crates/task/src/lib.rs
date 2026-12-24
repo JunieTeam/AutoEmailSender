@@ -5,7 +5,7 @@ mod review;
 use email::tasks as emails;
 pub use review::*;
 use serde::{Deserialize, Serialize};
-use sqlx::{SqliteConnection, SqlitePool, types::Json};
+use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool, types::Json};
 use ts_rs::TS;
 
 #[derive(Debug)]

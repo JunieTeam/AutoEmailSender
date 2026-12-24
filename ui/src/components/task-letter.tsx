@@ -6,7 +6,7 @@ import { FailureNote } from "@/components/failure";
 import type { DraftEdit, Material, MentorDetail, Problem, TaskDraft, TaskSummary } from "@/api/types";
 import { waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
-import { AiButton, Difference, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
+import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
 import { Attachments } from "@/components/attachments";
 import { LetterBody } from "@/components/correspondence";
 import {
@@ -22,7 +22,7 @@ import {
   useLetterChecks,
   useUploading,
 } from "@/components/letter-composer";
-import { SaveConflict, SaveFailed } from "@/components/autosave";
+import { LetterDifference, SaveConflict, SaveFailed } from "@/components/autosave";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -61,10 +61,7 @@ export function TaskLetter({
     "saveTaskDraft",
     "getTaskDraft",
     draft.id,
-    async (input, before) => {
-      await call("saveTaskDraft", { ...input, before });
-      return call("getTaskDraft", { taskId: task.id, id: draft.id });
-    },
+    (input, before) => call("saveTaskDraft", { ...input, before }),
     { stored: compared, edited: compared },
   );
   const restored = last?.status !== "success" ? last?.variables : undefined;
@@ -165,7 +162,7 @@ export function TaskLetter({
             take(stored);
           }}
         >
-          {!reading && <Difference before={letter} after={stored} />}
+          {!reading && <LetterDifference here={letter} there={stored} materials={materials} />}
         </SaveConflict>
       )}
       {review && !readOnly && <Rewrite {...review} />}

@@ -2,7 +2,7 @@ use super::fact_check::FactCheck;
 use chrono::{DateTime, Local, TimeZone};
 use serde::Serialize;
 use sqlx::types::Json;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool};
 use ts_rs::TS;
 
 use super::{Approval, Approved, attach, attached, snapshot, thread};
@@ -61,11 +61,11 @@ pub async fn reply_target(
     target(&mut *db.acquire().await?, mentor_id, id, None).await
 }
 
-pub async fn reply_draft(
-    db: &SqlitePool,
+pub async fn reply_draft<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
     mentor_id: i64,
 ) -> Result<Option<ReplyDraft>, sqlx::Error> {
-    let mut tx = db.begin().await?;
+    let mut tx = conn.begin().await?;
     let Some(row) = sqlx::query!(
         r#"SELECT id, reply_to AS "reply_to!",
             body_md, fact_check AS "fact_check: Json<FactCheck>"
@@ -90,15 +90,15 @@ pub async fn reply_draft(
 
 /// An empty reply with no files removes the draft. A missing target may still be saved for a
 /// draft already pointing to it, so that deleting a mailbox never loses the user's writing.
-pub async fn save_reply_draft(
-    db: &SqlitePool,
+pub async fn save_reply_draft<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
     mentor_id: i64,
     reply_to: &str,
     body_md: &str,
     attachments: &[i64],
     now: i64,
 ) -> Result<Option<ReplyDraft>, sqlx::Error> {
-    let mut tx = db.begin().await?;
+    let mut tx = conn.begin().await?;
     if body_md.trim().is_empty() && attachments.is_empty() {
         sqlx::query!(
             "DELETE FROM email WHERE mentor_id = ? AND kind = 'reply' AND state = 'review'",
@@ -131,8 +131,9 @@ pub async fn save_reply_draft(
         };
         attach(&mut tx, row.id, attachments).await?;
     }
+    let saved = reply_draft(&mut *tx, mentor_id).await?;
     tx.commit().await?;
-    reply_draft(db, mentor_id).await
+    Ok(saved)
 }
 
 /// Only the existing draft can be approved; another click with the same id finds it consumed.

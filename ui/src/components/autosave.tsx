@@ -1,8 +1,12 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { failureOf, isCutOff } from "@/api/call";
+import type { Material } from "@/api/types";
+import { Difference } from "@/components/ai-writing";
+import { Changes } from "@/components/changes";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
+import type { Change } from "@/diff";
 
 /** Why what was typed is not saved. On a phone cut off from the computer it is saved by itself later. */
 export function SaveFailed({
@@ -65,5 +69,45 @@ export function SaveConflict({
         </Button>
       </div>
     </div>
+  );
+}
+
+type Letter = {
+  subject?: string | null;
+  bodyMd: string | null;
+  attachments: number[];
+  /** The message it answers, as the composer names it. */
+  answers?: string;
+};
+
+/** How the letter from elsewhere differs from the one here, with its files and the message it answers. */
+export function LetterDifference({ here, there, materials }: { here: Letter; there: Letter; materials: Material[] }) {
+  const text = ({ subject, bodyMd }: Letter) => ({ subject: subject ?? "", bodyMd: bodyMd ?? "" });
+  const files = ({ attachments }: Letter) => materials.filter((m) => attachments.includes(m.id)).map((m) => m.fileName);
+  return (
+    <>
+      <Items
+        label="回复的信"
+        before={here.answers ? [here.answers] : []}
+        after={there.answers ? [there.answers] : []}
+      />
+      <Difference before={text(here)} after={text(there)} />
+      <Items label="附件" before={files(here)} after={files(there)} />
+    </>
+  );
+}
+
+/** What one letter has and the other has not, on a line; nothing when both have the same. */
+function Items({ label, before, after }: { label: string; before: string[]; after: string[] }) {
+  const items = [...new Set([...before, ...after])].map((text) => ({
+    text,
+    kind: !after.includes(text) ? "removed" : !before.includes(text) ? "added" : "kept",
+    fact: false,
+  })) satisfies Change[];
+  if (items.every((item) => item.kind === "kept")) return null;
+  return (
+    <Changes
+      parts={items.flatMap((item, i) => [{ text: i === 0 ? `${label}：` : "、", kind: "kept", fact: false }, item])}
+    />
   );
 }

@@ -4,14 +4,10 @@
 
 use email::StoredLetter;
 use serde::Deserialize;
-use tokio::sync::{Mutex, MutexGuard};
+use sqlx::{Sqlite, Transaction};
 use ts_rs::TS;
 
 use crate::{CallError, Context, ErrorCode};
-
-/// Held from the comparison to the save, so that no other save comes in between.
-#[derive(Default)]
-pub struct Saves(Mutex<()>);
 
 /// A save of what was typed.
 #[derive(Debug, Deserialize, TS)]
@@ -30,45 +26,52 @@ fn none<B>() -> Option<Vec<B>> {
 }
 
 impl Context {
-    /// An email no longer being written is left to the save, which refuses it with why.
-    pub(crate) async fn save_letter_over(
+    /// A transaction to save `edit` in, which holds off every other change to the letter until it
+    /// ends. An email no longer being written is left to the save, which refuses it with why.
+    pub(crate) async fn saving_letter(
         &self,
         letter: email::Writing,
+        edit: &StoredLetter,
         before: Option<&[StoredLetter]>,
-    ) -> Result<MutexGuard<'_, ()>, CallError> {
-        let saving = self.saves.0.lock().await;
+    ) -> Result<Transaction<'static, Sqlite>, CallError> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(before) = before
-            && let Some(stored) = StoredLetter::read(&self.db, letter).await?
+            && let Some(stored) = letter.stored(&mut tx).await?
         {
             let files = sqlx::query_scalar!("SELECT id FROM material")
-                .fetch_all(&self.db)
+                .fetch_all(&mut *tx)
                 .await?
                 .into_iter()
                 .collect();
-            if !before.iter().any(|b| b.same(&stored, &files)) {
+            // Another page may have saved this very text already.
+            let mut known = before.iter().chain([edit]);
+            if !known.any(|l| letter.same(l, &stored, &files)) {
                 return Err(changed());
             }
         }
-        Ok(saving)
+        Ok(tx)
     }
 
-    pub(crate) async fn save_note_over(
+    /// The same for a mentor's note.
+    pub(crate) async fn saving_note(
         &self,
         mentor: i64,
+        edit: &str,
         before: Option<&[Option<String>]>,
-    ) -> Result<MutexGuard<'_, ()>, CallError> {
-        let saving = self.saves.0.lock().await;
+    ) -> Result<Transaction<'static, Sqlite>, CallError> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(before) = before {
-            let stored = mentor::note(&self.db, mentor).await?.unwrap_or_default();
-            let text = |note: &Option<String>| {
-                let note = note.as_deref().unwrap_or_default();
-                if note.trim().is_empty() { "" } else { note }.to_owned()
-            };
-            if !before.iter().any(|b| text(b) == stored) {
+            let stored = mentor::note(&mut *tx, mentor).await?.unwrap_or_default();
+            let mut known = before
+                .iter()
+                .map(|note| note.as_deref().unwrap_or_default())
+                .chain([edit])
+                .map(|note| if note.trim().is_empty() { "" } else { note });
+            if !known.any(|note| note == stored) {
                 return Err(changed());
             }
         }
-        Ok(saving)
+        Ok(tx)
     }
 }
 

@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use cloud_api::{is_alias, is_email, is_web_page, tidy_email};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
-use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool};
+use sqlx::{Acquire, Sqlite, SqliteConnection, SqliteExecutor, SqlitePool};
 use ts_rs::TS;
 
 pub mod conversations;
@@ -696,7 +696,7 @@ pub async fn detail(
 }
 
 /// The mentor's private note.
-pub async fn note(db: &SqlitePool, id: i64) -> Result<Option<String>, sqlx::Error> {
+pub async fn note(db: impl SqliteExecutor<'_>, id: i64) -> Result<Option<String>, sqlx::Error> {
     Ok(
         sqlx::query_scalar!("SELECT note FROM mentor_detail WHERE mentor_id = ?", id)
             .fetch_optional(db)
@@ -706,8 +706,12 @@ pub async fn note(db: &SqlitePool, id: i64) -> Result<Option<String>, sqlx::Erro
 }
 
 /// Replaces the mentor's private note; None clears it. False when there is no such mentor.
-pub async fn set_note(db: &SqlitePool, id: i64, note: Option<&str>) -> Result<bool, sqlx::Error> {
-    let mut tx = db.begin().await?;
+pub async fn set_note<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
+    id: i64,
+    note: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = conn.begin().await?;
     let done = sqlx::query!(
         "UPDATE mentor_detail SET note = ? WHERE mentor_id = ?",
         note,

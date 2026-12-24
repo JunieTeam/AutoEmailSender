@@ -3,7 +3,7 @@ use super::fact_check::FactCheck;
 use super::{Approval, Approved, attach, attached, snapshot, thread};
 use serde::Serialize;
 use sqlx::types::Json;
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool};
 use ts_rs::TS;
 
 pub struct Eligibility {
@@ -214,8 +214,8 @@ pub async fn create(db: &SqlitePool, mentor: i64, now: i64) -> Result<FollowUpDr
     Ok(saved)
 }
 
-pub async fn save(
-    db: &SqlitePool,
+pub async fn save<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
     mentor: i64,
     id: i64,
     reply_to: &str,
@@ -223,7 +223,7 @@ pub async fn save(
     files: &[i64],
     now: i64,
 ) -> Result<Option<FollowUpDraft>, sqlx::Error> {
-    let mut tx = db.begin().await?;
+    let mut tx = conn.begin().await?;
     let changed = sqlx::query!(
         "UPDATE email SET body_md = ?, updated_at = ?
          WHERE id = ? AND mentor_id = ? AND reply_to = ? AND kind = 'follow_up'

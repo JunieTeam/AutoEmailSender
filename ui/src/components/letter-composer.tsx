@@ -36,9 +36,11 @@ import { countProblems } from "@/telemetry";
 
 /** The letter of a draft or an edit as the core compares it, none being a blank one. */
 export function storedLetter(
-  letter: { subject?: string | null; bodyMd: string | null; attachments: number[] } | null | undefined,
+  letter:
+    { replyTo?: string; subject?: string | null; bodyMd: string | null; attachments: number[] } | null | undefined,
 ): StoredLetter {
   return {
+    replyTo: letter?.replyTo ?? null,
     subject: letter?.subject ?? null,
     bodyMd: letter?.bodyMd ?? null,
     attachments: letter?.attachments ?? [],

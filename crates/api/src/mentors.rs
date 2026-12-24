@@ -120,12 +120,15 @@ pub async fn set_mentor_note(
         edit: input,
     }: Saving<MentorNote, Option<String>>,
 ) -> Result<Option<String>, CallError> {
-    let _saving = ctx.save_note_over(input.id, before.as_deref()).await?;
+    let mut tx = ctx
+        .saving_note(input.id, &input.note, before.as_deref())
+        .await?;
     let note = Some(input.note).filter(|n| !n.trim().is_empty());
     require_applied(
-        mentor::set_note(&ctx.db, input.id, note.as_deref()).await?,
+        mentor::set_note(&mut *tx, input.id, note.as_deref()).await?,
         NO_MENTOR,
     )?;
+    tx.commit().await?;
     Ok(note)
 }
 

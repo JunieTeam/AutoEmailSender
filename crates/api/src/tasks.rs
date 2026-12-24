@@ -68,10 +68,18 @@ fn deleted_draft() -> CallError {
 pub async fn save_task_draft(
     ctx: &Context,
     Saving { before, edit }: Saving<task::DraftEdit, email::StoredLetter>,
-) -> Result<(), CallError> {
+) -> Result<task::TaskDraft, CallError> {
     let letter = email::Writing::Email { id: edit.id };
-    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
-    Ok(task::save(&ctx.db, &edit, now()).await?)
+    let typed = email::StoredLetter {
+        subject: Some(edit.subject.clone()),
+        body_md: Some(edit.body_md.clone()),
+        attachments: edit.attachments.clone(),
+        ..Default::default()
+    };
+    let mut tx = ctx.saving_letter(letter, &typed, before.as_deref()).await?;
+    let saved = task::save(&mut *tx, &edit, now()).await?;
+    tx.commit().await?;
+    Ok(saved)
 }
 pub async fn check_task_draft(
     ctx: &Context,

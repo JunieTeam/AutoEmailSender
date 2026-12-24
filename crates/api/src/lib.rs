@@ -124,7 +124,6 @@ pub struct Context {
     pub generator: Handle<i64>,
     pub turns: model::background::Turns,
     pub writings: writing_turns::Writings,
-    pub saves: drafts::Saves,
     pub mail_domains: MailDomains,
     pub cloud_backup: backup::cloud::CloudBackup,
     pub tracking: tracking::Tracker,
@@ -176,7 +175,6 @@ impl Context {
             generator: Default::default(),
             turns: Default::default(),
             writings: Default::default(),
-            saves: Default::default(),
         }
     }
 
@@ -890,8 +888,9 @@ operations! {
         "getTaskDraft" [none] => get_task_draft(task::TaskEmail) -> task::TaskDraft;
         /// 向任务草稿添加指定材料，返回是否添加成功。
         "attachTaskMaterial" [none] => attach_task_material(TaskMaterial) -> bool;
-        /// 保存任务中指定邮件的草稿。
-        "saveTaskDraft" [none] => save_task_draft(Saving<task::DraftEdit, email::StoredLetter>) -> ();
+        /// 保存任务中指定邮件的草稿，返回存下的草稿。
+        "saveTaskDraft" [none] => save_task_draft(Saving<task::DraftEdit, email::StoredLetter>)
+            -> task::TaskDraft;
         /// 检查给定任务草稿，返回需要处理的问题。
         "checkTaskDraft" [none] => check_task_draft(task::DraftEdit) -> Vec<check::Problem>;
         /// 根据给定任务草稿使用模型生成邮件。

@@ -577,11 +577,11 @@ pub struct PreviousPreview {
     pub attribution: String,
     pub body_text: Option<String>,
 }
-pub async fn draft(
-    db: &SqlitePool,
+pub async fn draft<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
     key: &TaskEmail,
 ) -> std::result::Result<Option<TaskDraft>, sqlx::Error> {
-    let mut tx = db.begin().await?;
+    let mut tx = conn.begin().await?;
     let Some(r) = sqlx::query!(
         r#"SELECT id, mentor_id, coalesce(subject, '') AS "subject!: String",
             coalesce(body_md, '') AS "body_md!: String", state AS "state: DraftState",
@@ -637,9 +637,13 @@ pub struct DraftEdit {
     pub body_md: String,
     pub attachments: Vec<i64>,
 }
-pub async fn save(db: &SqlitePool, edit: &DraftEdit, now: i64) -> Result<()> {
-    let mut tx = db.begin().await?;
-    if !emails::save(
+pub async fn save<'c>(
+    conn: impl Acquire<'c, Database = Sqlite>,
+    edit: &DraftEdit,
+    now: i64,
+) -> Result<TaskDraft> {
+    let mut tx = conn.begin().await?;
+    let done = emails::save(
         &mut tx,
         edit.task_id,
         edit.id,
@@ -648,14 +652,23 @@ pub async fn save(db: &SqlitePool, edit: &DraftEdit, now: i64) -> Result<()> {
         &edit.attachments,
         now,
     )
-    .await?
-    {
+    .await?;
+    let key = TaskEmail {
+        task_id: edit.task_id,
+        id: edit.id,
+    };
+    let saved = if done {
+        draft(&mut *tx, &key).await?
+    } else {
+        None
+    };
+    let Some(saved) = saved else {
         return Err(Error::Invalid(
             "这封邮件已不在待审核状态，请刷新后重试".into(),
         ));
-    }
+    };
     tx.commit().await?;
-    Ok(())
+    Ok(saved)
 }
 pub async fn check(db: &SqlitePool, edit: &DraftEdit, now: i64) -> Result<Vec<check::Problem>> {
     let mut tx = db.begin().await?;

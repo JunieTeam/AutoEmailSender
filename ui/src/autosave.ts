@@ -1,6 +1,4 @@
 import {
-  dehydrate,
-  hydrate,
   type Mutation,
   type MutationState,
   type QueryClient,
@@ -42,35 +40,32 @@ export function useAutosave<Edit, Saved, Cached = Saved, Stored = never>({
   const queryClient = useQueryClient();
   const saves = queryClient.getMutationCache();
   const scope = { id: mutationKey.join(" ") };
-  const overKey = [SAVES_OVER, ...mutationKey];
-  const goesOver = (texts: Stored[] | undefined) => queryClient.setQueryData<Stored[]>(overKey, texts);
+  const goesOver = () => queryClient.getQueryData<Stored[]>(overKey(mutationKey));
+  const setGoesOver = (texts: Stored[] | undefined) => setOver(queryClient, mutationKey, texts);
   const save = useMutation({
+    ...KEPT,
     mutationKey,
     scope,
-    // Until it is saved the text is nowhere else, however long the page is away from it.
-    gcTime: Infinity,
-    meta: { quiet: true, autosave: true },
     onMutate: () => {
-      const previous = saves.findAll({ mutationKey }).at(-2)?.state.status;
-      if (over && (previous === undefined || previous === "success"))
-        goesOver([over.stored(queryClient.getQueryData<Cached>(queryKey))]);
+      if (over && !goesOver()) setGoesOver([over.stored(queryClient.getQueryData<Cached>(queryKey))]);
     },
     mutationFn: async (edit: Edit): Promise<Saved | undefined> => {
-      if (saves.findAll({ mutationKey }).at(-1)?.state.variables !== edit) return undefined;
-      const before = queryClient.getQueryData<Stored[]>(overKey);
-      if (over && before) goesOver([...before, over.edited(edit)]);
+      const latest = () => saves.findAll({ mutationKey }).at(-1)?.state.variables === edit;
+      if (!latest()) return undefined;
+      const before = goesOver();
+      if (over && before) setGoesOver([...before, over.edited(edit)]);
       let saved: Saved;
       try {
         saved = await persist(edit, before);
       } catch (error) {
-        if (isCutOff(error) && error.unsent) goesOver(before);
+        if (isCutOff(error) && error.unsent) setGoesOver(before);
         if (errorCode(error) === "changed") void queryClient.invalidateQueries({ queryKey });
         throw error;
       }
       // A load still under way may have read what was there before, so it must not land afterwards.
       await queryClient.cancelQueries({ queryKey });
       const cached = queryClient.setQueryData<Cached>(queryKey, (c) => store(c, saved));
-      if (over) goesOver([over.stored(cached)]);
+      if (over) setGoesOver(latest() ? undefined : [over.stored(cached)]);
       for (const earlier of saves.findAll({ mutationKey }))
         if (earlier.state.status !== "pending") saves.remove(earlier);
       return saved;
@@ -99,13 +94,25 @@ export function useAutosave<Edit, Saved, Cached = Saved, Stored = never>({
     error: conflict ? null : failure,
     retry,
     keep: () => {
-      if (over) goesOver([over.stored(queryClient.getQueryData<Cached>(queryKey))]);
+      if (over) setGoesOver([over.stored(queryClient.getQueryData<Cached>(queryKey))]);
       retry();
     },
     drop: () => {
       for (const given of saves.findAll({ mutationKey })) saves.remove(given);
+      setGoesOver(undefined);
     },
   };
+}
+
+/** Until it is saved the text is nowhere else, however long the page is away from it. */
+const KEPT = { gcTime: Infinity, meta: { quiet: true, autosave: true } } as const;
+
+/** Under this key, what the next of these saves goes over, for as long as there is a change not saved. */
+const overKey = (mutationKey: QueryKey): QueryKey => [SAVES_OVER, ...mutationKey];
+
+function setOver(client: QueryClient, mutationKey: QueryKey, texts: unknown[] | undefined) {
+  if (texts) client.setQueryData(overKey(mutationKey), texts);
+  else client.removeQueries({ queryKey: overKey(mutationKey), exact: true });
 }
 
 /** The latest save of each text, where it is not done. */
@@ -124,25 +131,36 @@ export function saveAgain(client: QueryClient) {
       save.execute(save.state.variables).catch(() => undefined);
 }
 
-/** What is not saved, with what it goes over, for `bringBack`; none when all is saved. */
-export function unsavedTexts(client: QueryClient, why: unknown): string | null {
-  const texts = unsaved(client);
-  if (texts.length === 0) return null;
-  const { mutations, queries } = dehydrate(client, {
-    shouldDehydrateMutation: (m) => texts.some((text) => text.mutationId === m.mutationId),
-    shouldDehydrateQuery: ({ queryKey }) => queryKey[0] === SAVES_OVER,
-  });
-  // A save cut off with the page has failed.
-  return JSON.stringify({
-    mutations: mutations.map((m) => ({ ...m, state: { ...m.state, status: "error", isPaused: false, error: why } })),
-    queries,
-  });
+/** What is not saved, with what it goes over, each by its save, for `bringBack`. */
+export function unsavedTexts(client: QueryClient): Map<string, string> {
+  return new Map(
+    unsaved(client).map(({ options: { mutationKey = [] }, state }) => [
+      JSON.stringify(mutationKey),
+      JSON.stringify({ edit: state.variables, over: client.getQueryData(overKey(mutationKey)) }),
+    ]),
+  );
 }
 
-/** Shows unsaved texts again where they were typed, which saves them as their page is opened. */
-export function bringBack(client: QueryClient, texts: string) {
-  const forever = { gcTime: Infinity };
-  hydrate(client, JSON.parse(texts), { defaultOptions: { queries: forever, mutations: forever } });
+/** Shows an unsaved text again where it was typed, as one that failed because of `error`; opening its page saves it. */
+export function bringBack(client: QueryClient, save: string, text: string, error: unknown) {
+  const mutationKey: QueryKey = JSON.parse(save);
+  const { edit, over }: { edit: unknown; over?: unknown[] } = JSON.parse(text);
+  setOver(client, mutationKey, over);
+  client.getMutationCache().build(
+    client,
+    { ...KEPT, mutationKey },
+    {
+      status: "error",
+      variables: edit,
+      error,
+      failureReason: error,
+      failureCount: 1,
+      submittedAt: 0,
+      isPaused: false,
+      data: undefined,
+      context: undefined,
+    },
+  );
 }
 
 /** A failed save keeps batch navigation on the current draft. */
