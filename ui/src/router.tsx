@@ -31,7 +31,7 @@ import { TrashPage, trashSearch } from "./pages/trash";
 import { AccountSection } from "./pages/account";
 import { RemoteSection } from "./pages/agent";
 import { BackupSection } from "./pages/backup";
-import { desktop } from "./host";
+import { desktop, loaded } from "./host";
 import { TrackingSection } from "./pages/tracking";
 import { WelcomePage } from "./pages/welcome";
 import { statsSearch } from "./pages/stats-search";
@@ -98,7 +98,7 @@ const statsRoute = createRoute({
   path: "stats",
   validateSearch: statsSearch,
   // Loaded on first visit: the chart library is the bulk of it and nothing else needs it.
-  component: lazyRouteComponent(() => import("./pages/stats"), "StatsPage"),
+  component: lazyRouteComponent(() => loaded(import("./pages/stats")), "StatsPage"),
   pendingComponent: Loading,
 });
 const moreRoute = createRoute({ getParentRoute: () => rootRoute, path: "more", component: MorePage });

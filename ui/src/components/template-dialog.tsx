@@ -9,7 +9,7 @@ import { formClose, Field } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { LazyLetterEditor } from "@/components/lazy-letter-editor";
+import { LazyLetterEditor, loadLetterEditor } from "@/components/lazy-letter-editor";
 import { base64, MAX_UPLOAD } from "@/file";
 
 /** The placeholders the core fills in; they never change while the app runs. */
@@ -51,7 +51,7 @@ export function TemplateDialog({
       const data = await base64(file);
       const [word, { pastedMarkdown }] = await Promise.all([
         call("importWordTemplate", { fileName: file.name, data }),
-        import("@/components/letter-editor"),
+        loadLetterEditor(),
       ]);
       const bodyMd = pastedMarkdown(word.html);
       if (bodyMd.trim() === "") throw new UiError("文件中无可导入的文字，请换一个 Word 文件");

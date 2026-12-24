@@ -10,6 +10,7 @@ import appIcon from "../../../docs/icon.svg";
 import { UiError } from "@/api/call";
 import { saveAgain } from "@/autosave";
 import { App } from "@/app";
+import { loadLetterEditor } from "@/components/lazy-letter-editor";
 import { Button } from "@/components/ui/button";
 import { queryClient, refresh } from "@/query-client";
 import { router } from "@/router";
@@ -110,6 +111,10 @@ class Link {
       if (again) {
         void refresh();
         saveAgain(queryClient);
+      } else {
+        // After the page itself, so that opening a letter neither waits nor fails for the network. A
+        // failure here is met again there, and told.
+        setTimeout(() => void loadLetterEditor().catch(() => undefined), 2000);
       }
       // The browser's storage last, here and below, so that a browser refusing it holds up nothing
       // on screen. The whole pairing, which another page let in later may have removed.
