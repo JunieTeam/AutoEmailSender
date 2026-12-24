@@ -278,7 +278,7 @@ function Sent({
       )}
       {e.tracking && <TrackingNote tracking={e.tracking} />}
       {actions && (
-        <div className="flex flex-wrap justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-x-1 gap-y-2">
           {e.state === "approved" && <ScheduleActions id={e.id} initial={e.plannedAt ?? undefined} />}
           {e.state === "cloud" && e.cancelReason === null && <WithdrawFromCloud withdraw={{ email: e.id }} />}
           {e.state === "failed" && (

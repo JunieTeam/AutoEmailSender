@@ -244,7 +244,7 @@ function Toolbar({ editor, insertable, disabled }: { editor: Editor; insertable:
   });
   const mark = "aria-pressed:bg-selected aria-pressed:text-brand-text";
   return (
-    <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="格式">
+    <div className="flex flex-wrap items-center gap-0.5 phone:gap-1.5" role="toolbar" aria-label="格式">
       <Button
         type="button"
         variant="ghost"

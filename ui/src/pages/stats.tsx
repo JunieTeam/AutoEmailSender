@@ -388,7 +388,7 @@ function Mentors({ overview: o }: { overview: MentorOverview }) {
             label,
             value,
             after: value < o.total && (
-              <Link to="/mentors" search={mentorSearch({ missing })} className="tap relative link tabular-nums">
+              <Link to="/mentors" search={mentorSearch({ missing })} className="tap relative z-10 link tabular-nums">
                 缺 {o.total - value} 位
               </Link>
             ),

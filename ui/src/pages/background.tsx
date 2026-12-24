@@ -181,7 +181,7 @@ export function BackgroundPage() {
             )}
             {work.mailboxes.map((m) => (
               <div key={m.id}>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-5">
                   <Link to="/settings/mailboxes" className={ITEM}>
                     <Entry
                       title={m.address}
@@ -216,7 +216,7 @@ export function BackgroundPage() {
             ))}
             {work.paused.map((t) => (
               <div key={t.id}>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-5">
                   <Link to="/tasks/$id" params={{ id: t.id }} className={ITEM}>
                     <Entry title={t.name} detail={t.pauseReason?.message ?? "已暂停"} />
                   </Link>
@@ -249,7 +249,7 @@ export function BackgroundPage() {
             ))}
             {work.crawlsPending.map((c) => (
               <div key={c.id}>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-5">
                   <Link to="/find" search={findSearch({ tab: "crawl", detail: c.id })} className={ITEM}>
                     <Entry
                       title={crawlName(c)}
@@ -270,7 +270,7 @@ export function BackgroundPage() {
             ))}
             {work.matching > 0 && work.matchingPause && (
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-5">
                   <Link to="/mentors" className={ITEM}>
                     <Entry
                       title="匹配度分析已暂停"
@@ -292,7 +292,7 @@ export function BackgroundPage() {
             )}
             {work.repliesPaused && (
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-5">
                   <Link to="/conversations" className={ITEM}>
                     <Entry title="回信处理已暂停" detail={work.repliesPaused.reason.message} />
                   </Link>
@@ -340,7 +340,7 @@ export function BackgroundPage() {
         {work.running > 0 && (
           <Group title="进行中">
             {work.crawling.map((c) => (
-              <div key={c.id} className="flex items-center gap-2">
+              <div key={c.id} className="flex items-center gap-5">
                 <Link to="/find" search={findSearch({ tab: "crawl", detail: c.id })} className={ITEM}>
                   {c.stage === "enrich" ? (
                     <Entry title="信息补全" detail={`还剩 ${c.enrichRemaining} 位`} />
@@ -362,7 +362,7 @@ export function BackgroundPage() {
               </div>
             ))}
             {work.generating.map((t) => (
-              <div key={t.id} className="flex items-center gap-2">
+              <div key={t.id} className="flex items-center gap-5">
                 <Link to="/tasks/$id" params={{ id: t.id }} className={ITEM}>
                   <Entry title={t.name} detail={`生成草稿，还剩 ${t.generating} 封`} />
                 </Link>
@@ -377,7 +377,7 @@ export function BackgroundPage() {
               </div>
             ))}
             {work.matching > 0 && !work.matchingPause && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-5">
                 <Link to="/mentors" className={ITEM}>
                   <Entry title="匹配度分析" detail={`还剩 ${work.matching} 位`} />
                 </Link>
@@ -406,7 +406,7 @@ export function BackgroundPage() {
               </Link>
             )}
             {work.receiving && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-5">
                 <Link to="/conversations" className={ITEM}>
                   <Entry title="收信" detail={received ?? "尚未收信"} />
                 </Link>

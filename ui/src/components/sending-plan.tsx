@@ -175,7 +175,7 @@ function PlanRow({ email: e, column }: { email: PlanEmail; column: PlanColumn })
         </div>
       )}
       {column !== "history" && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-x-1 gap-y-2">
           {e.state === "approved" && <ScheduleActions id={e.id} initial={e.plannedAt ?? undefined} />}
           {e.resendOf === null && (e.state === "approved" || e.state === "failed") && (
             <Button
@@ -249,7 +249,7 @@ function CloudRow({ email: e, cloud }: { email: PlanEmail; cloud: PlanCloud }) {
         />
       )}
       {e.cancelReason === null && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-x-1 gap-y-2">
           <WithdrawFromCloud withdraw={{ email: e.id }} />
         </div>
       )}
