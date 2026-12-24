@@ -47,6 +47,8 @@ export function describeQueries(args) {
   const now = new Date();
   const targets = JSON.parse(metadata.stdout).packages.flatMap((p) => p.targets.map((t) => t.src_path));
   const sources = new Map(targets.map((source) => [source, statSync(source).mtime]));
+  // Ctrl+C stops cargo alone, so that the times below are put back all the same.
+  process.on("SIGINT", () => {});
   for (const source of sources.keys()) utimesSync(source, now, now);
   const compiled = cargo(args, {
     ...process.env,
@@ -63,7 +65,8 @@ export function describeQueries(args) {
 
 if (import.meta.main) {
   const generated = describeQueries(["check", "--workspace", "--all-targets"]);
-  for (const name of queryFiles(prepared)) rmSync(join(prepared, name));
+  rmSync(prepared, { recursive: true, force: true });
+  mkdirSync(prepared);
   for (const name of queryFiles(generated)) cpSync(join(generated, name), join(prepared, name));
   console.log(`已写好 ${queryFiles(prepared).length} 个查询元数据文件`);
 }
