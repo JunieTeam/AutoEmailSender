@@ -184,7 +184,8 @@ pub struct Claim {
     pub claim: i64,
 }
 
-/// Claims in priority then FIFO order, only while the queue is not paused.
+/// Claims in priority then FIFO order, and those queued together from the top of the list, only while
+/// the queue is not paused.
 pub async fn next(db: &SqlitePool) -> Result<Option<Claim>, sqlx::Error> {
     // SQLite may execute queued commands after cancellation. Before COMMIT is submitted, a
     // canceled claim rolls back. If COMMIT is submitted but its result is lost, the write lock
@@ -198,7 +199,7 @@ pub async fn next(db: &SqlitePool) -> Result<Option<Claim>, sqlx::Error> {
             SELECT id
             FROM mentor
             WHERE match_state = 'queued' AND trashed_at IS NULL
-            ORDER BY match_priority DESC, match_queued_at, id
+            ORDER BY match_priority DESC, match_queued_at, id DESC
             LIMIT 1
         ) AND (SELECT match_paused_at FROM profile) IS NULL
         RETURNING id AS "id!", match_claim AS "claim!""#

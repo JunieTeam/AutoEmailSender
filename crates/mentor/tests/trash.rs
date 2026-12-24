@@ -85,7 +85,7 @@ async fn trashing_cancels_unsent_mail_and_restoring_keeps_it_canceled(db: Sqlite
     assert_eq!(state_of(&db, sent).await, "sent");
 
     trash::restore(&db, &[zhang, li], 30).await.unwrap();
-    assert_eq!(names(&db, None).await, ["张伟", "李静"]);
+    assert_eq!(names(&db, None).await, ["李静", "张伟"]);
     assert!(in_trash(&db).await.is_empty());
     assert_eq!(state_of(&db, approved).await, "canceled");
 }

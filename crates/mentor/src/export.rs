@@ -166,7 +166,7 @@ pub async fn export(
                 r#"SELECT id
                 FROM mentor
                 WHERE trashed_at IS NULL AND id IN (SELECT value FROM json_each(?))
-                ORDER BY match_score DESC, id"#,
+                ORDER BY match_score DESC, id DESC"#,
                 Json(ids)
             )
             .fetch_all(&mut *tx)

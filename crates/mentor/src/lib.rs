@@ -462,7 +462,7 @@ pub(crate) async fn filtered_ids(
             now,
             query_scalar(),
             "SELECT m.id FROM mentor m",
-            r#"ORDER BY m.match_score DESC, m.id
+            r#"ORDER BY m.match_score DESC, m.id DESC
             LIMIT ?19 OFFSET ?20"#,
             fetch_all,
             limit,

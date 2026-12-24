@@ -492,7 +492,7 @@ async fn export_uses_all_filtered_pages_and_list_order(db: SqlitePool) {
     .unwrap();
     assert_eq!(rows.len(), 55);
     assert_eq!(rows[1][0], "王明54");
-    assert_eq!(rows[2][0], "王明1");
+    assert_eq!(rows[2][0], "王明53");
     assert!(!rows.iter().any(|r| r[0] == "其他导师"));
     let selected = export::export(
         &db,
@@ -509,13 +509,36 @@ async fn export_uses_all_filtered_pages_and_list_order(db: SqlitePool) {
             .skip(1)
             .map(|r| r[0].as_str())
             .collect::<Vec<_>>(),
-        ["王明54", "王明1", "其他导师"]
+        ["王明54", "其他导师", "王明1"]
     );
     let template = export::export(&db, &Scope::Ids(vec![]), mentor::MentorSort::Match, true, 0)
         .await
         .unwrap();
     assert_eq!(template.len(), 1);
     assert!(template[0].contains(&"职称".into()));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn mentors_imported_together_are_listed_in_the_tables_order(db: SqlitePool) {
+    for (now, names) in [(1, ["王伟", "李娜", "张磊"]), (2, ["刘洋", "陈静", "赵敏"])] {
+        let mut rows: Vec<&[&str]> = vec![&["姓名"]];
+        rows.extend(names.iter().map(std::slice::from_ref));
+        let setup = Setup::default();
+        import::import(&db, &table(&rows), &setup, &Decisions::default(), now)
+            .await
+            .unwrap();
+    }
+    let listed = ["刘洋", "陈静", "赵敏", "王伟", "李娜", "张磊"];
+    for sort in [mentor::MentorSort::Added, mentor::MentorSort::Match] {
+        let query = mentor::MentorQuery {
+            filter: Default::default(),
+            sort,
+            page: std::num::NonZeroU32::MIN,
+        };
+        let page = mentor::list(&db, &query, 0).await.unwrap();
+        let names: Vec<_> = page.mentors.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, listed);
+    }
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -1219,7 +1242,7 @@ async fn namesake_exports_round_trip_without_crossing_profiles(db: SqlitePool) {
             .unwrap();
         assert!(preview.intake.errors.is_empty(), "{name}");
         assert_eq!(preview.intake.maybe_same.len(), 2, "{name}");
-        for (group, id) in preview.intake.maybe_same.iter().zip(&ids) {
+        for (group, id) in preview.intake.maybe_same.iter().zip(ids.iter().rev()) {
             assert_eq!(group.selected, Some(*id), "{name}");
             assert_eq!(
                 group.candidates.iter().map(|c| c.id).collect::<Vec<_>>(),

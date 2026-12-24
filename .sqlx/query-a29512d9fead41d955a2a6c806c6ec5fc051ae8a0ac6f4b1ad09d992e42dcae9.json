@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE mentor\n        SET match_state = 'running', match_claim = match_claim + 1\n        WHERE id = (\n            SELECT id\n            FROM mentor\n            WHERE match_state = 'queued' AND trashed_at IS NULL\n            ORDER BY match_priority DESC, match_queued_at, id\n            LIMIT 1\n        ) AND (SELECT match_paused_at FROM profile) IS NULL\n        RETURNING id AS \"id!\", match_claim AS \"claim!\"",
+  "query": "UPDATE mentor\n        SET match_state = 'running', match_claim = match_claim + 1\n        WHERE id = (\n            SELECT id\n            FROM mentor\n            WHERE match_state = 'queued' AND trashed_at IS NULL\n            ORDER BY match_priority DESC, match_queued_at, id DESC\n            LIMIT 1\n        ) AND (SELECT match_paused_at FROM profile) IS NULL\n        RETURNING id AS \"id!\", match_claim AS \"claim!\"",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "4ec59b73c1ad205a4bfb18e8f57e6678f8f104208819dd3954ad58f40e4b53e8"
+  "hash": "a29512d9fead41d955a2a6c806c6ec5fc051ae8a0ac6f4b1ad09d992e42dcae9"
 }

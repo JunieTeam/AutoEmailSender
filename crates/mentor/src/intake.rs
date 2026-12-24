@@ -556,7 +556,9 @@ pub async fn apply(
 ) -> Result<(Imported, BTreeMap<u32, i64>), sqlx::Error> {
     let mut result = Imported::default();
     let mut accepted = BTreeMap::new();
-    for change in changes {
+    // The last first: the list shows the newest on top, and writes to them in that order, so a
+    // table that starts with the mentors its user wants most is shown and worked through that way.
+    for change in changes.into_iter().rev() {
         if !change.changed() {
             for row in change.rows {
                 accepted.insert(row, change.after.id);

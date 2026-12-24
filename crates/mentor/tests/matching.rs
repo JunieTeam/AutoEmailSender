@@ -91,8 +91,9 @@ async fn queue_skips_ineligible_and_current_results_but_redoes_changed(db: Sqlit
     let single = add(&db, Some("视觉")).await;
     enqueue(&db, &[single], true, true, 50).await.unwrap();
     assert_eq!(next(&db).await.unwrap().map(|c| c.id), Some(single));
-    assert_eq!(next(&db).await.unwrap().map(|c| c.id), Some(old));
+    // Of those queued together, the one higher in the list.
     assert_eq!(next(&db).await.unwrap().map(|c| c.id), Some(papers));
+    assert_eq!(next(&db).await.unwrap().map(|c| c.id), Some(old));
     assert_eq!(next(&db).await.unwrap().map(|c| c.id), Some(fresh));
 }
 
