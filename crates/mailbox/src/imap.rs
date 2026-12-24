@@ -152,6 +152,11 @@ impl Imap {
         self.search(&format!("UID {}:{last}", after + 1)).await
     }
 
+    /// The UIDs of mail in the open folder since `since`, in UTC milliseconds.
+    pub async fn since(&mut self, since: i64) -> Result<Vec<u32>, MailError> {
+        self.search(&format!("SINCE {}", day(since))).await
+    }
+
     /// The UIDs of mail in the open folder since `since`, in UTC milliseconds, from any of
     /// `senders`.
     pub async fn sent_by(&mut self, senders: &[&str], since: i64) -> Result<Vec<u32>, MailError> {

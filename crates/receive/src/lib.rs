@@ -34,6 +34,9 @@ const SOON: Duration = Duration::from_secs(30);
 const REFUSED: i64 = 60 * MINUTE;
 /// How far back earlier mail is looked up.
 const HISTORY: i64 = 730 * 24 * 60 * MINUTE;
+/// How far back all of a renumbered folder is taken again: longer than a computer stays off over a
+/// holiday.
+const RENUMBERED: i64 = 14 * 24 * 60 * MINUTE;
 /// Mentor addresses looked up in one search.
 const BATCH: usize = 20;
 /// Mentor addresses looked up in one round, in one mailbox.
@@ -94,8 +97,16 @@ impl Receiver {
 
 /// Receives from every mailbox now and then, for as long as the app runs; `ended` is called with
 /// the replies each round brought.
-pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, ended: impl Fn(Vec<NewReply>)) {
+pub async fn run(
+    db: SqlitePool,
+    writes: db::Writes,
+    net: Net,
+    receiver: Receiver,
+    ended: impl Fn(Vec<NewReply>),
+) {
     let shared = &receiver.0;
+    // Between a round the database failed and the next that works.
+    let mut _failing = None;
     loop {
         // Before taking the lock, so that a hold asked for meanwhile still stops the round.
         let stop = shared.stop.notified();
@@ -109,16 +120,16 @@ pub async fn run(db: SqlitePool, net: Net, receiver: Receiver, ended: impl Fn(Ve
         drop(busy);
         let wait = match done {
             Some(Ok(())) => {
+                _failing = None;
                 shared.ended.send_replace(Ended {
                     received_at: Some(db::now()),
                     error: None,
                 });
                 if r.more { SOON } else { ROUND }
             }
-            // Only someone receiving now hears of it; the database is likely to work again in a
-            // while.
             Some(Err(e)) => {
                 tracing::error!("receive: {e}");
+                _failing = Some(writes.failing(&e));
                 shared
                     .ended
                     .send_modify(|ended| ended.error = Some(Arc::new(e)));
@@ -292,8 +303,10 @@ enum Kind {
 }
 
 impl Session<'_> {
-    /// Takes the mail that came since the last round. A folder seen for the first time, or
-    /// renumbered, starts from its latest mail; the earlier mail is looked up mentor by mentor.
+    /// Takes the mail that came since the last round. A folder seen for the first time starts from
+    /// its latest mail; the earlier mail is looked up mentor by mentor. So is that of one renumbered,
+    /// but its latest is also taken again, as a bounce or an answer from an address not known, come
+    /// since the last round, is of no mentor to look up.
     async fn new_mail(&mut self, role: Role, folder: &str) -> Result<(), Error> {
         let opened = self.imap.examine(folder).await?;
         let known = sqlx::query!(
@@ -304,7 +317,17 @@ impl Session<'_> {
         )
         .fetch_optional(self.db)
         .await?;
-        let Some(known) = known.filter(|k| k.uidvalidity == opened.uidvalidity) else {
+        let last_uid = if let Some(known) = &known
+            && known.uidvalidity == opened.uidvalidity
+        {
+            known.last_uid
+        } else {
+            let mut last_uid = opened.last_uid;
+            if known.is_some()
+                && let Some(first) = self.imap.since(self.now - RENUMBERED).await?.first()
+            {
+                last_uid = first - 1;
+            }
             let mut tx = self.db.begin().await?;
             sqlx::query!(
                 "INSERT INTO mailbox_folder (mailbox_id, folder, role, uidvalidity, last_uid)
@@ -314,7 +337,7 @@ impl Session<'_> {
                 folder,
                 role,
                 opened.uidvalidity,
-                opened.last_uid,
+                last_uid,
             )
             .execute(&mut *tx)
             .await?;
@@ -326,15 +349,12 @@ impl Session<'_> {
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            return Ok(());
+            last_uid
         };
-        if opened.last_uid <= known.last_uid {
+        if opened.last_uid <= last_uid {
             return Ok(());
         }
-        let uids = self
-            .imap
-            .uids_between(known.last_uid, opened.last_uid)
-            .await?;
+        let uids = self.imap.uids_between(last_uid, opened.last_uid).await?;
         for chunk in uids.chunks(CHUNK) {
             self.take(role, folder, opened.uidvalidity, chunk, true)
                 .await?;
@@ -516,7 +536,10 @@ impl Session<'_> {
                     return Ok(Plan::Skip);
                 }
             }
-            let mentors = self.mentors_at(&headers.recipients).await?;
+            let mut mentors = self.mentors_at(&headers.recipients).await?;
+            if mentors.is_empty() {
+                mentors = self.mentors_answered(headers).await?;
+            }
             return Ok(if mentors.is_empty() {
                 Plan::Skip
             } else {
@@ -532,9 +555,10 @@ impl Session<'_> {
         if headers.report {
             return Ok(Plan::Bounce);
         }
-        // A mentor writing from another address, such as a secretary, answers in the thread.
+        // A mentor writing from another address, such as a secretary, answers in the thread. What one
+        // sends round a mailing list is to the user only as an answer in it, not a notice to all.
         let mut mentors = self.mentors_at(std::slice::from_ref(from)).await?;
-        if mentors.is_empty() {
+        if mentors.is_empty() || headers.list {
             let thread = headers.thread();
             mentors = self.mentors_in_thread(&thread).await?;
             mentors.extend(thread.iter().filter_map(|id| threads.get(id)).flatten());
@@ -564,6 +588,22 @@ impl Session<'_> {
             r#"SELECT DISTINCT mentor_id FROM mentor_email
                WHERE address IN (SELECT value FROM json_each(?))"#,
             Json(addresses)
+        )
+        .fetch_all(self.db)
+        .await?)
+    }
+
+    /// The mentors whose mail this one of the user's answers at the address it came from, which is
+    /// none of theirs on file. Passed on to somebody else, it answers nobody.
+    async fn mentors_answered(&self, headers: &mail::Headers) -> Result<Vec<i64>, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT DISTINCT mm.mentor_id AS "mentor_id!"
+            FROM message m
+            JOIN message_mentor mm ON mm.message_id = m.id
+            WHERE m.kind = 'reply' AND m.message_id IN (SELECT value FROM json_each(?1))
+              AND m.from_address IN (SELECT value FROM json_each(?2))"#,
+            Json(headers.thread()),
+            Json(&headers.recipients)
         )
         .fetch_all(self.db)
         .await?)

@@ -848,6 +848,90 @@ async fn earlier_mail_is_looked_up_once_per_address(db: SqlitePool) {
     assert_eq!(messages(&db, wang).await.len(), 1);
 }
 
+/// What the look-up mentor by mentor does not find: a bounce, and an answer from another address.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn mail_come_just_before_a_folder_was_renumbered_is_not_missed(db: SqlitePool) {
+    let (net, store) = mailbox(&db, SECRET).await;
+    let li = mentor(&db, "李明", "li@pku.edu.cn").await;
+    let wang = mentor(&db, "王伟", "wang@thu.edu.cn").await;
+    sent_email(&db, li, "sent", "<e1@example.com>").await;
+    sent_email(&db, wang, "sent", "<e2@example.com>").await;
+    round(&db, &net, T).await;
+    store.deliver(
+        "INBOX",
+        T + MINUTE,
+        "From: secretary@pku.edu.cn\nSubject: Re: 申请读博\nMessage-ID: <r1@pku.edu.cn>\nIn-Reply-To: <e1@example.com>\n\n李老师请你周五来面谈。",
+    );
+    store.deliver(
+        "INBOX",
+        T + 2 * MINUTE,
+        "From: MAILER-DAEMON@thu.edu.cn\nSubject: Undelivered Mail\nMessage-ID: <b1@thu.edu.cn>\nContent-Type: multipart/report; report-type=delivery-status; boundary=r\n\n--r\nContent-Type: message/delivery-status\n\nReporting-MTA: dns; thu.edu.cn\n\nFinal-Recipient: rfc822; wang@thu.edu.cn\nAction: failed\nStatus: 5.1.1\nDiagnostic-Code: smtp; 550 5.1.1 User unknown\n--r\nContent-Type: text/rfc822-headers\n\nMessage-ID: <e2@example.com>\n--r--\n",
+    );
+    store.renumber("INBOX");
+    round(&db, &net, T + 5 * MINUTE).await;
+    assert!(matches!(contact(&db, li).await, Contact::Replied { .. }));
+    assert!(matches!(contact(&db, wang).await, Contact::Bounced { .. }));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn what_a_mentor_sends_round_a_mailing_list_is_no_answer(db: SqlitePool) {
+    let (net, store) = mailbox(&db, SECRET).await;
+    let li = mentor(&db, "李明", "li@pku.edu.cn").await;
+    sent_email(&db, li, "sent", "<e1@example.com>").await;
+    round(&db, &net, T).await;
+    let from_list = |at: i64, headers: &str| {
+        store.deliver(
+            "INBOX",
+            at,
+            &format!(
+                "From: li@pku.edu.cn\nTo: students@pku.edu.cn\nList-Id: <students.pku.edu.cn>\n{headers}\n\n周五下午开会。"
+            ),
+        );
+    };
+    from_list(T + MINUTE, "Subject: 组会通知\nMessage-ID: <n1@pku.edu.cn>");
+    assert!(round(&db, &net, T + 5 * MINUTE).await.replies.is_empty());
+    assert!(matches!(contact(&db, li).await, Contact::Contacted { .. }));
+    // An answer to the user's letter is one, though it went by the list.
+    from_list(
+        T + 6 * MINUTE,
+        "Subject: Re: 申请读博\nMessage-ID: <r1@pku.edu.cn>\nIn-Reply-To: <e1@example.com>",
+    );
+    assert_eq!(round(&db, &net, T + 10 * MINUTE).await.replies.len(), 1);
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn answering_a_mentors_other_address_on_the_web_answers_the_mentor(db: SqlitePool) {
+    let (net, store) = mailbox(&db, SECRET).await;
+    let li = mentor(&db, "李明", "li@pku.edu.cn").await;
+    sent_email(&db, li, "sent", "<e1@example.com>").await;
+    round(&db, &net, T).await;
+    store.deliver(
+        "INBOX",
+        T + MINUTE,
+        "From: liming@gmail.com\nSubject: Re: 申请读博\nMessage-ID: <r1@gmail.com>\nIn-Reply-To: <e1@example.com>\n\n可以，周五面谈。",
+    );
+    round(&db, &net, T + 2 * MINUTE).await;
+    let unread = async || mentor::conversations::unread_count(&db).await.unwrap();
+    assert_eq!(unread().await, 1);
+    let on_the_web = |at: i64, to: &str, id: &str| {
+        store.deliver(
+            SENT,
+            at,
+            &format!(
+                "From: me@example.com\nTo: {to}\nSubject: 面谈\nMessage-ID: <{id}@example.com>\nIn-Reply-To: <r1@gmail.com>\n\n好的，谢谢老师。"
+            ),
+        );
+    };
+    // Passing the letter on to a friend answers nobody.
+    on_the_web(T + 3 * MINUTE, "friend@qq.com", "f1");
+    round(&db, &net, T + 4 * MINUTE).await;
+    assert_eq!(unread().await, 1);
+    on_the_web(T + 5 * MINUTE, "liming@gmail.com", "s1");
+    round(&db, &net, T + 6 * MINUTE).await;
+    assert_eq!(unread().await, 0);
+    assert_eq!(messages(&db, li).await.len(), 2);
+}
+
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn a_refused_login_waits_unless_the_mailbox_changes(db: SqlitePool) {
     let (net, store) = mailbox(&db, "wrong").await;
@@ -1547,6 +1631,7 @@ async fn receive_now_waits_for_a_successful_round(db: SqlitePool) {
     assert_eq!(receiver.received_at(), None);
     let task = tokio::spawn(receive::run(
         db,
+        db::Writes::default(),
         Net::new(Vec::new()).unwrap(),
         receiver.clone(),
         |_| {},
@@ -1559,15 +1644,19 @@ async fn receive_now_waits_for_a_successful_round(db: SqlitePool) {
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn receive_now_reports_a_failed_round(db: SqlitePool) {
     let receiver = receive::Receiver::default();
+    let writes = db::Writes::default();
     db.close().await;
     let task = tokio::spawn(receive::run(
         db,
+        writes.clone(),
         Net::new(Vec::new()).unwrap(),
         receiver.clone(),
         |_| {},
     ));
     assert!(receiver.receive_now().await.is_err());
     assert_eq!(receiver.received_at(), None);
+    // Also shown to a user who asked for nothing, until a round works again.
+    assert!(writes.failure().is_some());
     task.abort();
 }
 
@@ -1590,9 +1679,16 @@ async fn replies_stored_before_a_round_is_stopped_are_still_told(db: SqlitePool)
         .unwrap();
     let receiver = receive::Receiver::default();
     let (told, mut heard) = tokio::sync::mpsc::unbounded_channel();
-    let task = tokio::spawn(receive::run(db, net, receiver.clone(), move |replies| {
-        told.send(replies).unwrap();
-    }));
+    let writes = db::Writes::default();
+    let task = tokio::spawn(receive::run(
+        db,
+        writes,
+        net,
+        receiver.clone(),
+        move |replies| {
+            told.send(replies).unwrap();
+        },
+    ));
     // The round reaches the second mailbox once the first one's mail is stored.
     let _connection = stalled.accept().await.unwrap();
     drop(receiver.hold().await);

@@ -11,7 +11,7 @@ use mail_parser::{
 use transport::refusal::Refusal;
 
 /// The header fields `headers` reads, fetched instead of whole messages.
-pub(crate) const FIELDS: [&str; 13] = [
+pub(crate) const FIELDS: [&str; 15] = [
     "FROM",
     "TO",
     "CC",
@@ -25,6 +25,8 @@ pub(crate) const FIELDS: [&str; 13] = [
     "AUTO-SUBMITTED",
     "X-AUTOREPLY",
     "X-AUTORESPOND",
+    "LIST-ID",
+    "PRECEDENCE",
 ];
 
 /// What a message's header fields say. Message-IDs are in angle brackets, as the app writes its
@@ -44,6 +46,8 @@ pub(crate) struct Headers {
     pub date: Option<i64>,
     /// Sent by a program on the sender's behalf, such as an out-of-office notice.
     pub automatic: bool,
+    /// Sent round a mailing list.
+    pub list: bool,
     /// From a mail system, or a delivery status report: perhaps a bounce.
     pub report: bool,
     /// A read receipt.
@@ -95,6 +99,7 @@ pub(crate) fn headers(raw: &[u8]) -> Headers {
         || AUTOMATIC_SUBJECTS
             .iter()
             .any(|s| lowercase_subject.starts_with(s));
+    let list = fields.contains("List-Id") || raw_value("Precedence").is_some_and(|v| v == "list");
     let from = message
         .from()
         .and_then(|list| list.first())
@@ -141,6 +146,7 @@ pub(crate) fn headers(raw: &[u8]) -> Headers {
         subject: subject.filter(|s| !s.is_empty()),
         date: message.date().map(|d| d.to_timestamp() * 1000),
         automatic,
+        list,
         report: system || report_type.as_deref() == Some("delivery-status"),
         receipt: report_type.as_deref() == Some("disposition-notification"),
     }

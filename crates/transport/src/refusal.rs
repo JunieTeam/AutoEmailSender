@@ -18,7 +18,7 @@ pub enum Refusal {
 }
 
 // Words as mail servers write them in their replies, not the app's own wording.
-const KINDS: [(Refusal, &[&str]); 7] = [
+const KINDS: [(Refusal, &[&str]); 8] = [
     (
         Refusal::Sender,
         &[
@@ -108,8 +108,6 @@ const KINDS: [(Refusal, &[&str]); 7] = [
             "recipient not found",
             "user not found",
             "mailbox not found",
-            "recipient address rejected",
-            "address rejected",
             "mailbox unavailable",
             "does not exist",
             "doesn't exist",
@@ -140,6 +138,11 @@ const KINDS: [(Refusal, &[&str]); 7] = [
             "拒收",
             "拒绝",
         ],
+    ),
+    // Said of an address the server does not take mail for, but with any of the reasons above too.
+    (
+        Refusal::NoSuchRecipient,
+        &["recipient address rejected", "address rejected"],
     ),
 ];
 
@@ -228,6 +231,14 @@ mod tests {
             (
                 "550 5.7.1 Message rejected by policy",
                 Some(Refusal::Rejected),
+            ),
+            (
+                "550 5.7.1 <wang@example.edu.cn>: Recipient address rejected: Access denied by policy",
+                Some(Refusal::Rejected),
+            ),
+            (
+                "550 5.4.1 Recipient address rejected: Access denied",
+                Some(Refusal::NoSuchRecipient),
             ),
             ("451 Temporary local problem", None),
         ] {

@@ -356,7 +356,9 @@ pub async fn complete(
     .await?;
     let mentor = sqlx::query_scalar!(
         r#"SELECT mm.mentor_id FROM message_mentor mm
-        JOIN message msg ON msg.id = mm.message_id WHERE mm.message_id = ?
+        JOIN message msg ON msg.id = mm.message_id
+        JOIN mentor m ON m.id = mm.mentor_id AND m.trashed_at IS NULL
+        WHERE mm.message_id = ?
         ORDER BY EXISTS (SELECT 1 FROM mentor_email e WHERE e.mentor_id = mm.mentor_id
             AND e.address = msg.from_address COLLATE NOCASE) DESC, mm.mentor_id LIMIT 1"#,
         claim.id

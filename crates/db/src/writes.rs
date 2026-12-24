@@ -77,10 +77,8 @@ impl Writes {
         what: &str,
         mut write: impl FnMut() -> F,
     ) -> T {
-        let mut pending = Pending {
-            writes: self,
-            failed: false,
-        };
+        // Dropped too when this is canceled, though the next attempt never runs.
+        let mut _failing = None;
         loop {
             match write().await {
                 Ok(value) => {
@@ -98,19 +96,22 @@ impl Writes {
                         error = %error,
                         "background database operation failed; retrying in 5 seconds"
                     );
-                    {
-                        let mut state = self.state();
-                        if !pending.failed {
-                            state.failing += 1;
-                            pending.failed = true;
-                        }
-                        state.reason = Some(reason(&error));
-                    }
-                    self.mark_changed();
+                    _failing = Some(self.failing(&error));
                     tokio::time::sleep(Duration::from_secs(5)).await;
                 }
             }
         }
+    }
+
+    /// Tells the UI that the database fails, and why, until what this returns is dropped.
+    pub fn failing(&self, error: &sqlx::Error) -> Failing {
+        {
+            let mut state = self.state();
+            state.failing += 1;
+            state.reason = Some(reason(error));
+        }
+        self.mark_changed();
+        Failing(self.clone())
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -161,23 +162,19 @@ async fn version(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
     Ok(version)
 }
 
-// Cancellation must release the failure too, even if the next attempt never runs.
-struct Pending<'a> {
-    writes: &'a Writes,
-    failed: bool,
-}
+/// A part of the app going on after the database failed it, until it works again.
+#[must_use]
+pub struct Failing(Writes);
 
-impl Drop for Pending<'_> {
+impl Drop for Failing {
     fn drop(&mut self) {
-        if self.failed {
-            let mut state = self.writes.state();
-            state.failing -= 1;
-            if state.failing == 0 {
-                state.reason = None;
-            }
-            drop(state);
-            self.writes.mark_changed();
+        let mut state = self.0.state();
+        state.failing -= 1;
+        if state.failing == 0 {
+            state.reason = None;
         }
+        drop(state);
+        self.0.mark_changed();
     }
 }
 

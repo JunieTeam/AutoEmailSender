@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT mm.mentor_id AS \"mentor_id!\"\n            FROM message m\n            JOIN message_mentor mm ON mm.message_id = m.id\n            WHERE m.kind = 'reply' AND m.message_id IN (SELECT value FROM json_each(?1))\n              AND m.from_address IN (SELECT value FROM json_each(?2))",
+  "describe": {
+    "columns": [
+      {
+        "name": "mentor_id!",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "message_mentor",
+            "name": "mentor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dd56640b9bcf883bd1c70c2aedfba29fb207706533e20e9c365671c8d3d85607"
+}

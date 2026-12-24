@@ -1168,8 +1168,27 @@ async fn shared_reply_todos_choose_the_sender_address_then_lowest_mentor_id(db: 
             .unwrap();
         assert_eq!(actual, owner);
     }
-    mentor::merge::merge(&db, low, high, &[], 5).await.unwrap();
+    // Nor one in the trash, where nobody would see them.
+    let id = todo_message(&db, low, 3, "发材料").await;
+    sqlx::query("INSERT INTO message_mentor(mentor_id,message_id) VALUES(?,?)")
+        .bind(high)
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    mentor::trash::trash(&db, &[high], 3).await.unwrap();
+    let claim = queue::next(&db).await.unwrap().unwrap();
+    let fields = email::todos::TodoForm {
+        text: "交成绩单".into(),
+        due_date: None,
+        due_time: None,
+    };
+    let done = email::todos::complete(&db, claim, &[fields.check().unwrap()], 4).await;
+    assert!(done.unwrap());
     assert_eq!(email::todos::for_mentor(&db, low).await.unwrap().len(), 2);
+    mentor::trash::restore(&db, &[high], 4).await.unwrap();
+    mentor::merge::merge(&db, low, high, &[], 5).await.unwrap();
+    assert_eq!(email::todos::for_mentor(&db, low).await.unwrap().len(), 3);
     mentor::trash::trash(&db, &[low], 6).await.unwrap();
     mentor::trash::delete(&db, &[low]).await.unwrap();
     assert_eq!(

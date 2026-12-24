@@ -263,6 +263,7 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     let (received_writes, received_processor) = (writes.clone(), reply_processor.clone());
     tauri::async_runtime::spawn(receive::run(
         db.clone(),
+        writes.clone(),
         net.clone(),
         receiver.clone(),
         move |replies| {
