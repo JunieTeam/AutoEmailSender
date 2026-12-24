@@ -545,8 +545,7 @@ mod tests {
         .await
         .unwrap();
         let ctx = Context::new(db, net::Net::new(vec![]).unwrap(), std::path::Path::new(""));
-        // Follow-ups share checkReplyDraft with replies; all entry points reach check::letter.
-        for op in ["checkFirstDraft", "checkReplyDraft"] {
+        for op in ["checkFirstDraft", "checkFollowUpDraft", "checkReplyDraft"] {
             let problems = call(
                 &ctx,
                 op,

@@ -87,10 +87,9 @@ pub async fn check_reply_draft(
     .await?;
     // The subject belongs to the received message, not to the user's writing. Its placeholders
     // cannot be fixed here; checks apply only to the new body, never to the appended quote.
-    let mut problems = check::letter(
+    let mut problems = check::reply(
         &m.name,
         &m.aliases,
-        "",
         &input.body_md,
         &attached_sizes(ctx, &input.attachments).await?,
     );

@@ -143,6 +143,20 @@ pub fn letter(
     problems
 }
 
+/// What is wrong with a reply to the mentor, which 老师您好 or "Dear Professor" addresses well enough:
+/// the two are already writing to each other.
+pub fn reply(mentor: &str, aliases: &[String], body_md: &str, attached: &[i64]) -> Vec<Problem> {
+    let mut problems = letter(mentor, aliases, "", body_md, attached);
+    if ["老师", "教授"].iter().any(|title| body_md.contains(title))
+        || latin_words(body_md)
+            .iter()
+            .any(|w| matches!(w.as_str(), "professor" | "prof" | "dr"))
+    {
+        problems.retain(|p| !matches!(p, Problem::NoSalutation { .. }));
+    }
+    problems
+}
+
 /// What a template left for someone to fill in: a placeholder in braces, whether the app fills it in
 /// or it was mistyped or came from elsewhere, and XX, 某某 or a blank to write on in place of a word.
 fn unfilled(text: &str) -> Vec<String> {
@@ -710,6 +724,24 @@ mod tests {
                 "{body}"
             );
         }
+    }
+
+    #[test]
+    fn a_reply_may_address_the_mentor_without_a_name() {
+        for body in [
+            "老师您好：\n\n谢谢您的回复！",
+            "收到，谢谢老师。",
+            "Dear Professor,",
+        ] {
+            assert_eq!(reply("雷娜", &[], body, &[]), [], "{body}");
+            assert_ne!(letter("雷娜", &[], "申请", body, &[]), [], "{body}");
+        }
+        assert_eq!(
+            reply("雷娜", &[], "好的，我周三去。", &[]),
+            [Problem::NoSalutation {
+                salutation: "雷娜老师：".into()
+            }]
+        );
     }
 
     #[test]
