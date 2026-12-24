@@ -164,10 +164,11 @@ fn unfilled(text: &str) -> Vec<String> {
         'X' | 'x' | 'Ｘ' | 'ｘ' | '×' => 'x',
         _ => c,
     };
-    // Part of a word, a number or an address, such as XXL.
-    let joined = |c: Option<&char>| {
-        c.is_some_and(|c| c.is_ascii_alphanumeric() || "/.-_@=&%#+~:".contains(*c))
-    };
+    // Beside a letter or digit, or with only what joins the parts of an address in between, it is
+    // part of a word or an address, such as XXL or xx@example.com.
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_alphanumeric() && kind(*c) != 'x');
+    let joins = |c: Option<&char>| c.is_some_and(|c| "/.-_@=&%#+~".contains(*c));
+    let at = |i: Option<usize>| i.and_then(|i| chars.get(i));
     let mut start = 0;
     for run in chars.chunk_by(|a, b| kind(*a) == kind(*b)) {
         let end = start + run.len();
@@ -176,8 +177,13 @@ fn unfilled(text: &str) -> Vec<String> {
             '_' => 3,
             _ => usize::MAX,
         };
-        let before = start.checked_sub(1).and_then(|i| chars.get(i));
-        if run.len() >= least && !joined(before) && !joined(chars.get(end)) {
+        let [before, further] = [1, 2].map(|n| at(start.checked_sub(n)));
+        let [after, beyond] = [0, 1].map(|n| at(Some(end + n)));
+        let joined = word(before)
+            || word(after)
+            || (joins(before) && word(further))
+            || (joins(after) && word(beyond));
+        if run.len() >= least && !joined {
             found.push(run.iter().collect());
         }
         start = end;
@@ -549,12 +555,16 @@ mod tests {
             ("您在｛研究方向｝方面的工作", Some("｛研究方向｝")),
             ("我来自XX大学", Some("XX")),
             ("Dear Prof. XXX, I am", Some("XXX")),
+            ("My name is XXX.", Some("XXX")),
+            ("Name:XXX", Some("XXX")),
+            ("方向是XX/XX", Some("XX")),
             ("我来自 ×× 大学", Some("××")),
             ("某某老师推荐我", Some("某某")),
             ("我的专业是\\_\\_\\_\\_。", Some("____")),
             ("集合 {} 和 {\n} 都不算", None),
             ("我参加了 XXL 项目，做过 2xx 的实验", None),
             ("主页 https://xx.example.com/xx/ 上有", None),
+            ("写信到 xx@example.com 或 li.xx@example.com", None),
             ("某位老师推荐我，5×5 的网格", None),
         ] {
             let body = format!("王老师：{body}");
