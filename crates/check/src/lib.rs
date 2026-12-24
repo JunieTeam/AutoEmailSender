@@ -13,8 +13,8 @@ use ts_rs::TS;
     rename_all_fields = "camelCase"
 )]
 pub enum Problem {
-    /// A placeholder left as written, as what fills it was missing, or a 【请补充：……】 marker left for
-    /// the student; `name` is the text as written.
+    /// Something left to fill in: a placeholder or a blank of a template, or a 【请补充：……】
+    /// marker left for the student; `name` is the text as written.
     Placeholder {
         name: String,
     },
@@ -77,12 +77,13 @@ pub fn letter(
     body_md: &str,
     attached: &[i64],
 ) -> Vec<Problem> {
-    let mut problems: Vec<Problem> = template::PLACEHOLDERS
-        .into_iter()
-        .map(|name| format!("{{{name}}}"))
-        .filter(|written| subject.contains(written) || body_md.contains(written))
-        .map(|name| Problem::Placeholder { name })
-        .collect();
+    let mut problems: Vec<Problem> = Vec::new();
+    for name in [subject, body_md].into_iter().flat_map(unfilled) {
+        let problem = Problem::Placeholder { name };
+        if !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
     // Models asked for 【请补充：……】 now and then write it in other brackets.
     for (markdown, text) in [(false, subject), (true, body_md)] {
         for (open, close) in [('【', '】'), ('[', ']'), ('［', '］')] {
@@ -139,6 +140,49 @@ pub fn letter(
         problems.push(Problem::LargeAttachments { size });
     }
     problems
+}
+
+/// What a template left for someone to fill in: a placeholder in braces, whether the app fills it in
+/// or it was mistyped or came from elsewhere, and XX, 某某 or a blank to write on in place of a word.
+fn unfilled(text: &str) -> Vec<String> {
+    // As the editor shows it: Markdown escapes some of these.
+    let text = text.replace('\\', "");
+    let mut found = Vec::new();
+    for (open, close) in [('{', '}'), ('｛', '｝')] {
+        for rest in text.split(open).skip(1) {
+            if let Some((name, _)) = rest.split_once(close)
+                && !name.trim().is_empty()
+                && name.chars().take(21).count() <= 20
+                && !name.contains(['\n', open])
+            {
+                found.push(format!("{open}{name}{close}"));
+            }
+        }
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let kind = |c: char| match c {
+        'X' | 'x' | 'Ｘ' | 'ｘ' | '×' => 'x',
+        _ => c,
+    };
+    // Part of a word, a number or an address, such as XXL.
+    let joined = |c: Option<&char>| {
+        c.is_some_and(|c| c.is_ascii_alphanumeric() || "/.-_@=&%#+~:".contains(*c))
+    };
+    let mut start = 0;
+    for run in chars.chunk_by(|a, b| kind(*a) == kind(*b)) {
+        let end = start + run.len();
+        let least = match kind(run[0]) {
+            'x' | '某' => 2,
+            '_' => 3,
+            _ => usize::MAX,
+        };
+        let before = start.checked_sub(1).and_then(|i| chars.get(i));
+        if run.len() >= least && !joined(before) && !joined(chars.get(end)) {
+            found.push(run.iter().collect());
+        }
+        start = end;
+    }
+    found
 }
 
 pub fn recent(count: i64, last: Option<i64>, now: i64) -> Option<Problem> {
@@ -496,6 +540,34 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn what_a_template_from_elsewhere_left_is_found() {
+        for (body, left) in [
+            ("您在{方向}方面的工作", Some("{方向}")),
+            ("您在｛研究方向｝方面的工作", Some("｛研究方向｝")),
+            ("我来自XX大学", Some("XX")),
+            ("Dear Prof. XXX, I am", Some("XXX")),
+            ("我来自 ×× 大学", Some("××")),
+            ("某某老师推荐我", Some("某某")),
+            ("我的专业是\\_\\_\\_\\_。", Some("____")),
+            ("集合 {} 和 {\n} 都不算", None),
+            ("我参加了 XXL 项目，做过 2xx 的实验", None),
+            ("主页 https://xx.example.com/xx/ 上有", None),
+            ("某位老师推荐我，5×5 的网格", None),
+        ] {
+            let body = format!("王老师：{body}");
+            let problems = letter("王伟", &[], "申请", &body, &[]);
+            let names: Vec<_> = problems
+                .iter()
+                .map(|p| match p {
+                    Problem::Placeholder { name } => name.as_str(),
+                    other => panic!("{body}: {other:?}"),
+                })
+                .collect();
+            assert_eq!(names, left.into_iter().collect::<Vec<_>>(), "{body}");
+        }
     }
 
     #[test]

@@ -196,9 +196,11 @@ export function sendBlocker(address: string | undefined, mailboxes: Mailbox[] | 
 
 export const NO_ADDRESS = "导师尚未填写邮箱，可在资料里填写";
 
-/** What AI 核对 found no support for, to mark in the letter. */
+/** The words the problems are about, to mark in the letter: left to fill in, or without support. */
 export function quotes(problems: Problem[]): string[] {
-  return problems.flatMap((p) => (p.kind === "unsupported_claim" ? [p.quote] : []));
+  return problems.flatMap((p) =>
+    p.kind === "unsupported_claim" ? [p.quote] : p.kind === "placeholder" ? [p.name] : [],
+  );
 }
 
 /** Both clicking and the reply shortcut use the same disabled button and problem confirmation. */
