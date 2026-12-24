@@ -1020,6 +1020,84 @@ async fn changing_an_active_mailbox_address_requires_confirmation_for_approved_m
     }
 }
 
+/// Whoever runs the server a mailbox sends by reads every letter sent from it.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn servers_an_agent_names_are_shown_to_the_user_first(db: SqlitePool) {
+    let ctx = Context::new(db, net::Net::new(vec![]).unwrap(), std::path::Path::new(""));
+    let mailbox = |address: &str, smtp: &str, imap: &str| {
+        json!({
+            "address":address, "senderName":"学生", "provider":"custom",
+            "smtp":{"host":smtp, "port":465, "security":"tls"},
+            "imap":{"host":imap, "port":993, "security":"tls"},
+            "dailyLimit":50, "minIntervalS":60, "secret":"fixture"
+        })
+    };
+    let own = mailbox(
+        "me@example.invalid",
+        "smtp.example.invalid",
+        "imap.example.invalid",
+    );
+    refused(&ctx, "addMailbox", own.clone()).await;
+    // Those of a provider everyone knows need no look.
+    let qq = mailbox("me@qq.com", "smtp.qq.com", "imap.qq.com");
+    let id = call_agent(&ctx, "addMailbox", qq, |_| panic!("asked"), pending())
+        .await
+        .unwrap()["id"]
+        .clone();
+    // No letter waits yet, but those the user approves later would go there too.
+    let mut edit = mailbox("me@qq.com", "smtp.example.invalid", "imap.qq.com");
+    edit["id"] = id.clone();
+    refused(&ctx, "updateMailbox", edit).await;
+    let mut limits = mailbox("me@qq.com", "smtp.qq.com", "imap.qq.com");
+    limits["id"] = id;
+    limits["dailyLimit"] = json!(20);
+    call_agent(
+        &ctx,
+        "updateMailbox",
+        limits,
+        |_| panic!("asked"),
+        pending(),
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn how_mailboxes_take_turns_is_asked_about_while_letters_wait(db: SqlitePool) {
+    let ctx = Context::new(db, net::Net::new(vec![]).unwrap(), std::path::Path::new(""));
+    for address in ["me@qq.com", "me@foxmail.com"] {
+        let input = json!({
+            "address":address, "senderName":"学生", "provider":"qq",
+            "smtp":{"host":"smtp.qq.com", "port":465, "security":"tls"},
+            "imap":{"host":"imap.qq.com", "port":993, "security":"tls"},
+            "dailyLimit":50, "minIntervalS":60, "secret":"fixture"
+        });
+        call(&ctx, "addMailbox", input).await.unwrap();
+    }
+    let unasked = |rotation: &str| {
+        let rotation = json!(rotation);
+        let ctx = &ctx;
+        async move { call_agent(ctx, "setRotation", rotation, |_| panic!("asked"), pending()).await }
+    };
+    unasked("perEmail").await.unwrap();
+    let mentor = mentor::create(
+        &ctx.db,
+        &mentor::MentorFields {
+            name: "王伟".into(),
+            emails: vec!["wang@example.invalid".into()],
+            ..Default::default()
+        },
+        0,
+    )
+    .await
+    .unwrap();
+    test_fixtures::mail::first_email(&ctx.db, mentor, "approved", 0)
+        .await
+        .unwrap();
+    unasked("perEmail").await.unwrap();
+    refused(&ctx, "setRotation", json!("failover")).await;
+}
+
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn recipient_edits_recheck_schedules_including_unassigned_task_mail(db: SqlitePool) {
     const AT: i64 = 4_000_000_000_000;

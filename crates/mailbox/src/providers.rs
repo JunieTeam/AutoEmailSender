@@ -59,6 +59,21 @@ pub fn find(id: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id)
 }
 
+/// Whether both are the servers of a provider in the table, which anyone knows them by.
+pub fn known(smtp: &Server, imap: &Server) -> bool {
+    PROVIDERS.iter().any(|p| match &p.setup {
+        Setup::Password {
+            smtp: own_smtp,
+            imap: own_imap,
+            ..
+        } => {
+            own_smtp.host.eq_ignore_ascii_case(&smtp.host)
+                && own_imap.host.eq_ignore_ascii_case(&imap.host)
+        }
+        Setup::Unsupported { .. } => false,
+    })
+}
+
 /// Schools with their students' mailboxes in Coremail's cloud, by the server their mail goes to, and
 /// where it is sent and read. The names of its own such a school gives out lead there too, but the
 /// certificate is not for them.

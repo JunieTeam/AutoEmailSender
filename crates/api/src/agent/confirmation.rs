@@ -680,7 +680,7 @@ async fn describe(
             let input: crate::MailboxEdit = parse(input)?;
             let fields = input.form.check().map_err(CallError::invalid)?;
             let row = sqlx::query!(
-                "SELECT address, paused_until FROM mailbox WHERE id = ?",
+                "SELECT address, sender_name, smtp_host, paused_until FROM mailbox WHERE id = ?",
                 input.id
             )
             .fetch_optional(&mut *conn)
@@ -688,27 +688,75 @@ async fn describe(
             let Some(row) = row else {
                 return Ok(None);
             };
-            let after: &str = fields.address.as_ref();
+            let mut target = row.address.clone();
+            let mut change = |what: &str, before: &str, after: &str| {
+                let changed = !before.eq_ignore_ascii_case(after);
+                if changed {
+                    target += &format!("\n{what}：{before} → {after}");
+                }
+                changed
+            };
+            let address = change("邮箱地址", &row.address, fields.address.as_ref());
+            let name = change("发件人名称", &row.sender_name, &fields.sender_name);
+            // Whoever runs it reads every letter sent from here, also those approved later on.
+            let server = change("发信服务器", &row.smtp_host, &fields.smtp.host);
+            let changed = address || name || server;
             let resumes = row.paused_until.is_some_and(|until| until > crate::now());
-            let changed = row.address != after;
-            if !resumes && !changed {
+            let ids = if changed || resumes {
+                mailbox_emails(conn, input.id, changed).await?
+            } else {
+                Vec::new()
+            };
+            if ids.is_empty() {
+                if !server {
+                    return Ok(None);
+                }
+                object("更改 1 个邮箱的发信服务器，之后的邮件都经它发出", target)
+            } else {
+                let action = if resumes {
+                    "改 1 个邮箱的设置并恢复发信"
+                } else {
+                    "更改 1 个邮箱的发信设置"
+                };
+                sending(conn, action, target, &ids).await?
+            }
+        }
+        "addMailbox" => {
+            let input: crate::NewMailbox = parse(input)?;
+            let fields = input.form.check().map_err(CallError::invalid)?;
+            if mailbox::providers::known(&fields.smtp, &fields.imap) {
                 return Ok(None);
             }
-            let ids = mailbox_emails(conn, input.id, changed).await?;
+            object(
+                "添加 1 个邮箱，它的邮件经下面的服务器收发",
+                format!(
+                    "{}\n发信服务器：{}\n收信服务器：{}",
+                    fields.address, fields.smtp.host, fields.imap.host
+                ),
+            )
+        }
+        "setRotation" => {
+            let after: profile::Rotation = parse(input)?;
+            if after == profile::rotation(&mut *conn).await? {
+                return Ok(None);
+            }
+            let ids = sqlx::query_scalar!(
+                r#"SELECT e.id FROM email e
+                JOIN email_own_mailbox own ON own.email_id = e.id
+                WHERE e.state = 'approved' AND e.kind = 'first' AND own.mailbox_id IS NULL
+                    AND (SELECT count(*) FROM mailbox) > 1
+                ORDER BY e.id"#
+            )
+            .fetch_all(&mut *conn)
+            .await?;
             if ids.is_empty() {
                 return Ok(None);
             }
-            let target = if changed {
-                format!("{} → {after}", row.address)
-            } else {
-                row.address
+            let target = match after {
+                profile::Rotation::Failover => "每封换一个 → 先用一个",
+                profile::Rotation::PerEmail => "先用一个 → 每封换一个",
             };
-            let action = if resumes {
-                "改 1 个邮箱的设置并恢复发信"
-            } else {
-                "更改 1 个邮箱的发件地址"
-            };
-            sending(conn, action, target, &ids).await?
+            sending(conn, "更改邮箱的轮转方式", target.into(), &ids).await?
         }
         "deleteMailbox" => {
             let input: crate::MailboxId = parse(input)?;
@@ -1251,8 +1299,9 @@ mod tests {
             conditional,
             BTreeSet::from([
                 "acceptCandidates",
-                "addMentorEmail",
                 "addLibraryMentors",
+                "addMailbox",
+                "addMentorEmail",
                 "applyLibraryUpdates",
                 "changeTaskSchedule",
                 "importMentors",
@@ -1261,6 +1310,7 @@ mod tests {
                 "saveFirstDraft",
                 "saveReplyDraft",
                 "setMentorMailbox",
+                "setRotation",
                 "updateMailbox",
                 "updateMentor",
             ])

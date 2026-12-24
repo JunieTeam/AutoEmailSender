@@ -1043,11 +1043,11 @@ operations! {
         /// 读取多邮箱轮换设置。
         "getRotation" [none] => get_rotation(Nothing) -> profile::Rotation;
         /// 保存多邮箱轮换设置。
-        "setRotation" [none] => set_rotation(profile::Rotation) -> ();
+        "setRotation" [confirm_if "会改变已批准邮件从哪个邮箱发出时"] => set_rotation(profile::Rotation) -> ();
         /// 添加发信和收信邮箱，返回新邮箱的 id。
-        "addMailbox" [none] => add_mailbox(NewMailbox) -> MailboxId;
+        "addMailbox" [confirm_if "发信或收信服务器不是内置服务商的时"] => add_mailbox(NewMailbox) -> MailboxId;
         /// 修改指定邮箱设置，可填写新的授权码。
-        "updateMailbox" [confirm_if "修改未到期暂停中的邮箱设置会恢复发出已批准的邮件，或更改邮箱地址会影响已批准邮件时"] =>
+        "updateMailbox" [confirm_if "更改发信服务器时，或有已批准的邮件，且更改邮箱地址、发件人名称或会恢复未到期的暂停时"] =>
             update_mailbox(MailboxEdit) -> ();
         /// 立即恢复指定邮箱的发信。
         "resumeMailbox" [confirm_if "恢复后会发出已批准的邮件时"] => resume_mailbox(MailboxId) -> ();

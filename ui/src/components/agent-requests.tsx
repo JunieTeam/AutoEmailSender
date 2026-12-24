@@ -23,9 +23,6 @@ export function AgentRequests() {
   return request ? <RequestDialog key={request.id} request={request} queued={queued.length} /> : null;
 }
 
-// docs/ui.md: at most five of the mentors are named, the rest counted.
-const SHOWN = 5;
-
 function RequestDialog({ request, queued }: { request: AgentRequest; queued: number }) {
   const style = useQuery(callQuery("getLetterStyle"));
   const { action, targets, letters } = request.description;
@@ -56,15 +53,12 @@ function RequestDialog({ request, queued }: { request: AgentRequest; queued: num
           {/* Names and addresses come from the Agent or from web pages, so they stay in their own
               boxes, apart from what the app itself says. */}
           {targets.length > 0 && (
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
-              {targets.slice(0, SHOWN).map((target, i) => (
+            <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-lg border border-border text-sm">
+              {targets.map((target, i) => (
                 <li key={i} className="px-3 py-1.5 whitespace-pre-line wrap-anywhere">
                   {target}
                 </li>
               ))}
-              {targets.length > SHOWN && (
-                <li className="px-3 py-1.5 text-muted-foreground">等 {targets.length - SHOWN} 位</li>
-              )}
             </ul>
           )}
           {letters.length === 1 && first && <Letter letter={first} html={rendered?.[0]?.html} time />}
