@@ -871,6 +871,17 @@ async fn mail_come_just_before_a_folder_was_renumbered_is_not_missed(db: SqliteP
     round(&db, &net, T + 5 * MINUTE).await;
     assert!(matches!(contact(&db, li).await, Contact::Replied { .. }));
     assert!(matches!(contact(&db, wang).await, Contact::Bounced { .. }));
+
+    // One in already is no new one, though it has no Message-ID to tell it by.
+    store.deliver(
+        "INBOX",
+        T + 6 * MINUTE,
+        "From: li@pku.edu.cn\nSubject: 补充\n\n请带上成绩单。",
+    );
+    assert_eq!(round(&db, &net, T + 7 * MINUTE).await.replies.len(), 1);
+    store.renumber("INBOX");
+    assert!(round(&db, &net, T + 8 * MINUTE).await.replies.is_empty());
+    assert_eq!(messages(&db, li).await.len(), 2);
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -930,6 +941,21 @@ async fn answering_a_mentors_other_address_on_the_web_answers_the_mentor(db: Sql
     round(&db, &net, T + 6 * MINUTE).await;
     assert_eq!(unread().await, 0);
     assert_eq!(messages(&db, li).await.len(), 2);
+
+    // Both come in at once when the app was not running, the answer ahead of what it answers.
+    store.deliver(
+        "INBOX",
+        T + 7 * MINUTE,
+        "From: li.ming@outlook.com\nSubject: Re: 申请读博\nMessage-ID: <r2@outlook.com>\nIn-Reply-To: <e1@example.com>\n\n改到周六。",
+    );
+    store.deliver(
+        SENT,
+        T + 8 * MINUTE,
+        "From: me@example.com\nTo: li.ming@outlook.com\nSubject: 面谈\nMessage-ID: <s2@example.com>\nIn-Reply-To: <r2@outlook.com>\n\n好的。",
+    );
+    round(&db, &net, T + 9 * MINUTE).await;
+    assert_eq!(unread().await, 0);
+    assert_eq!(messages(&db, li).await.len(), 4);
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

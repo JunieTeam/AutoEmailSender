@@ -245,6 +245,7 @@ async fn receive(
         mailbox_id,
         own,
         now,
+        answers: Vec::new(),
         round,
     };
     let sent = session.imap.sent_folder().await?;
@@ -267,6 +268,9 @@ async fn receive(
     for (role, folder) in &folders {
         session.new_mail(*role, folder).await?;
     }
+    if let Some((Role::Sent, folder)) = folders.first() {
+        session.answered(folder).await?;
+    }
     session.look_up(&folders).await?;
     session.imap.close();
     Ok(())
@@ -279,6 +283,8 @@ struct Session<'a> {
     /// The user's addresses, in lowercase.
     own: Vec<String>,
     now: i64,
+    /// The new mail in the sent folder that answers something not received so far, by UID.
+    answers: Vec<u32>,
     round: &'a mut Round,
 }
 
@@ -287,6 +293,8 @@ enum Plan {
     Skip,
     /// Perhaps a bounce, which the start of the message tells.
     Bounce,
+    /// The user's answer to mail that may be a mentor's, still to be received.
+    Later,
     /// Mail to or from these mentors.
     Keep {
         kind: Kind,
@@ -363,6 +371,21 @@ impl Session<'_> {
             }
         }
         self.reached(folder, opened.last_uid).await
+    }
+
+    /// Looks again at the user's answers to what was not in yet as the sent folder was taken: mail
+    /// that came while the app was not running, answered on the web.
+    async fn answered(&mut self, folder: &str) -> Result<(), Error> {
+        let uids = std::mem::take(&mut self.answers);
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let opened = self.imap.examine(folder).await?;
+        for chunk in uids.chunks(CHUNK) {
+            self.take(Role::Sent, folder, opened.uidvalidity, chunk, true)
+                .await?;
+        }
+        Ok(())
     }
 
     async fn reached(&self, folder: &str, uid: u32) -> Result<(), Error> {
@@ -457,10 +480,11 @@ impl Session<'_> {
             }
             match plan {
                 Plan::Skip => {}
+                Plan::Later => self.answers.push(head.uid),
                 Plan::Bounce => wanted.push((place, sent_at, headers, None)),
                 Plan::Keep { kind, mentors } => {
                     let mut conn = self.db.acquire().await?;
-                    match existing(&mut conn, self.mailbox_id, &headers, &place).await? {
+                    match existing(&mut conn, self.mailbox_id, &headers, &place, sent_at).await? {
                         Some(id) => {
                             let mut tx = self.db.begin().await?;
                             self.link(&mut tx, id, &mentors).await?;
@@ -540,13 +564,15 @@ impl Session<'_> {
             if mentors.is_empty() {
                 mentors = self.mentors_answered(headers).await?;
             }
-            return Ok(if mentors.is_empty() {
-                Plan::Skip
-            } else {
+            return Ok(if !mentors.is_empty() {
                 Plan::Keep {
                     kind: Kind::Sent,
                     mentors,
                 }
+            } else if headers.in_reply_to.is_some() {
+                Plan::Later
+            } else {
+                Plan::Skip
             });
         }
         if self.own.contains(from) {
@@ -752,7 +778,7 @@ impl Session<'_> {
         let id = match inserted {
             Some(id) => id,
             // Stored meanwhile, such as from the other folder in this round.
-            None => match existing(&mut tx, self.mailbox_id, headers, at).await? {
+            None => match existing(&mut tx, self.mailbox_id, headers, at, message.sent_at).await? {
                 Some(id) => id,
                 None => return Ok(()),
             },
@@ -897,21 +923,28 @@ impl Session<'_> {
 }
 
 /// The message stored already: the same Message-ID seen elsewhere, or the same place in the
-/// mailbox.
+/// mailbox; one without a Message-ID, whose place changes as the folder is renumbered, also by what
+/// its headers say and when the server got it.
 async fn existing(
     conn: &mut sqlx::SqliteConnection,
     mailbox_id: i64,
     headers: &mail::Headers,
     at: &Location<'_>,
+    sent_at: i64,
 ) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT id FROM message WHERE message_id = ?1
-           OR (mailbox_id = ?2 AND folder = ?3 AND uidvalidity = ?4 AND uid = ?5)",
+           OR (mailbox_id = ?2 AND folder = ?3 AND ((uidvalidity = ?4 AND uid = ?5)
+             OR (?1 IS NULL AND message_id IS NULL AND sent_at = ?6 AND from_address = ?7
+               AND subject IS ?8)))",
         headers.message_id,
         mailbox_id,
         at.folder,
         at.uidvalidity,
         at.uid,
+        sent_at,
+        headers.from,
+        headers.subject,
     )
     .fetch_optional(conn)
     .await

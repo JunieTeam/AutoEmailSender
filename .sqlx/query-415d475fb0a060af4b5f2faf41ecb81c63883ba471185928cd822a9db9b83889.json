@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id FROM message WHERE message_id = ?1\n           OR (mailbox_id = ?2 AND folder = ?3 AND ((uidvalidity = ?4 AND uid = ?5)\n             OR (?1 IS NULL AND message_id IS NULL AND sent_at = ?6 AND from_address = ?7\n               AND subject IS ?8)))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "message",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "415d475fb0a060af4b5f2faf41ecb81c63883ba471185928cd822a9db9b83889"
+}
