@@ -102,6 +102,11 @@ export function restoreBackup(exportedAt: number): Promise<void> {
   return invoke<void>("restore_backup", { exportedAt });
 }
 
+/** Sets the damaged data aside and restarts the app as new. */
+export function startOver(): Promise<void> {
+  return invoke<void>("start_over");
+}
+
 /** The desktop app's update state. */
 export function updateStatus(): Promise<UpdateStatus> {
   return invoke<UpdateStatus>("update_status");

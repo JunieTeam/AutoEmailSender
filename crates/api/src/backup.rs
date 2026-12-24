@@ -674,21 +674,39 @@ pub fn apply_pending(dir: &Path) -> Result<bool> {
         }
     }
     if mark.starts_with(DAMAGED) {
-        // Moved, not copied: a failing disk may not read it again.
-        let backups = dir.join("backups");
-        fs::create_dir_all(&backups)?;
-        for suffix in ["", "-wal", "-shm"] {
-            let from = old.join(format!("app.db{suffix}"));
-            if from.try_exists()? {
-                rename(&from, &backups.join(format!("{mark}.db{suffix}")))?;
-            }
-        }
+        set_aside(&old, &dir.join("backups"), &mark)?;
     }
     fs::remove_file(dir.join(PENDING))?;
     sync_dir(dir)?;
     remove_dir(&stage)?;
     remove_dir(&old)?;
     Ok(true)
+}
+
+/// Gets the app to start afresh when its database is damaged and there is no backup here to restore:
+/// what there is moves to `backups`. Run without an open database.
+pub fn start_over(dir: &Path, now: i64) -> Result<()> {
+    ensure_not_pending(dir)?;
+    set_aside(dir, &dir.join("backups"), &format!("{DAMAGED}{now}"))
+}
+
+/// Moves the database and the materials in `from` to `backups`, named `mark`: not copied, as a
+/// failing disk may not read them again. The database goes last, so that until all of it has moved
+/// there is still a damaged one to find.
+fn set_aside(from: &Path, backups: &Path, mark: &str) -> Result<()> {
+    fs::create_dir_all(backups)?;
+    for (name, kept) in [
+        ("materials", "-materials"),
+        ("app.db-shm", ".db-shm"),
+        ("app.db-wal", ".db-wal"),
+        ("app.db", ".db"),
+    ] {
+        let from = from.join(name);
+        if from.try_exists()? {
+            rename(&from, &backups.join(format!("{mark}{kept}")))?;
+        }
+    }
+    Ok(())
 }
 
 fn rename(from: &Path, to: &Path) -> io::Result<()> {

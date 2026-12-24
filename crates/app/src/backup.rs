@@ -185,6 +185,17 @@ pub async fn restore_backup(app: AppHandle, exported_at: i64) -> Result<(), Call
     app.restart();
 }
 
+/// Sets the damaged data aside and restarts the app as new; only offered while it cannot start.
+#[tauri::command]
+pub async fn start_over(app: AppHandle) -> Result<(), CallError> {
+    blocking(app.clone(), "start_over", |app| {
+        Ok(api::backup::start_over(&crate::data(app)?, api::now())?)
+    })
+    .await?;
+    tracing::info!("set the damaged data aside; restarting as new");
+    app.restart();
+}
+
 /// Makes the daily backups for as long as the app runs (docs/design.md#备份).
 pub async fn run(app: AppHandle, ctx: Arc<api::Context>) {
     // Out of the way of starting up, and of the cloud backup a minute in.

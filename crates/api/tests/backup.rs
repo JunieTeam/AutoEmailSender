@@ -729,7 +729,7 @@ async fn a_backup_is_made_each_day_and_the_last_three_are_kept(db: SqlitePool) {
 }
 
 /// Overwrites part of the database file, as a failing disk or another program might.
-async fn damage(path: &Path, offset: u64) {
+fn damage(path: &Path, offset: u64) {
     use std::io::{Seek, SeekFrom, Write};
     let mut file = fs::File::options().write(true).open(path).unwrap();
     file.seek(SeekFrom::Start(offset)).unwrap();
@@ -753,7 +753,7 @@ async fn a_damaged_database_gives_way_to_a_backup_and_is_kept() {
     db.close().await;
 
     // Part of it: the app starts, and the next daily backup finds out.
-    damage(&path, ((page - 1) * size) as u64).await;
+    damage(&path, ((page - 1) * size) as u64);
     let (ctx, _) = api::startup::open(dir.path()).await.unwrap();
     let error = backup::back_up_daily(&ctx.db, dir.path(), NOW + 86_400_001)
         .await
@@ -775,7 +775,7 @@ async fn a_damaged_database_gives_way_to_a_backup_and_is_kept() {
     ctx.db.close().await;
 
     // All of it: the app does not start before a backup is restored.
-    damage(&path, 0).await;
+    damage(&path, 0);
     let Err(error) = api::startup::open(dir.path()).await else {
         panic!("opened a damaged database");
     };
@@ -787,7 +787,24 @@ async fn a_damaged_database_gives_way_to_a_backup_and_is_kept() {
     let (ctx, restored) = api::startup::open(dir.path()).await.unwrap();
     assert!(restored);
     ctx.db.close().await;
-    for at in [NOW + 1, NOW + 2] {
-        assert!(dir.path().join(format!("backups/damaged-{at}.db")).exists());
-    }
+    let kept = |at: i64| {
+        [".db", "-materials/1"].map(|part| {
+            dir.path()
+                .join(format!("backups/damaged-{at}{part}"))
+                .exists()
+        })
+    };
+    assert_eq!([kept(NOW + 1), kept(NOW + 2)], [[true, true]; 2]);
+
+    // Nothing here to restore: the app starts as new, and what there was is kept.
+    damage(&path, 0);
+    assert!(api::startup::open(dir.path()).await.is_err());
+    backup::start_over(dir.path(), NOW + 3).unwrap();
+    let (ctx, _) = api::startup::open(dir.path()).await.unwrap();
+    let mentors: i64 = sqlx::query_scalar("SELECT count(*) FROM mentor")
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!((mentors, kept(NOW + 3)), (0, [true, true]));
+    ctx.db.close().await;
 }

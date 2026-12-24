@@ -107,6 +107,7 @@ fn main() -> tauri::Result<()> {
             backup::prepare_cloud_restore,
             backup::cancel_restore,
             backup::restore_backup,
+            backup::start_over,
             commands::data_location,
             commands::open_data_location,
             autostart::autostart_enabled,

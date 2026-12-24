@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import appIcon from "../../../docs/icon.svg";
-import { exportLogs } from "@/api/app";
+import { exportLogs, startOver } from "@/api/app";
 import { failureOf } from "@/api/call";
 import type { StartupFailure as Failed } from "@/api/types";
+import { Confirm } from "@/components/batch-bar";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
 import { SUPPORT_ADDRESS } from "@/legal";
@@ -16,6 +17,7 @@ import { DailyBackups, RestoreFile } from "@/pages/backup";
 export function StartupFailure({ failure }: { failure: Failed }) {
   const exported = useMutation({ mutationFn: exportLogs });
   const copy = useMutation({ mutationFn: () => navigator.clipboard.writeText(failure.diagnostic) });
+  const afresh = useMutation({ mutationFn: startOver });
   return (
     <main className="grid h-dvh place-items-center p-6" {...dragsWindow()}>
       <div className="w-full max-w-[520px] rounded-xl bg-background p-8">
@@ -24,11 +26,23 @@ export function StartupFailure({ failure }: { failure: Failed }) {
         <FailureNote className="mt-2 text-sm whitespace-pre-wrap text-muted-foreground" failure={failure.reason} />
         {failure.restorable && (
           <section className="mt-6 flex flex-col gap-2">
-            <h2 className="font-medium">自动备份</h2>
+            <h2 className="font-medium">恢复备份</h2>
             <DailyBackups />
             <div className="mt-1.5 flex flex-wrap gap-2">
               <RestoreFile />
+              <Confirm
+                trigger={
+                  <Button variant="ghost" disabled={afresh.isPending}>
+                    从空白开始
+                  </Button>
+                }
+                message="没有备份可用时，可以让应用像第一次打开那样启动。现在的数据移到备份目录里留着，不删除。开过云端备份的，登录后可以从云端恢复。"
+                action="从空白开始"
+                side="bottom"
+                onConfirm={() => afresh.mutate()}
+              />
             </div>
+            {afresh.error && <FailureNote className="text-sm text-destructive" failure={failureOf(afresh.error)} />}
           </section>
         )}
         <div className="mt-6 flex items-center gap-3">

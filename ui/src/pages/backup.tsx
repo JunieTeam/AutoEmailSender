@@ -31,12 +31,6 @@ export function BackupSection() {
   return (
     <Section title="备份">
       {desktop && <LocalBackup />}
-      {desktop && (
-        <Row label="自动备份">
-          <p className="text-sm text-muted-foreground">每天在这台电脑上备份一次，保留最近 3 份</p>
-          <DailyBackups />
-        </Row>
-      )}
       <CloudBackupRow />
     </Section>
   );
@@ -52,7 +46,10 @@ function LocalBackup() {
         body: <p>备份里不含邮箱授权码、API Key、整理时保存的网页和日志，恢复后要重新填授权码和 API Key。</p>,
       }}
     >
-      <p className="text-sm text-muted-foreground">把全部数据导出成一个文件，换电脑或数据丢失时用它恢复</p>
+      <p className="text-sm text-muted-foreground">
+        每天自动备份到这台电脑，保留最近 3 份。换电脑前，或担心硬盘损坏时，可以导出成一个文件，存到别处。
+      </p>
+      <DailyBackups />
       <div className="mt-1.5 flex flex-wrap gap-2">
         <Button disabled={exported.isPending} onClick={() => exported.mutate()}>
           {exported.isPending ? "正在导出…" : "导出备份"}
