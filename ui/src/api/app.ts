@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DailyBackups,
   ExportMentors,
   NotificationPermission,
   Release,
@@ -69,6 +70,16 @@ export function openNotificationSettings(): Promise<void> {
 /** Saves a backup where the user chooses; false when canceled. */
 export function exportBackup(): Promise<boolean> {
   return invoke<boolean>("export_backup");
+}
+
+/** The backups made each day on this computer. */
+export function dailyBackups(): Promise<DailyBackups> {
+  return invoke<DailyBackups>("daily_backups");
+}
+
+/** Stages and checks the daily backup made then. */
+export function prepareDailyRestore(madeAt: number): Promise<RestoreInfo> {
+  return invoke<RestoreInfo>("prepare_daily_restore", { madeAt });
 }
 
 /** Stages and checks the selected backup; null when canceled. */

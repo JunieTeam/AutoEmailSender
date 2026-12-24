@@ -7,6 +7,7 @@ import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
 import { SUPPORT_ADDRESS } from "@/legal";
 import { dragsWindow } from "@/host";
+import { DailyBackups, RestoreFile } from "@/pages/backup";
 
 /**
  * Shown in place of the app when the core could not start (docs/ui.md#页面). Signed-in state cannot
@@ -21,8 +22,21 @@ export function StartupFailure({ failure }: { failure: Failed }) {
         <img src={appIcon} alt="" className="size-10" />
         <h1 className="mt-5 text-lg font-semibold">Auto Email Sender 未能启动</h1>
         <FailureNote className="mt-2 text-sm whitespace-pre-wrap text-muted-foreground" failure={failure.reason} />
+        {failure.restorable && (
+          <section className="mt-6 flex flex-col gap-2">
+            <h2 className="font-medium">自动备份</h2>
+            <DailyBackups />
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <RestoreFile />
+            </div>
+          </section>
+        )}
         <div className="mt-6 flex items-center gap-3">
-          <Button disabled={exported.isPending} onClick={() => exported.mutate()}>
+          <Button
+            variant={failure.restorable ? "quiet" : "default"}
+            disabled={exported.isPending}
+            onClick={() => exported.mutate()}
+          >
             导出日志
           </Button>
           {exported.data && <span className="text-sm text-muted-foreground">已导出</span>}

@@ -20,7 +20,11 @@ use crate::CallError;
 
 const APPLICATION: &str = "io.github.juniexd.autoemailsender";
 const PENDING: &str = "restore.pending";
-const BACKUP_PREFIX: &str = "before-restore-";
+/// What the files kept in `backups` start with, followed by when they were made and an extension.
+const BEFORE_RESTORE: &str = "before-restore-";
+const DAILY: &str = "daily-";
+const DAMAGED: &str = "damaged-";
+const DAY: i64 = 86_400_000;
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -41,6 +45,8 @@ pub enum Error {
         source: Box<dyn std::error::Error + Send + Sync>,
     },
     Database(sqlx::Error),
+    /// The app's own database is damaged, not the backup.
+    Damaged(sqlx::Error),
     Migration(MigrateError),
     Worker(tokio::task::JoinError),
 }
@@ -53,6 +59,7 @@ impl std::fmt::Display for Error {
             Self::Io { operation, source } => write!(f, "backup file ({operation}): {source}"),
             Self::Archive { detail, source } => write!(f, "backup archive ({detail}): {source}"),
             Self::Database(e) => write!(f, "backup database: {e}"),
+            Self::Damaged(e) => write!(f, "the database is damaged: {e}"),
             Self::Migration(e) => write!(f, "backup migration: {e}"),
             Self::Worker(e) => write!(f, "backup worker: {e}"),
         }
@@ -64,7 +71,7 @@ impl std::error::Error for Error {
             Self::Invalid(_) | Self::MissingMaterial { .. } => None,
             Self::Io { source, .. } => Some(source),
             Self::Archive { source, .. } => Some(source.as_ref()),
-            Self::Database(e) => Some(e),
+            Self::Database(e) | Self::Damaged(e) => Some(e),
             Self::Migration(e) => Some(e),
             Self::Worker(e) => Some(e),
         }
@@ -102,6 +109,10 @@ impl Error {
                 "备份数据库无法读取或处理，文件可能已损坏。请换一份备份重试；\
                 仍然出错的，可在电脑上的 设置 › 关于和日志 里反馈问题。",
             ),
+            Self::Damaged(e) => Failure::unrecognized(
+                "数据库已损坏，未能备份。请尽快恢复最近的一份备份。",
+                &e.to_string(),
+            ),
             Self::Migration(_) => Failure::new("这份备份的数据库与本应用不匹配，无法恢复"),
             Self::Worker(_) => Failure::new(
                 "备份处理未能完成，请重试；仍然出错的，可在电脑上的 设置 › 关于和日志 里反馈问题",
@@ -114,7 +125,9 @@ impl From<Error> for CallError {
     fn from(e: Error) -> Self {
         match e {
             Error::Worker(_) => CallError::internal(e),
-            Error::Io { .. } | Error::Database(_) => CallError::external(e.failure(), e),
+            Error::Io { .. } | Error::Database(_) | Error::Damaged(_) => {
+                CallError::external(e.failure(), e)
+            }
             Error::Invalid(_)
             | Error::MissingMaterial { .. }
             | Error::Archive { .. }
@@ -141,6 +154,16 @@ pub struct RestoreInfo {
     pub mentor_count: i64,
     pub email_count: i64,
     pub backup_directory: String,
+}
+
+/// The backups made each day on this computer.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyBackups {
+    /// When each was made, the newest first.
+    pub made: Vec<i64>,
+    /// Why there is no newer one, when this run of the app could not make it.
+    pub failure: Option<Failure>,
 }
 
 fn database_version() -> i64 {
@@ -199,7 +222,18 @@ async fn snapshot(db: &SqlitePool, path: &Path) -> Result<Snapshot> {
     let name = path
         .to_str()
         .ok_or_else(|| Error::Invalid("保存位置不能用于 SQLite 备份，请选择其他目录".into()))?;
-    sqlx::query("VACUUM INTO ?").bind(name).execute(db).await?;
+    // Reads every table, so this is also where damage shows.
+    sqlx::query("VACUUM INTO ?")
+        .bind(name)
+        .execute(db)
+        .await
+        .map_err(|e| {
+            if db::damaged(&e) {
+                Error::Damaged(e)
+            } else {
+                Error::Database(e)
+            }
+        })?;
     let mut conn = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()
             .filename(path)
@@ -491,8 +525,14 @@ fn ensure_not_pending(dir: &Path) -> Result<()> {
 }
 
 /// Confirms the restore the user was shown, known by when it was exported. The live database
-/// remains untouched until the next process has acquired its data lock.
-pub async fn confirm(db: &SqlitePool, dir: &Path, exported_at: i64, now: i64) -> Result<()> {
+/// remains untouched until the next process has acquired its data lock. `db` is None when it could
+/// not be opened.
+pub async fn confirm(
+    db: Option<&SqlitePool>,
+    dir: &Path,
+    exported_at: i64,
+    now: i64,
+) -> Result<()> {
     ensure_not_pending(dir)?;
     let stage = dir.join("restore");
     let manifest = archive::manifest(&stage.join("manifest.json")).map_err(|e| match e {
@@ -508,18 +548,27 @@ pub async fn confirm(db: &SqlitePool, dir: &Path, exported_at: i64, now: i64) ->
         ));
     }
     inspect(dir, &stage, &manifest).await?;
-    let backups = dir.join("backups");
-    fs::create_dir_all(&backups)?;
-    let target = backups.join(format!("{BACKUP_PREFIX}{now}.zip"));
-    export(db, dir, &target, now).await?;
+    let kept = match db {
+        Some(db) => match keep(db, dir, BEFORE_RESTORE, now).await {
+            // No reason to refuse a sound database.
+            Err(Error::Damaged(_)) => false,
+            result => result.map(|()| true)?,
+        },
+        None => false,
+    };
+    // Unless it is in a backup, installing the restore sets the present database aside by this name.
+    let mark = if kept {
+        String::new()
+    } else {
+        format!("{DAMAGED}{now}")
+    };
     let dir = dir.to_owned();
     tokio::task::spawn_blocking(move || {
-        prune(&dir.join("backups"), &target)?;
         // Sync every staged file before making the recovery intent durable.
         sync_stage(&dir.join("restore"))?;
         let mut marker = tempfile::NamedTempFile::new_in(&dir)?;
         use std::io::Write;
-        marker.write_all(b"pending")?;
+        marker.write_all(mark.as_bytes())?;
         marker.as_file().sync_all()?;
         marker.persist(dir.join(PENDING)).map_err(|e| e.error)?;
         sync_dir(&dir)?;
@@ -529,30 +578,67 @@ pub async fn confirm(db: &SqlitePool, dir: &Path, exported_at: i64, now: i64) ->
     Ok(())
 }
 
-/// Keeps `latest` and the two newest others. `latest` is kept by name, as the clock may have been
-/// put back since the others were made.
-fn prune(dir: &Path, latest: &Path) -> Result<()> {
-    let mut backups = Vec::new();
-    for entry in fs::read_dir(dir)? {
+/// Backs the data up into `backups` under `prefix`, and drops all but the three newest there. The
+/// new one is kept whatever its date, as the clock may have been put back since the others.
+async fn keep(db: &SqlitePool, dir: &Path, prefix: &'static str, now: i64) -> Result<()> {
+    let backups = dir.join("backups");
+    fs::create_dir_all(&backups)?;
+    // Left by an export cut short, such as by quitting.
+    for entry in fs::read_dir(&backups)? {
         let entry = entry?;
-        if entry.path() != latest
-            && let Some(name) = entry.file_name().to_str()
-            && let Some(at) = name
-                .strip_prefix(BACKUP_PREFIX)
-                .and_then(|n| n.strip_suffix(".zip"))
-                .and_then(|n| n.parse::<i64>().ok())
-            && entry.file_type()?.is_file()
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(archive::TEMPORARY)
         {
-            backups.push((at, entry.path()));
+            fs::remove_file(entry.path())?;
         }
     }
-    backups.sort_by_key(|(at, _)| *at);
-    let discard = backups.len().saturating_sub(2);
-    for (_, path) in backups.into_iter().take(discard) {
-        fs::remove_file(path)?;
+    export(db, dir, &backups.join(format!("{prefix}{now}.zip")), now).await?;
+    let others = kept(&backups, prefix)?;
+    for at in others.into_iter().filter(|at| *at != now).skip(2) {
+        fs::remove_file(backups.join(format!("{prefix}{at}.zip")))?;
     }
-    sync_dir(dir)?;
+    sync_dir(&backups)?;
     Ok(())
+}
+
+/// When the backups in `backups` under `prefix` were made, the newest first.
+fn kept(backups: &Path, prefix: &str) -> io::Result<Vec<i64>> {
+    let entries = match fs::read_dir(backups) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
+    let mut made = Vec::new();
+    for entry in entries {
+        made.extend(
+            entry?
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix(prefix)?.strip_suffix(".zip"))
+                .and_then(|at| at.parse::<i64>().ok()),
+        );
+    }
+    made.sort_unstable_by_key(|at| std::cmp::Reverse(*at));
+    Ok(made)
+}
+
+/// Backs up onto this computer, once a day has passed since the last time (docs/design.md#备份).
+pub async fn back_up_daily(db: &SqlitePool, dir: &Path, now: i64) -> Result<()> {
+    if daily(dir)?.iter().any(|at| *at > now - DAY && *at <= now) {
+        return Ok(());
+    }
+    keep(db, dir, DAILY, now).await
+}
+
+/// When the daily backups were made, the newest first.
+pub fn daily(dir: &Path) -> Result<Vec<i64>> {
+    Ok(kept(&dir.join("backups"), DAILY)?)
+}
+
+/// Stages the daily backup made at `at`, like a file the user chose.
+pub async fn prepare_daily(dir: &Path, at: i64) -> Result<RestoreInfo> {
+    prepare(dir, &dir.join("backups").join(format!("{DAILY}{at}.zip"))).await
 }
 
 /// Run with the data lock held and no open database. Each rename is its own durable checkpoint:
@@ -563,6 +649,7 @@ pub fn apply_pending(dir: &Path) -> Result<bool> {
         remove_dir(&dir.join("restore-old"))?;
         return Ok(false);
     }
+    let mark = fs::read_to_string(dir.join(PENDING))?;
     let stage = dir.join("restore");
     let old = dir.join("restore-old");
     fs::create_dir_all(&old)?;
@@ -584,6 +671,17 @@ pub fn apply_pending(dir: &Path) -> Result<bool> {
                 "恢复暂存文件不完整，现有数据已保留。请在电脑上的 设置 › 关于和日志 里反馈问题。"
                     .into(),
             ));
+        }
+    }
+    if mark.starts_with(DAMAGED) {
+        // Moved, not copied: a failing disk may not read it again.
+        let backups = dir.join("backups");
+        fs::create_dir_all(&backups)?;
+        for suffix in ["", "-wal", "-shm"] {
+            let from = old.join(format!("app.db{suffix}"));
+            if from.try_exists()? {
+                rename(&from, &backups.join(format!("{mark}.db{suffix}")))?;
+            }
         }
     }
     fs::remove_file(dir.join(PENDING))?;

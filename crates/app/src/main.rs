@@ -82,6 +82,7 @@ fn main() -> tauri::Result<()> {
                     tracing::error!("startup failed: {e}");
                     app.manage(StartupFailure {
                         reason: e.failure(),
+                        restorable: matches!(&e, StartupError::Core(e) if e.restorable()),
                         diagnostic: failure::scrub(&e.to_string()),
                     });
                     true
@@ -100,7 +101,9 @@ fn main() -> tauri::Result<()> {
             commands::export_crawl_log,
             commands::export_mentors,
             backup::export_backup,
+            backup::daily_backups,
             backup::prepare_restore,
+            backup::prepare_daily_restore,
             backup::prepare_cloud_restore,
             backup::cancel_restore,
             backup::restore_backup,
@@ -226,6 +229,7 @@ async fn tell_changes(app: AppHandle, ctx: Arc<api::Context>) {
 /// The jobs that run as long as the app does.
 fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
     tauri::async_runtime::spawn(api::libraries::run(ctx.clone()));
+    tauri::async_runtime::spawn(backup::run(app.clone(), ctx.clone()));
     tauri::async_runtime::spawn(api::backup::cloud::run(ctx.clone()));
     tauri::async_runtime::spawn(api::cloud_send::run(ctx.clone()));
     tauri::async_runtime::spawn(api::telemetry::run(ctx.clone()));

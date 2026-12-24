@@ -1,7 +1,15 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, type UseMutationResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { cancelRestore, exportBackup, prepareCloudRestore, prepareRestore, restoreBackup } from "@/api/app";
+import {
+  cancelRestore,
+  dailyBackups,
+  exportBackup,
+  prepareCloudRestore,
+  prepareDailyRestore,
+  prepareRestore,
+  restoreBackup,
+} from "@/api/app";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
@@ -23,6 +31,12 @@ export function BackupSection() {
   return (
     <Section title="备份">
       {desktop && <LocalBackup />}
+      {desktop && (
+        <Row label="自动备份">
+          <p className="text-sm text-muted-foreground">每天在这台电脑上备份一次，保留最近 3 份</p>
+          <DailyBackups />
+        </Row>
+      )}
       <CloudBackupRow />
     </Section>
   );
@@ -30,7 +44,6 @@ export function BackupSection() {
 
 function LocalBackup() {
   const exported = useMutation({ mutationFn: exportBackup });
-  const prepare = useMutation({ mutationFn: prepareRestore });
   return (
     <Row
       label="本地备份"
@@ -44,20 +57,69 @@ function LocalBackup() {
         <Button disabled={exported.isPending} onClick={() => exported.mutate()}>
           {exported.isPending ? "正在导出…" : "导出备份"}
         </Button>
-        <Button variant="quiet" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
-          {prepare.isPending ? "正在检查备份…" : "从备份恢复"}
-        </Button>
+        <RestoreFile />
       </div>
       {exported.data && <p className="text-sm text-muted-foreground">已导出</p>}
       {exported.error && (
         <FailureNote className="text-sm text-destructive" lead="未能导出：" failure={failureOf(exported.error)} />
       )}
-      {prepare.error && (
-        <FailureNote className="text-sm text-destructive" lead="无法恢复：" failure={failureOf(prepare.error)} />
-      )}
-      {prepare.data && <RestoreDialog info={prepare.data} onClose={() => prepare.reset()} />}
     </Row>
   );
+}
+
+/** Restores from a file the user picks. */
+export function RestoreFile() {
+  const prepare = useMutation({ mutationFn: prepareRestore });
+  return (
+    <>
+      <Button variant="quiet" disabled={prepare.isPending} onClick={() => prepare.mutate()}>
+        {prepare.isPending ? "正在检查备份…" : "从备份文件恢复"}
+      </Button>
+      <Prepared restore={prepare} />
+    </>
+  );
+}
+
+/** The backups made each day on this computer, each to restore from. */
+export function DailyBackups() {
+  const daily = useQuery({ queryKey: ["dailyBackups"], queryFn: dailyBackups });
+  const prepare = useMutation({ mutationFn: prepareDailyRestore });
+  if (daily.error) {
+    return (
+      <FailureNote className="text-sm text-destructive" lead="自动备份未能读取：" failure={failureOf(daily.error)} />
+    );
+  }
+  if (!daily.data) return <p className="text-sm text-muted-foreground">正在读取…</p>;
+  const { made, failure } = daily.data;
+  return (
+    <>
+      {made.length === 0 && <p className="text-sm">尚无备份</p>}
+      {made.map((at) => (
+        <div key={at} className="flex items-center justify-between gap-4 text-sm">
+          {scheduledAt(at)}
+          <Button variant="quiet" size="sm" disabled={prepare.isPending} onClick={() => prepare.mutate(at)}>
+            {prepare.isPending && prepare.variables === at ? "正在检查备份…" : "恢复"}
+          </Button>
+        </div>
+      ))}
+      {failure && <FailureNote className="text-sm text-destructive" lead="最近一次未能备份：" failure={failure} />}
+      <Prepared restore={prepare} />
+    </>
+  );
+}
+
+/** What checking a backup came to: why it cannot be restored, or the question whether to. */
+function Prepared({ restore }: { restore: Pick<UseMutationResult<RestoreInfo | null>, "data" | "error" | "reset"> }) {
+  if (restore.error) {
+    return (
+      <FailureNote
+        className="basis-full text-sm text-destructive"
+        lead="无法恢复："
+        failure={failureOf(restore.error)}
+      />
+    );
+  }
+  return restore.data && <RestoreDialog info={restore.data} onClose={restore.reset} />;
 }
 
 function CloudBackupRow() {
@@ -229,10 +291,7 @@ function CloudBackup({ email }: { email: string }) {
       {disable.error && (
         <FailureNote className="text-sm text-destructive" lead="未能关闭：" failure={failureOf(disable.error)} />
       )}
-      {restore.error && (
-        <FailureNote className="text-sm text-destructive" lead="无法恢复：" failure={failureOf(restore.error)} />
-      )}
-      {restore.data && <RestoreDialog info={restore.data} onClose={() => restore.reset()} />}
+      <Prepared restore={restore} />
       {(dialog === "enable" || dialog === "replace") && (
         <EnableDialog
           replacing={dialog === "replace"}
@@ -384,7 +443,7 @@ function RestoreDialog({ info, onClose }: { info: RestoreInfo; onClose: () => vo
         <DialogBody>
           <div className="flex flex-col gap-4 text-sm">
             <p>
-              这份备份导出于 {scheduledAt(info.exportedAt)}，有 {info.mentorCount} 位导师、{info.emailCount} 封邮件。
+              这是 {scheduledAt(info.exportedAt)} 的备份，有 {info.mentorCount} 位导师、{info.emailCount} 封邮件。
             </p>
             <ul className="list-disc pl-5 leading-relaxed">
               <li>

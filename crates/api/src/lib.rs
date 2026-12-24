@@ -525,6 +525,7 @@ macro_rules! operations {
             collect::<task::generation::DraftsFinished>(&cfg, &mut decls);
             collect::<ExportMentors>(&cfg, &mut decls);
             collect::<backup::RestoreInfo>(&cfg, &mut decls);
+            collect::<backup::DailyBackups>(&cfg, &mut decls);
             collect::<updater::UpdateStatus>(&cfg, &mut decls);
             collect::<updater::Release>(&cfg, &mut decls);
             collect::<startup::StartupFailure>(&cfg, &mut decls);

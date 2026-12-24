@@ -24,6 +24,7 @@ import { startupFailure } from "@/api/app";
 import type { CrawlFinished, DraftsFinished, MatchFinished, Notified } from "@/api/types";
 import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StartupFailure } from "@/components/startup-failure";
 import { AgentRequests } from "@/components/agent-requests";
@@ -200,6 +201,7 @@ export function Shell() {
         <LayerSteps />
         {desktop && <AgentRequests />}
         {desktop && <StartupQuestions />}
+        {desktop && <DamagedDatabase />}
         {completed && (
           <div
             key={completed}
@@ -446,6 +448,30 @@ export function MorePage() {
         <WaitingCount onIcon={false} />
       </Link>
     </div>
+  );
+}
+
+/** Told once a run, as the daily backup finds that not all of the data can be read. */
+function DamagedDatabase() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const stop = listen("database-damaged", () => setOpen(true));
+    return () => void stop.then((f) => f());
+  }, []);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="w-[420px]">
+        <DialogHeader>数据库已损坏</DialogHeader>
+        <DialogBody>
+          <p className="text-sm">有些数据已经读不出来，继续使用可能丢失更多。请尽快恢复最近的一份备份。</p>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose render={<Button variant="ghost" />}>稍后</DialogClose>
+          <Button onClick={() => void openSection(router, "/settings/backup")}>选择备份</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

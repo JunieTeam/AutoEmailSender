@@ -158,7 +158,7 @@ async fn round_trip_strips_private_data_and_installs_on_start(db: SqlitePool) {
     fs::write(dir.path().join("app.db"), b"old database").unwrap();
     fs::write(dir.path().join("app.db-wal"), b"old wal").unwrap();
     fs::write(dir.path().join("app.db-shm"), b"old shm").unwrap();
-    backup::confirm(&db, dir.path(), NOW, NOW + 1)
+    backup::confirm(Some(&db), dir.path(), NOW, NOW + 1)
         .await
         .unwrap();
     assert!(
@@ -225,7 +225,7 @@ async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePoo
     let target = dir.path().join("backup.zip");
     backup::export(&db, dir.path(), &target, NOW).await.unwrap();
     backup::prepare(dir.path(), &target).await.unwrap();
-    backup::confirm(&db, dir.path(), NOW, NOW + 1)
+    backup::confirm(Some(&db), dir.path(), NOW, NOW + 1)
         .await
         .unwrap();
     let (ctx, _) = api::startup::open(dir.path()).await.unwrap();
@@ -468,7 +468,7 @@ async fn older_database_is_upgraded_during_prepare_and_starts_after_confirmation
         1
     );
 
-    backup::confirm(&current, dir.path(), NOW, NOW + 1)
+    backup::confirm(Some(&current), dir.path(), NOW, NOW + 1)
         .await
         .unwrap();
     current.close().await;
@@ -589,7 +589,7 @@ async fn invalid_archives_are_rejected_and_cleaned_up(db: SqlitePool) {
     backup::cancel(dir.path()).unwrap();
     assert!(!dir.path().join("restore").exists());
     assert!(
-        backup::confirm(&db, dir.path(), NOW, NOW)
+        backup::confirm(Some(&db), dir.path(), NOW, NOW)
             .await
             .unwrap_err()
             .failure()
@@ -621,7 +621,7 @@ async fn only_the_backup_the_user_was_shown_is_restored(db: SqlitePool) {
     let info = backup::prepare(dir.path(), &shown).await.unwrap();
     // Another restore, checked or downloaded while the first one was shown, takes the stage.
     backup::prepare(dir.path(), &other).await.unwrap();
-    let error = backup::confirm(&db, dir.path(), info.exported_at, NOW + 2)
+    let error = backup::confirm(Some(&db), dir.path(), info.exported_at, NOW + 2)
         .await
         .unwrap_err();
     assert!(error.failure().message.contains("换成了另一份"), "{error}");
@@ -639,7 +639,7 @@ async fn before_restore_retention_does_not_touch_upgrade_backups(db: SqlitePool)
     fs::write(&upgrade, b"upgrade").unwrap();
     for n in 0..4 {
         backup::prepare(dir.path(), &target).await.unwrap();
-        backup::confirm(&db, dir.path(), NOW, NOW + n)
+        backup::confirm(Some(&db), dir.path(), NOW, NOW + n)
             .await
             .unwrap();
         // Model the process having finished installation; keep the test's source pool separate.
@@ -659,7 +659,7 @@ async fn before_restore_retention_does_not_touch_upgrade_backups(db: SqlitePool)
 
     // The clock put back since: the backup of the data being replaced still stays.
     backup::prepare(dir.path(), &target).await.unwrap();
-    backup::confirm(&db, dir.path(), NOW, NOW - 10)
+    backup::confirm(Some(&db), dir.path(), NOW, NOW - 10)
         .await
         .unwrap();
     backup::apply_pending(dir.path()).unwrap();
@@ -690,4 +690,104 @@ async fn failed_export_preserves_the_previous_file_and_cleans_temporary_files(db
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 2);
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_backup_is_made_each_day_and_the_last_three_are_kept(db: SqlitePool) {
+    const DAY: i64 = 86_400_000;
+    let dir = tempfile::tempdir().unwrap();
+    fixture(&db, dir.path()).await;
+    let backups = dir.path().join("backups");
+    fs::create_dir(&backups).unwrap();
+    fs::write(backups.join(".aes-backup-Xy12"), b"cut short by quitting").unwrap();
+    for at in [
+        NOW,
+        NOW + DAY - 1,
+        NOW + DAY + 1,
+        NOW + 3 * DAY,
+        NOW + 4 * DAY,
+    ] {
+        backup::back_up_daily(&db, dir.path(), at).await.unwrap();
+    }
+    assert_eq!(
+        backup::daily(dir.path()).unwrap(),
+        [NOW + 4 * DAY, NOW + 3 * DAY, NOW + DAY + 1]
+    );
+    assert_eq!(fs::read_dir(&backups).unwrap().count(), 3);
+
+    // The clock put back: still one a day, and the new one stays.
+    for at in [NOW + 10, NOW + 20] {
+        backup::back_up_daily(&db, dir.path(), at).await.unwrap();
+    }
+    assert_eq!(
+        backup::daily(dir.path()).unwrap(),
+        [NOW + 4 * DAY, NOW + 3 * DAY, NOW + 10]
+    );
+
+    let info = backup::prepare_daily(dir.path(), NOW + 10).await.unwrap();
+    assert_eq!((info.exported_at, info.mentor_count), (NOW + 10, 1));
+}
+
+/// Overwrites part of the database file, as a failing disk or another program might.
+async fn damage(path: &Path, offset: u64) {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = fs::File::options().write(true).open(path).unwrap();
+    file.seek(SeekFrom::Start(offset)).unwrap();
+    file.write_all(&[0xff; 200]).unwrap();
+}
+
+#[tokio::test]
+async fn a_damaged_database_gives_way_to_a_backup_and_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("app.db");
+    let db = db::open(&path, &Default::default()).await.unwrap();
+    fixture(&db, dir.path()).await;
+    backup::back_up_daily(&db, dir.path(), NOW).await.unwrap();
+    let (page, size): (i64, i64) = sqlx::query_as(
+        r#"SELECT rootpage, page_size FROM sqlite_schema, pragma_page_size
+        WHERE name = 'mentor'"#,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    db.close().await;
+
+    // Part of it: the app starts, and the next daily backup finds out.
+    damage(&path, ((page - 1) * size) as u64).await;
+    let (ctx, _) = api::startup::open(dir.path()).await.unwrap();
+    let error = backup::back_up_daily(&ctx.db, dir.path(), NOW + 86_400_001)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, backup::Error::Damaged(_)), "{error}");
+    assert_eq!(backup::daily(dir.path()).unwrap(), [NOW]);
+    backup::prepare_daily(dir.path(), NOW).await.unwrap();
+    backup::confirm(Some(&ctx.db), dir.path(), NOW, NOW + 1)
+        .await
+        .unwrap();
+    ctx.db.close().await;
+    let (ctx, restored) = api::startup::open(dir.path()).await.unwrap();
+    assert!(restored);
+    let name: String = sqlx::query_scalar("SELECT name FROM mentor")
+        .fetch_one(&ctx.db)
+        .await
+        .unwrap();
+    assert_eq!(name, "测试导师");
+    ctx.db.close().await;
+
+    // All of it: the app does not start before a backup is restored.
+    damage(&path, 0).await;
+    let Err(error) = api::startup::open(dir.path()).await else {
+        panic!("opened a damaged database");
+    };
+    assert!(error.restorable(), "{error}");
+    backup::prepare_daily(dir.path(), NOW).await.unwrap();
+    backup::confirm(None, dir.path(), NOW, NOW + 2)
+        .await
+        .unwrap();
+    let (ctx, restored) = api::startup::open(dir.path()).await.unwrap();
+    assert!(restored);
+    ctx.db.close().await;
+    for at in [NOW + 1, NOW + 2] {
+        assert!(dir.path().join(format!("backups/damaged-{at}.db")).exists());
+    }
 }

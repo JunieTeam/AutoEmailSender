@@ -337,6 +337,16 @@ payUrl: string, };
 
 export type Currency = "cny" | "usd";
 
+export type DailyBackups = {
+/**
+ * When each was made, the newest first.
+ */
+made: Array<number>,
+/**
+ * Why there is no newer one, when this run of the app could not make it.
+ */
+failure: Failure | null, };
+
 export type Decisions = { take: Array<Difference>, matches: Array<GroupChoice>, restore: Array<number>, };
 
 export type DefaultTemplate = { id: number | null, };
@@ -1379,7 +1389,7 @@ export type StarPrompt = {
  */
 sent: number, };
 
-export type StartupFailure = { reason: Failure,
+export type StartupFailure = { reason: Failure, restorable: boolean,
 /**
  * What failed and the words it failed with, scrubbed: for the user to copy, and added to
  * the exported logs, which may not have been written.
@@ -1617,7 +1627,7 @@ export const TAG_COLORS = ["#991b1b", "#c2410c", "#985a0c", "#2c7a4f", "#0e7490"
 
 export const FEEDBACK_CHARS = 2000;
 
-export type UiEvent = "changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "phone-pairing" | "notification-opened";
+export type UiEvent = "changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "phone-pairing" | "notification-opened" | "database-damaged";
 
 export interface Operations {
   getAccount: { input: Nothing; output: AccountState };

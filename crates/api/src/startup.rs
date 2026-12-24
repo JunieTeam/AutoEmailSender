@@ -88,6 +88,11 @@ impl std::fmt::Display for Error {
 impl StdError for Error {}
 
 impl Error {
+    /// Whether restoring a backup gets the app to start again.
+    pub fn restorable(&self) -> bool {
+        matches!(self, Self::Database(e) if e.damaged())
+    }
+
     pub fn failure(&self) -> Failure {
         use db::OpenError;
         match self {
@@ -106,6 +111,10 @@ impl Error {
             }
             Self::DataDir(e) => failure::file("数据目录无法使用", e),
             Self::Net(e) => Failure::unrecognized("网络连接无法初始化", &e.to_string()),
+            Self::Database(e) if e.damaged() => Failure::unrecognized(
+                "数据库已损坏，无法打开。请选择一份备份恢复，损坏的数据库会另外留着。",
+                &e.to_string(),
+            ),
             Self::Database(OpenError::Open(e)) => {
                 Failure::unrecognized("数据库无法打开", &e.to_string())
             }
@@ -137,6 +146,7 @@ impl Error {
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct StartupFailure {
     pub reason: Failure,
+    pub restorable: bool,
     /// What failed and the words it failed with, scrubbed: for the user to copy, and added to
     /// the exported logs, which may not have been written.
     pub diagnostic: String,

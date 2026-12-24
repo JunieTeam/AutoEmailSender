@@ -14,6 +14,8 @@ const MANIFEST_LIMIT: u64 = 64 * 1024;
 const DATABASE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const TOTAL_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 const ENTRY_LIMIT: usize = 100_002;
+/// What a backup being written is named, beside where it goes.
+pub(super) const TEMPORARY: &str = ".aes-backup-";
 
 pub(super) fn invalid(detail: &str) -> Error {
     Error::Invalid(format!(
@@ -100,7 +102,7 @@ pub(super) fn write(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let mut temporary = tempfile::Builder::new()
-        .prefix(".aes-backup-")
+        .prefix(TEMPORARY)
         .tempfile_in(parent)?;
     let mut zip = ZipWriter::new(temporary.as_file_mut());
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);

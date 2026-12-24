@@ -119,6 +119,34 @@ impl std::fmt::Display for OpenError {
 
 impl std::error::Error for OpenError {}
 
+impl OpenError {
+    /// Whether the database file is damaged, so that opening it again would fail the same way.
+    pub fn damaged(&self) -> bool {
+        match self {
+            OpenError::Open(e) | OpenError::Backup(e) => damaged(e),
+            OpenError::Newer => false,
+            OpenError::Upgrade { error, .. } => match error {
+                MigrateError::Execute(e) | MigrateError::ExecuteMigration(e, _) => damaged(e),
+                _ => false,
+            },
+        }
+    }
+}
+
+/// Whether `e` says that the database file is damaged, rather than busy or out of reach.
+pub fn damaged(e: &sqlx::Error) -> bool {
+    // SQLite's extended codes, such as for a damaged index, keep the kind in the lowest byte.
+    e.as_database_error()
+        .and_then(|e| e.code())
+        .and_then(|code| code.parse::<i32>().ok())
+        .is_some_and(|code| {
+            matches!(
+                code & 0xff,
+                libsqlite3_sys::SQLITE_CORRUPT | libsqlite3_sys::SQLITE_NOTADB
+            )
+        })
+}
+
 /// Opens the database at `path`, creating it if needed, and brings its schema up to date. An
 /// existing database is first copied into `backups` beside it. `writes` hears of every commit.
 pub async fn open(path: &Path, writes: &Writes) -> Result<SqlitePool, OpenError> {

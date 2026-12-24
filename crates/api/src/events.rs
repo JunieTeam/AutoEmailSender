@@ -46,6 +46,8 @@ ui_events! {
     PhonePairing = "phone-pairing" [window];
     /// With what the notification the user clicked is about, to be shown.
     NotificationOpened = "notification-opened" [window];
+    /// The daily backup found the database damaged.
+    DatabaseDamaged = "database-damaged" [window];
 }
 
 /// What a system notification is about.
