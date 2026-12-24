@@ -548,19 +548,19 @@ pub async fn confirm(
         ));
     }
     inspect(dir, &stage, &manifest).await?;
-    let kept = match db {
+    let damaged = match db {
         Some(db) => match keep(db, dir, BEFORE_RESTORE, now).await {
             // No reason to refuse a sound database.
-            Err(Error::Damaged(_)) => false,
-            result => result.map(|()| true)?,
+            Err(Error::Damaged(_)) => true,
+            result => result.map(|()| false)?,
         },
-        None => false,
+        None => true,
     };
-    // Unless it is in a backup, installing the restore sets the present database aside by this name.
-    let mark = if kept {
-        String::new()
-    } else {
+    // Not in a backup, the present data is set aside by this name as the restore is installed.
+    let mark = if damaged {
         format!("{DAMAGED}{now}")
+    } else {
+        String::new()
     };
     let dir = dir.to_owned();
     tokio::task::spawn_blocking(move || {

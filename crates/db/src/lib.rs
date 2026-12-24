@@ -261,8 +261,15 @@ async fn back_up(conn: &mut SqliteConnection, dir: &Path) -> Result<PathBuf, sql
         .bind(copying.to_string_lossy())
         .execute(conn)
         .await?;
+    // On the disk before the upgrade changes anything: VACUUM INTO leaves that to its caller.
+    std::fs::File::options()
+        .write(true)
+        .open(&copying)?
+        .sync_all()?;
     let file = dir.join(format!("{BACKUP_PREFIX}{}.db", now()));
     std::fs::rename(&copying, &file)?;
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
     let mut older = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
