@@ -12,5 +12,9 @@ workspace = true
 email.workspace = true
 hickory-resolver = "0.26"
 serde.workspace = true
+socket2 = "0.6"
 template.workspace = true
 ts-rs.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "net", "rt"] }

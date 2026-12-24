@@ -1018,7 +1018,9 @@ dependencies = [
  "email",
  "hickory-resolver",
  "serde",
+ "socket2",
  "template",
+ "tokio",
  "ts-rs",
 ]
 
