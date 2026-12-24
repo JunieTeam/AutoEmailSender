@@ -114,6 +114,39 @@ async fn headers_mapping_validation_and_physical_rows(db: SqlitePool) {
     );
 }
 
+/// A list made elsewhere, with a title over it, its own names for the columns and 无 for nothing.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_table_not_made_from_the_template_is_read_as_it_is(db: SqlitePool) {
+    let title = "2027 年硕士研究生导师名单";
+    let sheets = table(&[
+        &[title, title, title, title, title],
+        &["更新于 2026 年 9 月", "", "", "", ""],
+        &["序号", "导师姓名", "所在学院", "E-mail（必填）", "研究领域"],
+        &["1", "王明", "计算机学院", "wang@pku.edu.cn", "无"],
+        &["2", "李明", "/", "暂无", "机器学习"],
+    ]);
+    let p = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        p.columns.iter().map(|c| c.field).collect::<Vec<_>>(),
+        [
+            None,
+            Some(Field::Name),
+            Some(Field::School),
+            Some(Field::Email),
+            Some(Field::Research),
+        ]
+    );
+    assert_eq!((p.intake.created, p.intake.errors.len()), (2, 0));
+    apply(&db, &sheets, &Decisions::default()).await;
+    let wang = mentor::get(&db, 2).await.unwrap().unwrap();
+    assert_eq!((wang.name.as_str(), wang.research), ("王明", None));
+    let li = mentor::get(&db, 1).await.unwrap().unwrap();
+    assert_eq!((li.name.as_str(), li.emails), ("李明", vec![]));
+    assert_eq!(li.affiliations, []);
+}
+
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn matching_groups_and_ambiguous_emails(db: SqlitePool) {
     let wang = add(&db, "王明", &["wang@pku.edu.cn"], "北京大学").await;

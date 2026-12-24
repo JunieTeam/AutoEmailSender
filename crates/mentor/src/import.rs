@@ -8,7 +8,8 @@ use cloud_api::tidy_email;
 use serde::{Deserialize, Serialize};
 use sheet::Sheet;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, TS)]
@@ -47,33 +48,48 @@ impl Field {
             Self::Note => "备注",
         }
     }
+    /// Compares the words alone, without what stands in parentheses, as in 邮箱（必填）, or in front,
+    /// as in 导师邮箱 and 所在学院.
     pub fn recognize(header: &str) -> Option<Self> {
         let header: String = header
-            .trim()
             .chars()
             .map(|c| match c {
                 '！'..='～' => (c as u32 - 0xfee0) as u8 as char,
                 _ => c,
             })
-            .filter(|c| !c.is_whitespace())
+            .take_while(|c| *c != '(')
+            .filter(|c| c.is_alphanumeric())
             .collect();
         let header = header
             .trim_end_matches(|c: char| c.is_ascii_digit())
             .to_lowercase();
-        Some(match header.as_str() {
-            "姓名" | "导师" | "导师姓名" | "name" => Self::Name,
-            "邮箱" | "邮件" | "电子邮箱" | "email" | "e-mail" => Self::Email,
-            "学校" | "大学" | "university" => Self::University,
-            "学院" | "school" | "college" => Self::School,
-            "系所" | "系" | "研究所" | "department" => Self::Department,
-            "职称" | "title" => Self::Title,
-            "主页" | "个人主页" | "homepage" => Self::Homepage,
-            "别名" | "英文名" | "alias" => Self::Alias,
-            "研究方向" | "research" => Self::Research,
-            "代表论文" | "论文" | "papers" => Self::Papers,
-            "来源网址" | "来源" | "source" => Self::SourceUrl,
+        let header = [
+            "导师", "教师", "老师", "所在", "所属", "联系", "主要", "个人",
+        ]
+        .iter()
+        .find_map(|word| header.strip_prefix(word).filter(|rest| !rest.is_empty()))
+        .unwrap_or(&header);
+        Some(match header {
+            "姓名" | "导师" | "教师" | "老师" | "name" => Self::Name,
+            "邮箱" | "邮箱地址" | "邮件" | "电子邮箱" | "电子邮件" | "email" | "mail" => {
+                Self::Email
+            }
+            "学校" | "学校名称" | "院校" | "大学" | "高校" | "university" => {
+                Self::University
+            }
+            "学院" | "学院名称" | "院系" | "学部" | "school" | "college" => Self::School,
+            "系所" | "系" | "系别" | "研究所" | "department" => Self::Department,
+            "职称" | "职称职务" | "title" => Self::Title,
+            "主页" | "主页链接" | "主页地址" | "主页网址" | "homepage" | "profileurl" => {
+                Self::Homepage
+            }
+            "别名" | "英文名" | "英文姓名" | "alias" => Self::Alias,
+            "研究方向" | "研究领域" | "研究兴趣" | "research" | "researchdirection"
+            | "researchinterests" => Self::Research,
+            "代表论文" | "论文" | "代表作" | "papers" | "recentpapers" => Self::Papers,
+            "来源网址" | "来源链接" | "来源" | "source" | "sourceurl" => Self::SourceUrl,
             "标签" | "tags" => Self::Tags,
-            "备注" | "note" => Self::Note,
+            "备注" | "note" | "personalnote" => Self::Note,
             _ => return None,
         })
     }
@@ -226,12 +242,24 @@ pub struct Imported {
     pub updated: u32,
 }
 
+/// The row of the headers: a title or notes may stand above it, so of the opening rows the one with
+/// the most fields, the first of them.
 fn header(sheet: &Sheet) -> Option<usize> {
+    let fields = |row: &[String]| -> BTreeSet<Field> {
+        row.iter().filter_map(|c| Field::recognize(c)).collect()
+    };
     sheet
         .rows
         .iter()
-        .position(|r| r.iter().any(|c| !c.trim().is_empty()))
+        .enumerate()
+        .filter(|(_, row)| row.iter().any(|c| !c.trim().is_empty()))
+        .take(20)
+        .min_by_key(|(_, row)| Reverse(fields(row).len()))
+        .map(|(r, _)| r)
 }
+
+/// What tables say where there is nothing to say.
+const NOTHING: [&str; 9] = ["无", "暂无", "未知", "/", "-", "—", "——", "N/A", "n/a"];
 
 fn read_rows(sheets: &[Sheet], setup: &Setup, preview: &mut Preview) -> Vec<Row> {
     preview.sheets = sheets.iter().map(|s| s.name.clone()).collect();
@@ -313,7 +341,11 @@ fn read_row(cells: &[String], columns: &[Column]) -> Result<Profile, String> {
     let mut values = BTreeMap::<Field, Vec<String>>::new();
     for (c, column) in columns.iter().enumerate() {
         if let Some(field) = column.field {
-            let value = cells.get(c).map(String::as_str).unwrap_or_default().trim();
+            let value = cells
+                .get(c)
+                .map(|value| value.trim())
+                .filter(|value| !NOTHING.contains(value))
+                .unwrap_or_default();
             values
                 .entry(field)
                 .or_default()
