@@ -34,8 +34,15 @@ pub struct ReplyDraftEdit {
 
 pub async fn save_reply_draft(
     ctx: &Context,
-    input: ReplyDraftEdit,
+    Saving {
+        before,
+        edit: input,
+    }: Saving<ReplyDraftEdit, email::StoredLetter>,
 ) -> Result<Option<email::ReplyDraft>, CallError> {
+    let letter = email::Writing::Reply {
+        mentor: input.mentor_id,
+    };
+    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
     let saved = email::save_reply_draft(
         &ctx.db,
         input.mentor_id,

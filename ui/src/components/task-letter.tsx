@@ -6,21 +6,23 @@ import { FailureNote } from "@/components/failure";
 import type { DraftEdit, Material, MentorDetail, Problem, TaskDraft, TaskSummary } from "@/api/types";
 import { waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
-import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
+import { AiButton, Difference, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
 import { Attachments } from "@/components/attachments";
 import { LetterBody } from "@/components/correspondence";
 import {
   AttachMenu,
+  type ComposerHandle,
   LetterProblems,
   LetterSend,
   quotes,
   sameLetter,
-  useDraftSave,
-  useUploading,
-  type ComposerHandle,
   sendBlocker,
+  storedLetter,
+  useDraftSave,
   useLetterChecks,
+  useUploading,
 } from "@/components/letter-composer";
+import { SaveConflict, SaveFailed } from "@/components/autosave";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -52,14 +54,18 @@ export function TaskLetter({
   ref?: Ref<ComposerHandle>;
 }) {
   const client = useQueryClient();
-  const { save, last, scope, flush } = useDraftSave<DraftEdit, TaskDraft>(
+  // A follow-up's subject follows from the letter before.
+  const compared = (l: DraftEdit | TaskDraft | undefined) =>
+    storedLetter(l && { ...l, subject: task.kind === "first" ? l.subject : null });
+  const { save, last, scope, flush, conflict, error, retry, keep, drop } = useDraftSave<DraftEdit, TaskDraft>(
     "saveTaskDraft",
     "getTaskDraft",
     draft.id,
-    async (input) => {
-      await call("saveTaskDraft", input);
+    async (input, before) => {
+      await call("saveTaskDraft", { ...input, before });
       return call("getTaskDraft", { taskId: task.id, id: draft.id });
     },
+    { stored: compared, edited: compared },
   );
   const restored = last?.status !== "success" ? last?.variables : undefined;
   const [letter, setLetter] = useState<DraftEdit>(
@@ -73,14 +79,15 @@ export function TaskLetter({
       },
   );
   const [body, setBody] = useState({ version: 0, markdown: letter.bodyMd });
-  const stored = useQuery({
+  const { data: stored, isFetching: reading } = useQuery({
     queryKey: ["getTaskDraft", draft.id],
     queryFn: () => call("getTaskDraft", { taskId: task.id, id: draft.id }),
-  }).data;
+  });
   const changed = useChangedElsewhere(stored, last, sameLetter);
-  if (changed) {
-    setLetter({ ...letter, subject: changed.subject, bodyMd: changed.bodyMd, attachments: changed.attachments });
-    if (changed.bodyMd !== body.markdown) setBody({ version: body.version + 1, markdown: changed.bodyMd });
+  if (changed) take(changed);
+  function take({ subject, bodyMd, attachments }: TaskDraft) {
+    setLetter({ ...letter, subject, bodyMd, attachments });
+    if (bodyMd !== body.markdown) setBody({ version: body.version + 1, markdown: bodyMd });
   }
   const attached = materials.filter((m) => letter.attachments.includes(m.id));
   const writing = useWriting(mentor.id, { taskId: task.id, id: draft.id });
@@ -130,7 +137,8 @@ export function TaskLetter({
     },
     onSuccess: (_done, _letter, next) => next(),
   });
-  const locked = readOnly || busy || uploading || approving || approve.isSuccess || review !== undefined || replacing;
+  const locked =
+    readOnly || busy || uploading || approving || approve.isSuccess || review !== undefined || replacing || conflict;
   const sendButton = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => ({
     flush: saved,
@@ -148,6 +156,18 @@ export function TaskLetter({
   const blocker = sendBlocker(address, mailboxes.data);
   return (
     <div className="flex flex-col gap-3 px-5 py-4 phone:px-3">
+      {conflict && stored && (
+        <SaveConflict
+          what="这封信"
+          onKeep={keep}
+          onTake={() => {
+            drop();
+            take(stored);
+          }}
+        >
+          {!reading && <Difference before={letter} after={stored} />}
+        </SaveConflict>
+      )}
       {review && !readOnly && <Rewrite {...review} />}
       {readOnly ? (
         <article className="min-w-0 select-text">
@@ -297,13 +317,7 @@ export function TaskLetter({
           </div>
         )}
       </div>
-      {last?.status === "error" && (
-        <FailureNote className="text-sm text-destructive" lead="草稿未能保存：" failure={failureOf(last.error)}>
-          <Button variant="quiet" size="sm" onClick={() => save.mutate(letter)}>
-            重试保存
-          </Button>
-        </FailureNote>
-      )}
+      {error && <SaveFailed what="草稿" error={error} onRetry={retry} />}
       {(checks.error ?? writing.latest?.error ?? style.error ?? mailboxes.error ?? approve.error) && (
         <FailureNote
           className="text-sm text-destructive"

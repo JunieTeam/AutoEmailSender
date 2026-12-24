@@ -23,6 +23,7 @@ import type {
   Problem,
   ReplyDraft,
   FollowUpDraft,
+  StoredLetter,
   TaskEmail,
 } from "@/api/types";
 import { Confirm } from "@/components/batch-bar";
@@ -33,19 +34,32 @@ import { fileSize } from "@/format";
 import { uploadMaterial } from "@/material";
 import { countProblems } from "@/telemetry";
 
+/** The letter of a draft or an edit as the core compares it, none being a blank one. */
+export function storedLetter(
+  letter: { subject?: string | null; bodyMd: string | null; attachments: number[] } | null | undefined,
+): StoredLetter {
+  return {
+    subject: letter?.subject ?? null,
+    bodyMd: letter?.bodyMd ?? null,
+    attachments: letter?.attachments ?? [],
+  };
+}
+
 /** Saves a draft as it is written; approval shares the saves' scope and waits for them. */
 export function useDraftSave<Edit, Saved>(
   operation: string,
   query: string,
   mentorId: number,
-  persist: (edit: Edit) => Promise<Saved>,
+  persist: (edit: Edit, before: StoredLetter[] | undefined) => Promise<Saved>,
+  over: { stored: (saved: Saved | undefined) => StoredLetter; edited: (edit: Edit) => StoredLetter },
   draftId?: number,
 ) {
-  return useAutosave<Edit, Saved>({
+  return useAutosave<Edit, Saved, Saved, StoredLetter>({
     mutationKey: draftId === undefined ? [operation, mentorId] : [operation, mentorId, draftId],
     persist,
     queryKey: [query, mentorId],
     store: (_, saved) => saved,
+    over,
   });
 }
 

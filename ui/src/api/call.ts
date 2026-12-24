@@ -39,10 +39,21 @@ export function errorCode(error: unknown): ErrorCode | undefined {
   return isCallError(error) ? error.code : undefined;
 }
 
+/**
+ * Fails a call from a phone cut off from the computer. Nothing came of an `unsent` one; any other may
+ * have been carried out, its answer lost.
+ */
+export type CutOff = CallError & { unsent: boolean };
+
+export function isCutOff(error: unknown): error is CutOff {
+  return isCallError(error) && "unsent" in error;
+}
+
 const CODES: Record<ErrorCode, true> = {
   bad_input: true,
   not_found: true,
   invalid: true,
+  changed: true,
   external: true,
   signed_out: true,
   needs_agreement: true,

@@ -405,7 +405,7 @@ export type EnrichState = "none" | "queued" | "running" | "done";
 
 export type Entry = { "email": Email } | { "message": Message } | { "todo": Todo };
 
-export type ErrorCode = "bad_input" | "not_found" | "invalid" | "external" | "signed_out" | "needs_agreement" | "account_deleting" | "internal";
+export type ErrorCode = "bad_input" | "not_found" | "invalid" | "changed" | "external" | "signed_out" | "needs_agreement" | "account_deleting" | "internal";
 
 export type Evidence = { url: string, name: string, emails: Array<string>,
 /**
@@ -1314,6 +1314,13 @@ export type Rotation = "failover" | "perEmail";
 
 export type RowError = { row: number, name: string, reason: string, };
 
+export type Saving<T, B> = {
+/**
+ * What it goes over: the text as it was read, and what the editor has since sent without
+ * hearing back. Left out, as by an Agent, it goes over anything.
+ */
+before?: Array<B>, } & T;
+
 export type Schedule = { "kind": "now" } | { "kind": "window" } & Window;
 
 export type ScheduleEdit = { id: number, schedule: Schedule, };
@@ -1372,6 +1379,16 @@ diagnostic: string, };
 export type StatsPeriod = { range: Range, timezone: string, now: number, };
 
 export type StatsQuery = { page: number, range: Range, timezone: string, now: number, };
+
+export type StoredLetter = {
+/**
+ * None too for a reply or a follow-up, whose subject follows from the letter before.
+ */
+subject: string | null, bodyMd: string | null,
+/**
+ * Materials, by id.
+ */
+attachments: Array<number>, };
 
 export type SubmitCandidates = { crawlId?: number, candidates?: Array<SubmittedCandidate>, };
 
@@ -1694,7 +1711,7 @@ export interface Operations {
   listTaskDrafts: { input: DraftQuery; output: DraftPage };
   getTaskDraft: { input: TaskEmail; output: TaskDraft };
   attachTaskMaterial: { input: TaskMaterial; output: boolean };
-  saveTaskDraft: { input: DraftEdit; output: null };
+  saveTaskDraft: { input: Saving<DraftEdit, StoredLetter>; output: null };
   checkTaskDraft: { input: DraftEdit; output: Array<Problem> };
   writeTaskDraft: { input: Writing<DraftEdit>; output: Letter };
   prepareTaskApproval: { input: TaskId; output: Array<ApprovalCandidate> };
@@ -1735,7 +1752,7 @@ export interface Operations {
   mentorFilterValues: { input: FilterValuesQuery; output: FilterValues };
   mentorFilterTags: { input: MentorFilter; output: FilterTags };
   getMentor: { input: MentorId; output: MentorDetail };
-  setMentorNote: { input: MentorNote; output: string | null };
+  setMentorNote: { input: Saving<MentorNote, string | null>; output: string | null };
   addMentor: { input: MentorForm; output: MentorId };
   updateMentor: { input: MentorEdit; output: MentorDetail };
   setMentorMailbox: { input: MentorMailbox; output: MentorDetail };
@@ -1790,20 +1807,20 @@ export interface Operations {
   getFollowUpEntry: { input: MentorId; output: FollowUpEntry };
   getFollowUpDraft: { input: MentorId; output: FollowUpDraft | null };
   createFollowUpDraft: { input: MentorId; output: FollowUpDraft };
-  saveFollowUpDraft: { input: FollowUpEdit; output: FollowUpDraft | null };
+  saveFollowUpDraft: { input: Saving<FollowUpEdit, StoredLetter>; output: FollowUpDraft | null };
   discardFollowUpDraft: { input: EmailId; output: null };
   approveFollowUp: { input: ReplyEmail; output: null };
   writeFollowUp: { input: Writing<FirstDraftEdit>; output: Letter };
   checkFollowUpDraft: { input: ReplyDraftEdit; output: Array<Problem> };
   getReplyDraft: { input: MentorId; output: ReplyDraft | null };
   getReplyTarget: { input: ReplyTargetQuery; output: ReplyTarget | null };
-  saveReplyDraft: { input: ReplyDraftEdit; output: ReplyDraft | null };
+  saveReplyDraft: { input: Saving<ReplyDraftEdit, StoredLetter>; output: ReplyDraft | null };
   checkReplyDraft: { input: ReplyDraftEdit; output: Array<Problem> };
   approveReply: { input: ReplyEmail; output: null };
   writeReply: { input: Writing<ReplyDraftEdit>; output: Letter };
   attachDraftMaterial: { input: DraftMaterial; output: boolean };
   getFirstDraft: { input: MentorId; output: FirstDraft | null };
-  saveFirstDraft: { input: FirstDraftEdit; output: FirstDraft | null };
+  saveFirstDraft: { input: Saving<FirstDraftEdit, StoredLetter>; output: FirstDraft | null };
   checkFirstDraft: { input: FirstDraftEdit; output: Array<Problem> };
   writeLetter: { input: Writing<FirstDraftEdit>; output: Letter };
   cancelWriting: { input: WritingRequest; output: null };

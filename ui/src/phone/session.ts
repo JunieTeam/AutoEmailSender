@@ -1,5 +1,6 @@
 // The phone's connection to the computer through the relay (docs/development.md#手机远程): the
 // handshake, then requests and the computer's events as JSON.
+import type { CutOff } from "@/api/call";
 import type { CallError } from "@/api/types";
 import { Handshake, Session } from "./noise";
 import { keyBytes, type Pairing } from "./pairings";
@@ -36,10 +37,19 @@ type Read = { session: Session; message: Message };
 const encoder = new TextEncoder();
 
 /** What a call that cannot reach the computer fails with. */
-export const DISCONNECTED: CallError = {
+export const DISCONNECTED: CutOff = {
   code: "external",
   message: "与电脑的连接已断开，正在重新连接…",
   details: null,
+  unsent: true,
+};
+
+/** What one fails with that the connection broke off before its answer: the computer may have done it. */
+const UNANSWERED: CutOff = {
+  code: "external",
+  message: "与电脑的连接已断开，无法确认刚才的操作是否完成。重新连接后请先核对，再决定是否重做。",
+  details: null,
+  unsent: false,
 };
 
 export class Connection {
@@ -106,7 +116,7 @@ export class Connection {
     clearTimeout(this.deadline);
     this.socket.close();
     this.stage = { kind: "handshake" };
-    for (const call of this.calls.values()) call.reject(DISCONNECTED);
+    for (const call of this.calls.values()) call.reject(UNANSWERED);
     this.calls.clear();
     this.onStatus({ kind: "closed", code });
   }

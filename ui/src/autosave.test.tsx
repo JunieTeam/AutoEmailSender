@@ -3,7 +3,8 @@ import { type MutationState, QueryClientProvider, useMutation } from "@tanstack/
 import { type Ref, act, createRef, useImperativeHandle } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { useAutosave } from "./autosave";
+import { bringBack, saveAgain, unsavedTexts, useAutosave } from "./autosave";
+import type { CallError } from "./api/types";
 import { queryClient } from "@/query-client";
 
 type Handle = {
@@ -81,4 +82,127 @@ it("sends the latest edit after a save that failed, and approves only after it",
   expect(box.approved).toEqual([]);
   await box.answer(1);
   await vi.waitFor(() => expect(box.approved).toEqual(["王老师"]));
+});
+
+type Compared = {
+  type: (text: string) => void;
+  keep: () => void;
+  drop: () => void;
+  conflict: boolean;
+  last: MutationState<string, Error, string> | undefined;
+};
+
+function ComparedBox({
+  persist,
+  ref,
+}: {
+  persist: (text: string, before: string[] | undefined) => Promise<string>;
+  ref: Ref<Compared>;
+}) {
+  const { save, last, conflict, keep, drop } = useAutosave<string, string, string, string>({
+    mutationKey: ["save", 2],
+    persist,
+    queryKey: ["text", 2],
+    store: (_, saved) => saved,
+    over: { stored: (text) => text ?? "", edited: (text) => text },
+  });
+  useImperativeHandle(ref, () => ({ type: save.mutate, keep, drop, conflict, last }));
+  return null;
+}
+
+const failure = (code: CallError["code"], more: object = {}) =>
+  Object.assign(new Error(code), { code, details: null, ...more });
+
+/** A text stored as "原文", whose saves the test answers. */
+function compared() {
+  const box = createRef<Compared>();
+  const sent: { text: string; before: string[] | undefined; answer: (error?: Error) => void }[] = [];
+  const persist = (text: string, before: string[] | undefined) =>
+    new Promise<string>((resolve, reject) => {
+      sent.push({ text, before, answer: (error) => (error ? reject(error) : resolve(text)) });
+    });
+  const root = createRoot(document.createElement("div"));
+  act(() =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ComparedBox ref={box} persist={persist} />
+      </QueryClientProvider>,
+    ),
+  );
+  return {
+    sent,
+    box: () => box.current,
+    type: (text: string) => act(async () => box.current?.type(text)),
+    answer: (index: number, error?: Error) => act(async () => sent[index]?.answer(error)),
+    leave: () => act(async () => root.unmount()),
+  };
+}
+
+it("says what each save goes over, and with it whatever went out unanswered", async () => {
+  queryClient.clear();
+  queryClient.setQueryData(["text", 2], "原文");
+  const box = compared();
+  await box.type("一");
+  await box.type("二");
+  await box.answer(0);
+  await vi.waitFor(() => expect(box.sent).toHaveLength(2));
+  // The connection breaks off before the second is answered; the third never leaves.
+  await box.answer(1, failure("external"));
+  await box.type("三");
+  await box.answer(2, failure("external", { unsent: true }));
+  await box.type("四");
+  expect(box.sent.map((s) => [s.text, s.before])).toEqual([
+    ["一", ["原文"]],
+    ["二", ["一"]],
+    ["三", ["一", "二"]],
+    ["四", ["一", "二"]],
+  ]);
+  await box.answer(3);
+  // Once saved, the text starts from what is stored again, whoever changed it.
+  queryClient.setQueryData(["text", 2], "别处写的");
+  await box.type("五");
+  expect(box.sent.at(-1)?.before).toEqual(["别处写的"]);
+  await box.leave();
+});
+
+it("stops at a text changed elsewhere until the user picks one", async () => {
+  queryClient.clear();
+  queryClient.setQueryData(["text", 2], "原文");
+  const box = compared();
+  await box.type("这里写的");
+  await box.answer(0, failure("changed"));
+  await vi.waitFor(() => expect(box.box()?.conflict).toBe(true));
+  // Reading what there is now does not make this text go over it by itself.
+  queryClient.setQueryData(["text", 2], "别处写的");
+  saveAgain(queryClient);
+  expect(box.sent).toHaveLength(1);
+  await act(async () => box.box()?.keep());
+  expect(box.sent[1]).toMatchObject({ text: "这里写的", before: ["别处写的"] });
+
+  await box.answer(1, failure("changed"));
+  await vi.waitFor(() => expect(box.box()?.conflict).toBe(true));
+  await act(async () => box.box()?.drop());
+  await vi.waitFor(() => expect(box.box()?.last).toBeUndefined());
+  await box.leave();
+});
+
+it("brings back what a page left unsaved, and saves it as its page is opened again", async () => {
+  queryClient.clear();
+  queryClient.setQueryData(["text", 2], "原文");
+  const page = compared();
+  await page.type("离线写的");
+  // Cut off with the page, so it may have been stored.
+  const texts = unsavedTexts(queryClient, failure("external"));
+  await page.leave();
+  queryClient.clear();
+  expect(unsavedTexts(queryClient, null)).toBeNull();
+
+  if (texts === null) throw new Error("nothing was kept");
+  bringBack(queryClient, texts);
+  const box = compared();
+  await vi.waitFor(() => expect(box.sent).toHaveLength(1));
+  expect(box.sent[0]).toMatchObject({ text: "离线写的", before: ["原文", "离线写的"] });
+  await box.answer(0);
+  await vi.waitFor(() => expect(unsavedTexts(queryClient, null)).toBeNull());
+  await box.leave();
 });

@@ -229,8 +229,8 @@
 
 @layer base {
   html {
-    /* src/host.ts: the band at the top of the window where macOS draws the window's buttons, which
-       src/main.tsx sets; the phone page has none. */
+    /* The band at the top left free: where macOS draws the window's buttons (src/main.tsx), and on a
+       phone cut off from the computer, for the notice that says so (src/phone/main.tsx). */
     --title-bar: 0px;
     font-family: var(--font-sans);
     font-size: var(--text-base);

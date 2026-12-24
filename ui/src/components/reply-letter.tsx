@@ -14,6 +14,7 @@ import type {
 } from "@/api/types";
 import {
   AiButton,
+  Difference,
   FactCheckStatus,
   forgetWriting,
   Rewrite,
@@ -31,13 +32,15 @@ import {
   AttachMenu,
   LetterProblems,
   LetterSend,
+  NO_ADDRESS,
   quotes,
+  storedLetter,
   useDraftSave,
   useLastUpload,
-  useUploading,
-  NO_ADDRESS,
   useLetterChecks,
+  useUploading,
 } from "@/components/letter-composer";
+import { SaveConflict, SaveFailed } from "@/components/autosave";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { usePlaceholders } from "@/components/template-dialog";
 import { composing } from "@/composing";
@@ -153,23 +156,24 @@ function Composer({
   const queryClient = useQueryClient();
   // Loaded before the composer is shown. Read here rather than handed down: rendered for a save
   // that has just settled, the composer must see the draft it stored, which the owner may not yet.
-  const draft =
-    useQuery({
-      queryKey: [draftQuery, mentorId],
-      queryFn: (): Promise<ReplyDraft | FollowUpDraft | null> =>
-        followUp ? call("getFollowUpDraft", { id: mentorId }) : call("getReplyDraft", { id: mentorId }),
-    }).data ?? null;
-  const { save, last, scope, flush } = useDraftSave<
+  const { data, isFetching: reading } = useQuery({
+    queryKey: [draftQuery, mentorId],
+    queryFn: (): Promise<ReplyDraft | FollowUpDraft | null> =>
+      followUp ? call("getFollowUpDraft", { id: mentorId }) : call("getReplyDraft", { id: mentorId }),
+  });
+  const draft = data ?? null;
+  const { save, last, scope, flush, conflict, error, retry, keep, drop } = useDraftSave<
     { letter: ReplyDraftEdit; target: ThreadTarget | null },
     ReplyDraft | FollowUpDraft | null
   >(
     followUp ? "saveFollowUpDraft" : "saveReplyDraft",
     draftQuery,
     mentorId,
-    ({ letter }) =>
+    ({ letter }, before) =>
       followUpId !== null
-        ? call("saveFollowUpDraft", { ...letter, draftId: followUpId })
-        : call("saveReplyDraft", letter),
+        ? call("saveFollowUpDraft", { ...letter, draftId: followUpId, before })
+        : call("saveReplyDraft", { ...letter, before }),
+    { stored: storedLetter, edited: ({ letter }) => storedLetter(letter) },
     followUpId ?? undefined,
   );
   const restored = last?.status !== "success" ? last?.variables : undefined;
@@ -235,7 +239,7 @@ function Composer({
   useEffect(() => {
     if (answer && fills) fill();
   }, [answer, fills]);
-  const locked = approving || discard.isPending || uploading || busy || review !== undefined;
+  const locked = approving || discard.isPending || uploading || busy || review !== undefined || conflict;
   const canSelect = !approving && !discard.isPending && !uploading;
   // docs/ui.md#写信和往来: a line, open while something is in it. Once the user has opened it or been in
   // it, it stays open until sent or folded back, which it can be only while there is nothing in it.
@@ -412,6 +416,23 @@ function Composer({
               主题自动沿用上一封。AI 起草会将之前发出的信交给所选模型参考。
             </p>
           )}
+          {conflict && (
+            <SaveConflict
+              what={`这份${label}`}
+              onKeep={keep}
+              onTake={() => {
+                drop();
+                setEditing(undefined);
+              }}
+            >
+              {!reading && (
+                <Difference
+                  before={{ subject: "", bodyMd: letter.bodyMd }}
+                  after={{ subject: "", bodyMd: draft?.bodyMd ?? "" }}
+                />
+              )}
+            </SaveConflict>
+          )}
           {review && <Rewrite {...review} />}
           <LazyLetterEditor
             key={body.version}
@@ -533,9 +554,7 @@ function Composer({
               failure={failureOf(writing.latest.error)}
             />
           )}
-          {last?.status === "error" && (
-            <FailureNote className="text-sm text-destructive" lead="草稿未能保存：" failure={failureOf(last.error)} />
-          )}
+          {error && <SaveFailed what="草稿" error={error} onRetry={retry} />}
           {checks.error && (
             <FailureNote
               className="text-sm text-destructive"

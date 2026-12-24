@@ -4,19 +4,21 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { StrictMode, useSyncExternalStore } from "react";
+import { StrictMode, useLayoutEffect, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import appIcon from "../../../docs/icon.svg";
 import { UiError } from "@/api/call";
+import { saveAgain } from "@/autosave";
 import { App } from "@/app";
 import { Button } from "@/components/ui/button";
-import { refresh } from "@/query-client";
+import { queryClient, refresh } from "@/query-client";
 import { router } from "@/router";
 import { listenForUiErrors } from "@/ui-errors";
 import "@/index.css";
 import { followTheme } from "@/theme";
 import { forget, type Pairing, pairings, save, Unreadable } from "./pairings";
 import { CLOSE, Connection, DISCONNECTED, type Status } from "./session";
+import { keepUnsaved } from "./unsaved";
 
 declare global {
   interface ImportMetaEnv {
@@ -82,6 +84,12 @@ class Link {
     );
   }
 
+  /** Nothing read from a computer that no longer lets this phone in stays on it. */
+  private forget() {
+    queryClient.clear();
+    forget(this.pairing.room);
+  }
+
   call(op: string, input: unknown): Promise<unknown> {
     return this.connection ? this.connection.call(op, input) : Promise.reject(DISCONNECTED);
   }
@@ -98,8 +106,11 @@ class Link {
       this.wait = 1000;
       const again = this.view.kind === "ready";
       this.set({ kind: "ready", connected: true });
-      // Things may have changed meanwhile.
-      if (again) void refresh();
+      // Things may have changed meanwhile, and what was typed is still to be saved.
+      if (again) {
+        void refresh();
+        saveAgain(queryClient);
+      }
       // The browser's storage last, here and below, so that a browser refusing it holds up nothing
       // on screen. The whole pairing, which another page let in later may have removed.
       save(this.pairing);
@@ -115,11 +126,11 @@ class Link {
               ? "二维码已过期或已被用过，请回到电脑上重新添加这部手机"
               : "这部手机已在电脑上撤销，请重新扫码配对",
         });
-        forget(room);
+        this.forget();
         return;
       case CLOSE.DENIED:
         this.set({ kind: "ended", message: "电脑上未允许这部手机连接，请回到电脑上重新添加" });
-        forget(room);
+        this.forget();
         return;
       case CLOSE.BROKEN:
         this.set({
@@ -137,7 +148,7 @@ class Link {
         : {
             kind: "waiting",
             message: offline
-              ? "电脑上的应用未连接：请确认它已打开、已登录、能联网"
+              ? "电脑上的应用未连接：请确认它已打开、已登录并可以联网"
               : status.code === CLOSE.FULL
                 ? "这台电脑同时连接的手机过多，稍后自动重试"
                 : "无法连接服务器，正在重试…",
@@ -148,15 +159,19 @@ class Link {
 
 function Phone({ link, computer }: { link: Link; computer: string | null }) {
   const view = useSyncExternalStore(link.subscribe, () => link.view);
+  const cutOff = view.kind === "ready" && !view.connected;
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--title-bar", cutOff ? "36px" : "0px");
+  }, [cutOff]);
   if (view.kind === "ready") {
     return (
       <>
-        {!view.connected && (
+        {cutOff && (
           <div
             role="status"
-            className="fixed inset-x-0 top-0 z-50 bg-warning-soft px-4 py-2 text-center text-sm text-warning"
+            className="fixed inset-x-0 top-0 z-50 grid h-(--title-bar) place-items-center bg-warning-soft px-4 text-sm text-warning"
           >
-            连接断开，正在重连…
+            {DISCONNECTED.message}
           </div>
         )}
         <App />
@@ -225,6 +240,7 @@ if (!pairing) {
   mockIPC((command, args) => invoke(link, command, args), { shouldMockEvents: true });
   followTheme();
   listenForUiErrors(router);
+  keepUnsaved(queryClient, pairing.room);
   link.connect();
   createRoot(root).render(
     <StrictMode>

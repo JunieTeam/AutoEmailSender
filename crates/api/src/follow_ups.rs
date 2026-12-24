@@ -37,8 +37,13 @@ pub struct FollowUpEdit {
 }
 pub async fn save_follow_up_draft(
     ctx: &Context,
-    input: FollowUpEdit,
+    Saving {
+        before,
+        edit: input,
+    }: Saving<FollowUpEdit, email::StoredLetter>,
 ) -> Result<Option<email::follow_up::FollowUpDraft>, CallError> {
+    let letter = email::Writing::Email { id: input.draft_id };
+    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
     let d = input.letter;
     let saved = email::follow_up::save(
         &ctx.db,

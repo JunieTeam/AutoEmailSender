@@ -69,8 +69,13 @@ export function save(pairing: Pairing) {
   store([pairing, ...pairings().filter((p) => p.room !== pairing.room)]);
 }
 
+/** Where a page keeps what it could not save on this computer (unsaved.ts). */
+export const unsavedKey = (room: string) => `aes-unsaved:${room}`;
+
+/** Forgets the computer, with what was typed for it and never saved. */
 export function forget(room: string) {
   store(pairings().filter((p) => p.room !== room));
+  localStorage.removeItem(unsavedKey(room));
 }
 
 /** The pairing key's bytes. */

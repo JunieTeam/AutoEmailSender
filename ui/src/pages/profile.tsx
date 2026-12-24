@@ -3,6 +3,7 @@ import { useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { useAutosave } from "@/autosave";
+import { SaveFailed } from "@/components/autosave";
 import { FailureNote } from "@/components/failure";
 import type { Profile, ProfileForm } from "@/api/types";
 import { Field } from "@/components/form";
@@ -39,7 +40,7 @@ export function ProfileFields({ basic = false }: { basic?: boolean }) {
   const queryClient = useQueryClient();
   // Read here, not passed in, so that a render sees the profile and the saves at the same moment.
   const profile = useQuery(callQuery("getProfile")).data;
-  const { save, last } = useAutosave<ProfileForm, Profile>({
+  const { save, last, error, retry } = useAutosave<ProfileForm, Profile>({
     mutationKey,
     persist: (form) => call("updateProfile", form),
     queryKey: ["getProfile"],
@@ -93,9 +94,7 @@ export function ProfileFields({ basic = false }: { basic?: boolean }) {
           <p className="mt-1.5 text-sm text-muted-foreground">AI 起草和改写时遵循</p>
         </Field>
       )}
-      {last?.status === "error" && (
-        <FailureNote className="text-sm text-destructive" lead="个人资料未能保存：" failure={failureOf(last.error)} />
-      )}
+      {error && <SaveFailed what="个人资料" error={error} onRetry={retry} />}
     </div>
   );
 }

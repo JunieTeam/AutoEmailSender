@@ -10,9 +10,11 @@ pub mod tasks;
 use std::collections::HashMap;
 
 mod reply;
+mod stored;
 pub mod thread;
 pub mod tracking;
 pub use reply::*;
+pub use stored::{StoredLetter, Writing};
 
 use failure::Failure;
 use serde::{Deserialize, Serialize};

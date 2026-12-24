@@ -110,5 +110,7 @@ test("a computer that stops answering is given up on, whatever the phone waits f
   expect(ready.socket.sent).toHaveLength(4);
   vi.advanceTimersByTime(10_000);
   expect(ready.statuses.at(-1)).toEqual(lost);
-  await expect(call).rejects.toEqual(DISCONNECTED);
+  // The computer may have done it, unlike what is asked of it once the connection is gone.
+  await expect(call).rejects.toMatchObject({ message: expect.stringContaining("无法确认") });
+  await expect(ready.connection.call("getProfile", {})).rejects.toEqual(DISCONNECTED);
 });

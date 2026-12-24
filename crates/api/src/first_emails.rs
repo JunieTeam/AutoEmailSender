@@ -36,8 +36,15 @@ pub struct FirstDraftEdit {
 
 pub async fn save_first_draft(
     ctx: &Context,
-    input: FirstDraftEdit,
+    Saving {
+        before,
+        edit: input,
+    }: Saving<FirstDraftEdit, email::StoredLetter>,
 ) -> Result<Option<email::FirstDraft>, CallError> {
+    let letter = email::Writing::First {
+        mentor: input.mentor_id,
+    };
+    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
     let saved = email::save_first_draft(
         &ctx.db,
         input.mentor_id,

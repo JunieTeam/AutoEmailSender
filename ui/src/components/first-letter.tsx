@@ -24,18 +24,20 @@ import type {
   TemplateSummary,
 } from "@/api/types";
 import { useChangedElsewhere } from "@/changed-elsewhere";
-import { AiButton, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
+import { AiButton, Difference, FactCheckStatus, Rewrite, useFactCheck, useWriting } from "@/components/ai-writing";
 import {
   AttachMenu,
   LetterProblems,
   LetterSend,
   quotes,
   sameLetter,
-  useDraftSave,
-  useUploading,
   sendBlocker,
+  storedLetter,
+  useDraftSave,
   useLetterChecks,
+  useUploading,
 } from "@/components/letter-composer";
+import { SaveConflict, SaveFailed } from "@/components/autosave";
 import { Attachments } from "@/components/attachments";
 import { LazyLetterEditor } from "@/components/lazy-letter-editor";
 import { dropDrafts } from "@/components/mentor";
@@ -105,12 +107,13 @@ function Composer({
 }) {
   const mentorId = mentor.id;
   const queryClient = useQueryClient();
-  const { save, last, scope, flush } = useDraftSave<FirstDraftEdit, FirstDraft | null>(
-    "saveFirstDraft",
-    "getFirstDraft",
-    mentorId,
-    (d) => call("saveFirstDraft", d),
-  );
+  const { save, last, scope, flush, conflict, error, retry, keep, drop } = useDraftSave<
+    FirstDraftEdit,
+    FirstDraft | null
+  >("saveFirstDraft", "getFirstDraft", mentorId, (d, before) => call("saveFirstDraft", { ...d, before }), {
+    stored: storedLetter,
+    edited: storedLetter,
+  });
   const restored = last?.status !== "success" ? last?.variables : undefined;
   // Started without a draft, the letter is the default template filled in for the mentor, and
   // follows their details as they are edited until the user changes the letter.
@@ -139,18 +142,19 @@ function Composer({
     setLetter({ ...letterState, subject: prefill.data?.subject ?? "", bodyMd: prefill.data?.bodyMd ?? "" });
     setBody({ version: body.version + 1, markdown: prefill.data?.bodyMd ?? "" });
   }
-  const stored = useQuery({
+  const { data: stored, isFetching: reading } = useQuery({
     queryKey: ["getFirstDraft", mentorId],
     queryFn: () => call("getFirstDraft", { id: mentorId }),
-  }).data;
+  });
   const approveKey = ["approveFirstEmail", mentorId];
   // An approval still waiting for the saves before it holds the letter even after leaving and coming
   // back, so that no second email can be written and approved meanwhile.
   const approving = useMutationState({ filters: { mutationKey: approveKey, status: "pending" } }).length > 0;
   // Approving takes the draft, which the letter on its way out goes on showing.
   const changed = useChangedElsewhere(approving ? undefined : stored, last, sameLetter);
-  if (changed !== undefined) {
-    const next = edited(mentorId, changed);
+  if (changed !== undefined) take(changed);
+  function take(d: FirstDraft | null) {
+    const next = edited(mentorId, d);
     setTouched(true);
     setLetter(next);
     if (next.bodyMd !== body.markdown) setBody({ version: body.version + 1, markdown: next.bodyMd });
@@ -206,7 +210,7 @@ function Composer({
   });
   const sending = approving || approve.isSuccess;
   const uploading = useUploading(mentorId);
-  const locked = sending || busy || uploading || review !== undefined;
+  const locked = sending || busy || uploading || review !== undefined || conflict;
   function edit(next: FirstDraftEdit) {
     // What went wrong the last time is of no more use.
     if (writing.latest?.status === "error") writing.forget();
@@ -232,6 +236,18 @@ function Composer({
   if (!touched && shown === undefined) return prefill.error && <LoadFailed error={prefill.error} />;
   return (
     <div className="flex flex-col gap-2 border-t border-border px-5 py-4 phone:px-3">
+      {conflict && (
+        <SaveConflict
+          what="这封信"
+          onKeep={keep}
+          onTake={() => {
+            drop();
+            take(stored ?? null);
+          }}
+        >
+          {!reading && <Difference before={letter} after={edited(mentorId, stored ?? null)} />}
+        </SaveConflict>
+      )}
       {review && <Rewrite {...review} />}
       {/* Hidden rather than gone while a rewrite is compared: the editor holds the text typed. */}
       <div className={review ? "hidden" : "flex flex-col gap-2"}>
@@ -339,9 +355,7 @@ function Composer({
             })
           }
         />
-        {last?.status === "error" && (
-          <FailureNote className="text-sm text-destructive" lead="草稿未能保存：" failure={failureOf(last.error)} />
-        )}
+        {error && <SaveFailed what="草稿" error={error} onRetry={retry} />}
         <div className="ml-auto flex items-center gap-3">
           {review ? (
             <>

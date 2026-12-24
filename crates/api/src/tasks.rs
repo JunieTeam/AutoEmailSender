@@ -65,7 +65,12 @@ pub async fn get_task_draft(
 fn deleted_draft() -> CallError {
     CallError::not_found("这封邮件已被删除")
 }
-pub async fn save_task_draft(ctx: &Context, edit: task::DraftEdit) -> Result<(), CallError> {
+pub async fn save_task_draft(
+    ctx: &Context,
+    Saving { before, edit }: Saving<task::DraftEdit, email::StoredLetter>,
+) -> Result<(), CallError> {
+    let letter = email::Writing::Email { id: edit.id };
+    let _saving = ctx.save_letter_over(letter, before.as_deref()).await?;
     Ok(task::save(&ctx.db, &edit, now()).await?)
 }
 pub async fn check_task_draft(

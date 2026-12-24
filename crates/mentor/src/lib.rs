@@ -695,6 +695,16 @@ pub async fn detail(
     }))
 }
 
+/// The mentor's private note.
+pub async fn note(db: &SqlitePool, id: i64) -> Result<Option<String>, sqlx::Error> {
+    Ok(
+        sqlx::query_scalar!("SELECT note FROM mentor_detail WHERE mentor_id = ?", id)
+            .fetch_optional(db)
+            .await?
+            .flatten(),
+    )
+}
+
 /// Replaces the mentor's private note; None clears it. False when there is no such mentor.
 pub async fn set_note(db: &SqlitePool, id: i64, note: Option<&str>) -> Result<bool, sqlx::Error> {
     let mut tx = db.begin().await?;

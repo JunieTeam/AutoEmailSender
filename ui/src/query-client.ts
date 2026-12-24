@@ -15,6 +15,8 @@ declare module "@tanstack/react-query" {
     mutationMeta: {
       /** Leaves the rest of the screen as it is, such as a save as the user types. */
       quiet?: true;
+      /** One of `useAutosave`'s. */
+      autosave?: true;
     };
   }
 }
@@ -39,6 +41,10 @@ export const queryClient = new QueryClient({
     mutations: { networkMode: "always" },
   },
 });
+
+/** Under this key and that of a save, what the next save goes over (autosave.ts): kept as long as the text. */
+export const SAVES_OVER = "savesOver";
+queryClient.setQueryDefaults([SAVES_OVER], { gcTime: Infinity });
 
 let reading: Promise<void> | undefined;
 let following: Promise<void> | undefined;

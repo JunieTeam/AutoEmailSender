@@ -115,8 +115,12 @@ pub async fn get_mentor(ctx: &Context, input: MentorId) -> Result<mentor::Mentor
 
 pub async fn set_mentor_note(
     ctx: &Context,
-    input: MentorNote,
+    Saving {
+        before,
+        edit: input,
+    }: Saving<MentorNote, Option<String>>,
 ) -> Result<Option<String>, CallError> {
+    let _saving = ctx.save_note_over(input.id, before.as_deref()).await?;
     let note = Some(input.note).filter(|n| !n.trim().is_empty());
     require_applied(
         mentor::set_note(&ctx.db, input.id, note.as_deref()).await?,

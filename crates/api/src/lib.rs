@@ -24,6 +24,7 @@ use cloud_backups::*;
 pub mod cloud_send;
 use cloud_send::{cloud_send_failure, cloud_send_preview, hand_off_to_cloud, withdraw_from_cloud};
 mod crawling;
+mod drafts;
 mod fact_check;
 mod feedback;
 mod mail_domains;
@@ -59,6 +60,7 @@ mod writing_turns;
 use crate::telemetry::{TelemetryCount, count_telemetry, get_telemetry, set_telemetry};
 use correspondence::*;
 use crawling::*;
+use drafts::Saving;
 use first_emails::*;
 use follow_ups::*;
 use mailboxes::*;
@@ -122,6 +124,7 @@ pub struct Context {
     pub generator: Handle<i64>,
     pub turns: model::background::Turns,
     pub writings: writing_turns::Writings,
+    pub saves: drafts::Saves,
     pub mail_domains: MailDomains,
     pub cloud_backup: backup::cloud::CloudBackup,
     pub tracking: tracking::Tracker,
@@ -173,6 +176,7 @@ impl Context {
             generator: Default::default(),
             turns: Default::default(),
             writings: Default::default(),
+            saves: Default::default(),
         }
     }
 
@@ -212,7 +216,7 @@ pub enum Caller {
     Agent,
 }
 
-#[derive(Debug, Serialize, TS)]
+#[derive(Debug, PartialEq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     /// The caller sent something the operation does not accept; a bug in the caller.
@@ -221,6 +225,8 @@ pub enum ErrorCode {
     NotFound,
     /// What the user filled in cannot be saved; the message says what to change.
     Invalid,
+    /// The text being saved changed elsewhere since it was read, and was left as it is now.
+    Changed,
     /// A service outside the app, such as a mail server, did not do what was asked; the message
     /// says why and what to do.
     External,
@@ -885,7 +891,7 @@ operations! {
         /// 向任务草稿添加指定材料，返回是否添加成功。
         "attachTaskMaterial" [none] => attach_task_material(TaskMaterial) -> bool;
         /// 保存任务中指定邮件的草稿。
-        "saveTaskDraft" [none] => save_task_draft(task::DraftEdit) -> ();
+        "saveTaskDraft" [none] => save_task_draft(Saving<task::DraftEdit, email::StoredLetter>) -> ();
         /// 检查给定任务草稿，返回需要处理的问题。
         "checkTaskDraft" [none] => check_task_draft(task::DraftEdit) -> Vec<check::Problem>;
         /// 根据给定任务草稿使用模型生成邮件。
@@ -984,7 +990,7 @@ operations! {
         /// 读取指定 id 的导师完整资料。
         "getMentor" [none] => get_mentor(MentorId) -> mentor::MentorDetail;
         /// 保存指定导师的备注，返回存下的备注；只有空白时清空备注，返回 null。
-        "setMentorNote" [none] => set_mentor_note(MentorNote) -> Option<String>;
+        "setMentorNote" [none] => set_mentor_note(Saving<MentorNote, Option<String>>) -> Option<String>;
         /// 添加一位导师，返回新导师的 id。
         "addMentor" [none] => add_mentor(mentor::MentorForm) -> MentorId;
         /// 更新指定导师的资料。before 是编辑前 getMentor 读到的 name、aliases、emails、
@@ -1116,7 +1122,7 @@ operations! {
         "createFollowUpDraft" [none] => create_follow_up_draft(MentorId)
             -> email::follow_up::FollowUpDraft;
         /// 保存指定导师的追问草稿。
-        "saveFollowUpDraft" [none] => save_follow_up_draft(FollowUpEdit)
+        "saveFollowUpDraft" [none] => save_follow_up_draft(Saving<FollowUpEdit, email::StoredLetter>)
             -> Option<email::follow_up::FollowUpDraft>;
         /// 丢弃指定 id 的追问草稿。
         "discardFollowUpDraft" [none] => discard_follow_up_draft(EmailId) -> ();
@@ -1134,7 +1140,7 @@ operations! {
         "getReplyTarget" [none] => get_reply_target(ReplyTargetQuery) -> Option<email::ReplyTarget>;
         /// 保存导师回复草稿，空内容且无附件时删除已有草稿。
         "saveReplyDraft" [confirm_if "空保存会删除已有回复草稿时"] =>
-            save_reply_draft(ReplyDraftEdit) -> Option<email::ReplyDraft>;
+            save_reply_draft(Saving<ReplyDraftEdit, email::StoredLetter>) -> Option<email::ReplyDraft>;
         /// 检查给定回复草稿，返回需要处理的问题。
         "checkReplyDraft" [none] => check_reply_draft(ReplyDraftEdit) -> Vec<check::Problem>;
         /// 批准指定导师的回复草稿并安排发送。
@@ -1149,7 +1155,7 @@ operations! {
         "getFirstDraft" [none] => get_first_draft(MentorId) -> Option<email::FirstDraft>;
         /// 保存导师首封草稿，主题和正文均为空时删除已有草稿。
         "saveFirstDraft" [confirm_if "空保存会删除已有首封草稿时"] =>
-            save_first_draft(FirstDraftEdit) -> Option<email::FirstDraft>;
+            save_first_draft(Saving<FirstDraftEdit, email::StoredLetter>) -> Option<email::FirstDraft>;
         /// 检查给定首封草稿，返回需要处理的问题。
         "checkFirstDraft" [none] => check_first_draft(FirstDraftEdit) -> Vec<check::Problem>;
         /// 根据给定草稿使用模型撰写首封邮件。

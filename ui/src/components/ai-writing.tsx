@@ -319,10 +319,27 @@ export function FactCheckStatus({
   );
 }
 
+function difference(before: Letter, after: Letter) {
+  return {
+    subject: changes(before.subject, after.subject),
+    body: changes(letterText(before.bodyMd), letterText(after.bodyMd)),
+  };
+}
+
+/** How one letter differs from another. */
+export function Difference({ before, after }: { before: Letter; after: Letter }) {
+  const { subject, body } = difference(before, after);
+  return (
+    <>
+      <Changes parts={subject} className="font-medium" />
+      <Changes parts={body} />
+    </>
+  );
+}
+
 /** What replacing the letter with the one AI wrote would change. */
 export function Rewrite({ before, after }: { before: Letter; after: Letter }) {
-  const subject = changes(before.subject, after.subject);
-  const body = changes(letterText(before.bodyMd), letterText(after.bodyMd));
+  const { subject, body } = difference(before, after);
   const facts = [...subject, ...body].some((c) => c.fact);
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-muted px-4 py-3">
@@ -330,8 +347,7 @@ export function Rewrite({ before, after }: { before: Letter; after: Letter }) {
         <AiIcon />
         AI 改写的结果
       </p>
-      <Changes parts={subject} className="font-medium" />
-      <Changes parts={body} />
+      <Difference before={before} after={after} />
       {facts && (
         <p className="flex items-start gap-2 text-sm text-warning">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />

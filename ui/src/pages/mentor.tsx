@@ -8,6 +8,9 @@ import { callQuery } from "@/api/query";
 import type { MentorDetail } from "@/api/types";
 import { useAutosave, waitForSaves } from "@/autosave";
 import { useChangedElsewhere } from "@/changed-elsewhere";
+import { Changes } from "@/components/changes";
+import { SaveConflict, SaveFailed } from "@/components/autosave";
+import { changes } from "@/diff";
 import { Confirm } from "@/components/batch-bar";
 import { FailureNote } from "@/components/failure";
 import { Correspondence } from "@/components/correspondence";
@@ -535,16 +538,22 @@ function Points({ title, items, marker = "" }: { title: string; items: string[];
 }
 
 function Note({ id }: { id: number }) {
-  const note = useQuery({
+  const { data: note, isFetching: reading } = useQuery({
     queryKey: ["getMentor", id],
     queryFn: () => call("getMentor", { id }),
     select: (m) => m.note,
-  }).data;
-  const { save, last } = useAutosave<string, string | null, MentorDetail>({
+  });
+  const { save, last, conflict, error, retry, keep, drop } = useAutosave<
+    string,
+    string | null,
+    MentorDetail,
+    string | null
+  >({
     mutationKey: ["setMentorNote", id],
-    persist: (text) => call("setMentorNote", { id, note: text }),
+    persist: (text, before) => call("setMentorNote", { id, note: text, before }),
     queryKey: ["getMentor", id],
     store: (m, stored) => m && { ...m, note: stored },
+    over: { stored: (m) => m?.note ?? null, edited: (text) => text },
   });
   const [text, setText] = useState(() => (last && last.status !== "success" ? (last.variables ?? "") : (note ?? "")));
   // Written elsewhere, such as by an Agent or an import: shown as it is now.
@@ -552,8 +561,21 @@ function Note({ id }: { id: number }) {
   if (changed !== undefined) setText(changed ?? "");
   return (
     <>
+      {conflict && (
+        <SaveConflict
+          what="备注"
+          onKeep={keep}
+          onTake={() => {
+            drop();
+            setText(note ?? "");
+          }}
+        >
+          {!reading && <Changes parts={changes(text, note ?? "")} />}
+        </SaveConflict>
+      )}
       <Textarea
         value={text}
+        readOnly={conflict}
         onChange={(e) => {
           setText(e.target.value);
           save.mutate(e.target.value);
@@ -561,9 +583,7 @@ function Note({ id }: { id: number }) {
         aria-label="备注"
         placeholder="仅自己可见"
       />
-      {last?.status === "error" && (
-        <FailureNote className="mt-1.5 text-destructive" lead="备注未能保存：" failure={failureOf(last.error)} />
-      )}
+      {error && <SaveFailed className="mt-1.5" what="备注" error={error} onRetry={retry} />}
     </>
   );
 }
