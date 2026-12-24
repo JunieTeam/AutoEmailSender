@@ -8,7 +8,9 @@ type Position = {
   count: number;
   /** The entry kept at the top of the view, until the user scrolls. */
   held: Element | undefined;
-  /** Where the thread was last seen scrolled to, and whether its end was in view. */
+  /** What the user scrolled to the bottom of the view, how far down the thread; kept there then. */
+  bottom: number;
+  /** Where the thread was last left scrolled to, and whether its end was in view. */
   top: number;
   atEnd: boolean;
 };
@@ -42,7 +44,7 @@ export function useThreadScroll({
     if (was) was.count = count;
     if (was && !(added && (mine || was.atEnd))) return;
     const held = view.children[added ? count - 1 : opening];
-    position.current = { thread, count, held, top: view.scrollTop, atEnd: false };
+    position.current = { thread, count, held, bottom: 0, top: view.scrollTop, atEnd: false };
     if (held) scroll(view, position.current, topOf(view, held));
   }, [thread, count, opening, mine]);
 
@@ -53,8 +55,7 @@ export function useThreadScroll({
     let height = view.clientHeight;
     const resized = new ResizeObserver(() => {
       const p = position.current;
-      // From where it was seen last: the browser has cut it to its new end by now.
-      if (p) scroll(view, p, p.held ? topOf(view, p.held) : p.top + height - view.clientHeight);
+      if (p) scroll(view, p, p.held ? topOf(view, p.held) : p.bottom - view.clientHeight);
       height = view.clientHeight;
     });
     resized.observe(view);
@@ -64,7 +65,8 @@ export function useThreadScroll({
       // has cut it.
       if (!p || view.clientHeight !== height || Math.abs(view.scrollTop - p.top) < 1) return;
       p.held = undefined;
-      seen(view, p);
+      p.bottom = view.scrollTop + view.clientHeight;
+      left(view, p);
     };
     view.addEventListener("scroll", scrolled, { passive: true });
     return () => {
@@ -82,10 +84,10 @@ function topOf(view: HTMLElement, entry: Element) {
 
 function scroll(view: HTMLElement, position: Position, top: number) {
   view.scrollTop = top;
-  seen(view, position);
+  left(view, position);
 }
 
-function seen(view: HTMLElement, position: Position) {
+function left(view: HTMLElement, position: Position) {
   position.top = view.scrollTop;
   position.atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 8;
 }
