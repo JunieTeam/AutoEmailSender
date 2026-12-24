@@ -9,6 +9,9 @@ on:
     branches: [master]
     paths: ["**", "!docs/**", "!site/**", "!*.md", "CHANGELOG.md", "!LICENSE", "!.github/FUNDING.yml"]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -20,6 +23,8 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # Twice what it takes from an empty cache: a hung test would otherwise hold the machine for six hours.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       # Each test creates its own SQLite database in a temporary directory; on the Windows
