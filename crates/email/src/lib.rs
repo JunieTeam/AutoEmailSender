@@ -930,6 +930,8 @@ pub enum SentCopy {
     Confirmed,
     /// One with the official server, which the copy proves sent it before its result came.
     FromCloud(Handed),
+    /// One still waiting that never went from this data, by its id, for `went_elsewhere` to settle.
+    Elsewhere(i64),
 }
 
 /// Looks up the email the app sent with this Message-ID, or whose copy had it, and marks it sent if
@@ -941,14 +943,17 @@ pub async fn sent_copy(
     at: i64,
     now: i64,
 ) -> Result<SentCopy, sqlx::Error> {
-    let found = sqlx::query_scalar!(
-        r#"SELECT id AS "id!" FROM email WHERE message_id = ?1 OR copy_message_id = ?1"#,
+    let found = sqlx::query!(
+        r#"SELECT id AS "id!",
+             (state IN ('approved', 'failed') AND sent_at IS NULL) AS "waiting!: bool"
+           FROM email WHERE message_id = ?1 OR copy_message_id = ?1"#,
         message_id
     )
     .fetch_optional(&mut *conn)
     .await?;
     match found {
-        Some(id) => copied(conn, id, message_id, recipients, at, now).await,
+        Some(r) if r.waiting => Ok(SentCopy::Elsewhere(r.id)),
+        Some(r) => copied(conn, r.id, message_id, recipients, at, now).await,
         None => Ok(SentCopy::Foreign),
     }
 }
@@ -1076,26 +1081,37 @@ pub async fn copied(
     })
 }
 
-/// Marks a letter still waiting here as sent, as its copy in `mailbox` shows it went out without
-/// being handed over from this data; the mentor it was to, or None when it went or changed meanwhile.
+/// Marks a letter still waiting here as sent, as its copy in `mailbox` shows it went out to the
+/// mentor without being handed over from this data; the mentor, or None when it went to somebody
+/// else, or went or changed meanwhile.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what the copy tells, written in one update"
+)]
 pub async fn went_elsewhere(
     conn: &mut SqliteConnection,
     id: i64,
-    copy: &Copy<'_>,
+    from_address: &str,
+    recipients: &[String],
     message_id: &str,
     mailbox: i64,
+    at: i64,
     now: i64,
 ) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"UPDATE email SET state = 'sent', planned_at = coalesce(planned_at, ?1),
-             latest_at = NULL, error = NULL, mailbox_id = ?2, from_address = ?3, to_address = ?4,
-             message_id = ?5, sent_at = ?1, updated_at = ?6
+             latest_at = NULL, error = NULL, mailbox_id = ?2, from_address = ?3,
+             to_address = own.address, message_id = ?5, sent_at = ?1, updated_at = ?6
+           FROM (SELECT address FROM mentor_email
+             WHERE mentor_id = (SELECT mentor_id FROM email WHERE id = ?7)
+               AND address IN (SELECT value FROM json_each(?4))
+             ORDER BY position LIMIT 1) own
            WHERE id = ?7 AND state IN ('approved', 'failed') AND sent_at IS NULL
            RETURNING mentor_id"#,
-        copy.at,
+        at,
         mailbox,
-        copy.from_address,
-        copy.recipient,
+        from_address,
+        Json(recipients),
         message_id,
         now,
         id,

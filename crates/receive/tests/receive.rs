@@ -1013,18 +1013,33 @@ async fn a_letter_still_waiting_that_went_from_elsewhere_does_not_go_again(db: S
     let wang = waiting("王伟", "wang@thu.edu.cn", "failed").await;
     let zhang = waiting("张华", "zhang@fudan.edu.cn", "approved").await;
     let zhao = waiting("赵静", "zhao@sjtu.edu.cn", "approved").await;
+    // Given its Message-ID as it was handed to the official server and taken back.
+    let sun = waiting("孙丽", "sun@ustc.edu.cn", "failed").await;
+    sqlx::query(
+        "UPDATE email SET message_id = '<sun@example.com>', body_md = '改过', text = '改过' WHERE mentor_id = ?",
+    )
+    .bind(sun)
+    .execute(&db)
+    .await
+    .unwrap();
     round(&db, &net, T - 2 * DAY).await;
     let kept = |to: &str, at: i64, text: &str| {
+        let id = if to == "sun@ustc.edu.cn" {
+            "sun@example.com"
+        } else {
+            to
+        };
         store.deliver(
             SENT,
             at,
             &format!(
-                "From: me@example.com\nTo: {to}\nSubject: 申请读博\nMessage-ID: <{to}>\n\n{text}"
+                "From: me@example.com\nTo: {to}\nSubject: 申请读博\nMessage-ID: <{id}>\n\n{text}"
             ),
         );
     };
     kept("li@pku.edu.cn", T - MINUTE, "老师您好");
     kept("wang@thu.edu.cn", T - MINUTE, "老师您好");
+    kept("sun@ustc.edu.cn", T - MINUTE, "老师您好");
     // Another letter, and one from before this was approved.
     kept(
         "zhang@fudan.edu.cn",
@@ -1034,7 +1049,7 @@ async fn a_letter_still_waiting_that_went_from_elsewhere_does_not_go_again(db: S
     kept("zhao@sjtu.edu.cn", T - DAY - MINUTE, "老师您好");
     round(&db, &net, T).await;
 
-    for mentor in [li, wang] {
+    for mentor in [li, wang, sun] {
         assert!(matches!(
             email::list(&db, mentor).await.unwrap()[0].delivery,
             Delivery::Sent { .. }

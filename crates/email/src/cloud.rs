@@ -263,8 +263,9 @@ pub async fn handed(
     .await
 }
 
-/// Back here, never sent: approved again, or canceled with the reason recorded meanwhile. Its
-/// cloud id is spent, and a tracking id chosen for it never went out.
+/// Back here, never sent: approved again, or canceled with the reason recorded meanwhile. One that
+/// a restored backup had there may have gone out some other way since, and fails with the reason
+/// the restore left on it. Its cloud id is spent, and a tracking id chosen for it never went out.
 pub async fn withdrawn(
     conn: &mut SqliteConnection,
     cloud_id: &str,
@@ -272,9 +273,11 @@ pub async fn withdrawn(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"UPDATE email SET
-             state = CASE WHEN cancel_reason IS NULL THEN 'approved' ELSE 'canceled' END,
+             state = CASE WHEN cancel_reason IS NOT NULL THEN 'canceled'
+               WHEN error IS NOT NULL THEN 'failed' ELSE 'approved' END,
              planned_at = CASE WHEN cancel_reason IS NULL THEN planned_at END,
-             latest_at = CASE WHEN cancel_reason IS NULL THEN latest_at END,
+             latest_at = CASE WHEN coalesce(cancel_reason, error) IS NULL THEN latest_at END,
+             error = CASE WHEN cancel_reason IS NULL THEN error END,
              cloud_id = NULL, cloud_account = NULL, cloud_account_id = NULL, cloud_at = NULL,
              cloud_uploading = 0, sent_at = NULL, updated_at = ?1
            WHERE cloud_id = ?2"#,

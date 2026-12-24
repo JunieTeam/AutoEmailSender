@@ -700,13 +700,24 @@ async fn after_a_restore_the_server_gives_back_what_the_backup_does_not_know_of(
     .execute(&setup.ctx.db)
     .await
     .unwrap();
-    sqlx::query("UPDATE profile SET cloud_reclaim = 1")
-        .execute(&setup.ctx.db)
+    let waiting = |setup: &Setup| setup.server().emails.keys().cloned().collect::<Vec<_>>();
+    let made_as = async |account: &str| {
+        sqlx::query("UPDATE profile SET cloud_reclaim = ?")
+            .bind(account)
+            .execute(&setup.ctx.db)
+            .await
+            .unwrap();
+    };
+    // Logged in to another account than the backup was made in: its emails are another matter.
+    made_as("other@example.com").await;
+    setup.sync().await;
+    assert_eq!(waiting(&setup).len(), 2);
+    let account: String = sqlx::query_scalar("SELECT email FROM account")
+        .fetch_one(&setup.ctx.db)
         .await
         .unwrap();
-
+    made_as(&account).await;
     setup.sync().await;
-    let waiting = |setup: &Setup| setup.server().emails.keys().cloned().collect::<Vec<_>>();
     assert_eq!(waiting(&setup), [setup.cloud_id(before).await]);
 
     // Once: what is handed over later, here or on another computer, stays.

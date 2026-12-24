@@ -200,7 +200,8 @@ async fn round_trip_strips_private_data_and_installs_on_start(db: SqlitePool) {
 async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     fixture(&db, dir.path()).await;
-    // Letter 1 is approved and letter 2 a draft, both outside a task.
+    // Letter 1 is approved and letter 2 a draft, both outside a task, as is the last, whose upload
+    // to the official server the backup cut in on.
     sqlx::raw_sql(
         r#"INSERT INTO task (id, name, kind, writer, schedule, state, created_at)
         VALUES (1, '等着发的', 'first', 'ai', 'now', 'active', 0),
@@ -209,7 +210,14 @@ async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePoo
         INSERT INTO email (mentor_id, task_id, kind, state, planned_at, subject, body_md, html, text,
             created_at, updated_at)
         VALUES (1, 1, 'first', 'approved', 1000, '申请', '您好', '<p>您好</p>', '您好', 0, 5),
-            (1, 2, 'first', 'review', NULL, '申请', '您好', NULL, NULL, 0, 5);"#,
+            (1, 2, 'first', 'review', NULL, '申请', '您好', NULL, NULL, 0, 5);
+        INSERT INTO mentor (id, name, created_at, updated_at) VALUES (9, '李娜', 0, 0);
+        INSERT INTO email (mentor_id, kind, state, planned_at, latest_at, cloud_id, cloud_account,
+            cloud_account_id, cloud_at, cloud_uploading, mailbox_id, message_id, from_address,
+            to_address, subject, body_md, html, text, created_at, updated_at)
+        SELECT 9, 'first', 'cloud', 1000, 2000, 'c1', 'me@example.com', 1, 1000, 1, id, '<c1@me>',
+            address, 'li@pku.edu.cn', '申请', '您好', '<p>您好</p>', '您好', 0, 5
+        FROM mailbox LIMIT 1;"#,
     )
     .execute(&db)
     .await
@@ -246,10 +254,22 @@ async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePoo
         [
             ("review".into(), None, 0),
             ("approved".into(), None, 5),
-            ("review".into(), None, 5)
+            ("review".into(), None, 5),
+            ("cloud".into(), letters[0].1.clone(), 5)
         ]
     );
-    assert!(profile::cloud_reclaim(&ctx.db).await.unwrap());
+    // Given back, it may have gone out some other way since, like the others.
+    let mut conn = ctx.db.acquire().await.unwrap();
+    email::cloud::withdrawn(&mut conn, "c1", NOW).await.unwrap();
+    let back: (String, Option<String>) =
+        sqlx::query_as("SELECT state, error ->> 'message' FROM email WHERE mentor_id = 9")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    assert_eq!(back, ("failed".into(), letters[0].1.clone()));
+    // With no account in the backup, the first one logged in to is asked.
+    let whose = |account| profile::cloud_reclaim(&ctx.db, account);
+    assert!(whose("any@example.com").await.unwrap());
 }
 
 fn manifest() -> serde_json::Value {

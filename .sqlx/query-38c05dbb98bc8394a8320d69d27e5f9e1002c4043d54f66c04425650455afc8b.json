@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE email SET state = 'sent', planned_at = coalesce(planned_at, ?1),\n             latest_at = NULL, error = NULL, mailbox_id = ?2, from_address = ?3,\n             to_address = own.address, message_id = ?5, sent_at = ?1, updated_at = ?6\n           FROM (SELECT address FROM mentor_email\n             WHERE mentor_id = (SELECT mentor_id FROM email WHERE id = ?7)\n               AND address IN (SELECT value FROM json_each(?4))\n             ORDER BY position LIMIT 1) own\n           WHERE id = ?7 AND state IN ('approved', 'failed') AND sent_at IS NULL\n           RETURNING mentor_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "mentor_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "email",
+            "name": "mentor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "38c05dbb98bc8394a8320d69d27e5f9e1002c4043d54f66c04425650455afc8b"
+}

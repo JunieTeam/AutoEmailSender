@@ -254,16 +254,20 @@ async fn hold(conn: &mut SqliteConnection, exported_at: i64) -> Result<()> {
     ))))
     .execute(&mut *conn)
     .await?;
+    // The official server sends what it still has once, as was agreed. What it no longer has comes
+    // back with this reason, like the others.
     sqlx::query(
-        r#"UPDATE email SET state = 'failed', latest_at = NULL, error = ?
-        WHERE state = 'approved' AND task_id IS NULL"#,
+        r#"UPDATE email SET error = ?,
+            state = CASE state WHEN 'approved' THEN 'failed' ELSE state END,
+            latest_at = CASE state WHEN 'approved' THEN NULL ELSE latest_at END
+        WHERE state IN ('approved', 'cloud') AND task_id IS NULL"#,
     )
     .bind(Json(Failure::new(format!(
         "{backup}，之后可能已经发出。请到邮箱的“已发送”里核对，没发出的再重试。"
     ))))
     .execute(&mut *conn)
     .await?;
-    sqlx::query("UPDATE profile SET cloud_reclaim = 1")
+    sqlx::query("UPDATE profile SET cloud_reclaim = coalesce((SELECT email FROM account), '')")
         .execute(conn)
         .await?;
     Ok(())

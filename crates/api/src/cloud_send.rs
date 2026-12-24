@@ -96,7 +96,7 @@ pub async fn sync(ctx: &Context, now: i64) -> Result<(), account::Error> {
 async fn exchange(ctx: &Context, login: &account::Login, now: i64) -> Result<(), account::Error> {
     let db = &ctx.db;
     let account = &login.email;
-    if profile::cloud_reclaim(db).await? {
+    if profile::cloud_reclaim(db, account).await? {
         reclaim(ctx, login).await?;
     }
     settle_left(ctx, login, now).await?;

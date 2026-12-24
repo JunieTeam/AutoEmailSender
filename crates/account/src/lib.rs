@@ -620,6 +620,7 @@ fn without_terms(method: &Method, path: &str) -> bool {
         Method::POST => {
             path == path::ACCOUNT_TERMS
                 || path == path::LOGOUT
+                || path == cloud_send::RECLAIM
                 || path == cloud_send::RESULTS
                 || path == cloud_send::RESULTS_ACK
         }

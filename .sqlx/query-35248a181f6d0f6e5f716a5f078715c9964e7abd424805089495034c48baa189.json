@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cloud_reclaim IS NOT NULL AND cloud_reclaim IN (?, '') AS \"reclaim!: bool\"\n        FROM profile",
+  "describe": {
+    "columns": [
+      {
+        "name": "reclaim!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "35248a181f6d0f6e5f716a5f078715c9964e7abd424805089495034c48baa189"
+}

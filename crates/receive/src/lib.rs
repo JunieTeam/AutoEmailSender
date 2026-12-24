@@ -507,6 +507,10 @@ impl Session<'_> {
                 let found =
                     email::sent_copy(&mut tx, id, &headers.recipients, sent_at, self.now).await?;
                 from_cloud(&mut tx, &found).await?;
+                if let SentCopy::Elsewhere(email) = found {
+                    self.gone_elsewhere(&mut tx, email, from, headers, id, sent_at)
+                        .await?;
+                }
                 tx.commit().await?;
                 if !matches!(found, SentCopy::Foreign) {
                     return Ok(Plan::Skip);
@@ -620,15 +624,11 @@ impl Session<'_> {
         let mut conn = self.durable().await?;
         let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
         if !c.handed {
-            let mentor =
-                email::went_elsewhere(&mut tx, c.id, &copy, message_id, self.mailbox_id, self.now)
-                    .await?;
-            if let Some(mentor) = mentor {
-                mentor::assign_mailbox(&mut tx, mentor, self.mailbox_id).await?;
-                tracing::info!(email = c.id, "a letter still waiting had gone out");
-            }
+            let gone = self
+                .gone_elsewhere(&mut tx, c.id, from_address, headers, message_id, sent_at)
+                .await?;
             tx.commit().await?;
-            return Ok(mentor.is_some());
+            return Ok(gone);
         }
         let found = email::copied(
             &mut tx,
@@ -642,6 +642,36 @@ impl Session<'_> {
         from_cloud(&mut tx, &found).await?;
         tx.commit().await?;
         Ok(!matches!(found, SentCopy::Foreign))
+    }
+
+    /// Settles a letter still waiting here whose copy in this mailbox shows it went out some other
+    /// way: since the backup this data was restored from, from another computer, or by hand. False
+    /// when it went to somebody else.
+    async fn gone_elsewhere(
+        &self,
+        conn: &mut sqlx::SqliteConnection,
+        email: i64,
+        from: &str,
+        copy: &mail::Headers,
+        message_id: &str,
+        at: i64,
+    ) -> Result<bool, Error> {
+        let mentor = email::went_elsewhere(
+            conn,
+            email,
+            from,
+            &copy.recipients,
+            message_id,
+            self.mailbox_id,
+            at,
+            self.now,
+        )
+        .await?;
+        if let Some(mentor) = mentor {
+            mentor::assign_mailbox(conn, mentor, self.mailbox_id).await?;
+            tracing::info!(email, "a letter still waiting had gone out");
+        }
+        Ok(mentor.is_some())
     }
 
     async fn store(

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE email SET\n             state = CASE WHEN cancel_reason IS NOT NULL THEN 'canceled'\n               WHEN error IS NOT NULL THEN 'failed' ELSE 'approved' END,\n             planned_at = CASE WHEN cancel_reason IS NULL THEN planned_at END,\n             latest_at = CASE WHEN coalesce(cancel_reason, error) IS NULL THEN latest_at END,\n             error = CASE WHEN cancel_reason IS NULL THEN error END,\n             cloud_id = NULL, cloud_account = NULL, cloud_account_id = NULL, cloud_at = NULL,\n             cloud_uploading = 0, sent_at = NULL, updated_at = ?1\n           WHERE cloud_id = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9170a3d5c6167b1e14f0908ea963653049eb659f07c16b916785dde7aebeed2a"
+}
