@@ -260,13 +260,14 @@ async fn what_waited_to_go_out_does_not_go_by_itself_once_restored(db: SqlitePoo
     );
     // Given back, it may have gone out some other way since, like the others.
     let mut conn = ctx.db.acquire().await.unwrap();
-    email::cloud::withdrawn(&mut conn, "c1", NOW).await.unwrap();
-    let back: (String, Option<String>) =
-        sqlx::query_as("SELECT state, error ->> 'message' FROM email WHERE mentor_id = 9")
-            .fetch_one(&mut *conn)
-            .await
-            .unwrap();
-    assert_eq!(back, ("failed".into(), letters[0].1.clone()));
+    email::cloud::withdrawn(&mut conn, "c1").await.unwrap();
+    let back: (String, Option<String>, i64) = sqlx::query_as(
+        "SELECT state, error ->> 'message', updated_at FROM email WHERE mentor_id = 9",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(back, ("failed".into(), letters[0].1.clone(), 5));
     // With no account in the backup, the first one logged in to is asked.
     let whose = |account| profile::cloud_reclaim(&ctx.db, account);
     assert!(whose("any@example.com").await.unwrap());

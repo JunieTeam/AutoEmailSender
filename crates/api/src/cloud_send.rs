@@ -359,7 +359,7 @@ async fn note_back(
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
     same_login(&mut tx, login).await?;
     match answer {
-        Withdrawal::Withdrawn => email::cloud::withdrawn(&mut tx, cloud_id, now).await?,
+        Withdrawal::Withdrawn => email::cloud::withdrawn(&mut tx, cloud_id).await?,
         Withdrawal::Unknown => {
             let handed = email::cloud::unknown(&mut tx, cloud_id, now).await?;
             contact_from(&mut tx, handed).await?;
@@ -876,7 +876,7 @@ pub async fn hand_off(ctx: &Context, input: HandOff, now: i64) -> Result<HandedO
     // They no longer go from here; any left uploading are withdrawn by the sync right after.
     ctx.sender.wake();
     ctx.cloud_send.wake();
-    let uploaded = upload(ctx, &login, &on_server, &mailboxes, handed, now).await;
+    let uploaded = upload(ctx, &login, &on_server, &mailboxes, handed).await;
     // Those left here may be due, however it ended.
     ctx.sender.wake();
     uploaded
@@ -890,7 +890,6 @@ async fn upload(
     on_server: &Mailboxes,
     mailboxes: &[(i64, mailbox::cloud::ForCloud)],
     mut handed: Vec<(i64, String, i64)>,
-    now: i64,
 ) -> Result<HandedOff, CallError> {
     let mut result = HandedOff::default();
     for (id, copy) in mailboxes {
@@ -905,7 +904,7 @@ async fn upload(
         };
         let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
         for (_, cloud_id, _) in handed.iter().filter(|(_, _, m)| m == id) {
-            email::cloud::withdrawn(&mut tx, cloud_id, now).await?;
+            email::cloud::withdrawn(&mut tx, cloud_id).await?;
         }
         tx.commit().await?;
         handed.retain(|(_, _, m)| m != id);
@@ -919,7 +918,7 @@ async fn upload(
         match upload_email(ctx, login, &cloud_id).await? {
             Ok(()) => result.handed.push(id),
             Err(reason) => {
-                email::cloud::withdrawn(&mut *ctx.db.acquire().await?, &cloud_id, now).await?;
+                email::cloud::withdrawn(&mut *ctx.db.acquire().await?, &cloud_id).await?;
                 result.kept.push(Kept { id, reason });
             }
         }

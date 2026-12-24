@@ -266,11 +266,8 @@ pub async fn handed(
 /// Back here, never sent: approved again, or canceled with the reason recorded meanwhile. One that
 /// a restored backup had there may have gone out some other way since, and fails with the reason
 /// the restore left on it. Its cloud id is spent, and a tracking id chosen for it never went out.
-pub async fn withdrawn(
-    conn: &mut SqliteConnection,
-    cloud_id: &str,
-    now: i64,
-) -> Result<(), sqlx::Error> {
+/// It is as it was approved, and since then: `copy_candidates` tells by that a copy of it.
+pub async fn withdrawn(conn: &mut SqliteConnection, cloud_id: &str) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"UPDATE email SET
              state = CASE WHEN cancel_reason IS NOT NULL THEN 'canceled'
@@ -279,9 +276,8 @@ pub async fn withdrawn(
              latest_at = CASE WHEN coalesce(cancel_reason, error) IS NULL THEN latest_at END,
              error = CASE WHEN cancel_reason IS NULL THEN error END,
              cloud_id = NULL, cloud_account = NULL, cloud_account_id = NULL, cloud_at = NULL,
-             cloud_uploading = 0, sent_at = NULL, updated_at = ?1
-           WHERE cloud_id = ?2"#,
-        now,
+             cloud_uploading = 0, sent_at = NULL
+           WHERE cloud_id = ?"#,
         cloud_id,
     )
     .execute(conn)
@@ -352,7 +348,7 @@ pub async fn finished(
 ) -> Result<Option<Handed>, sqlx::Error> {
     let (at, error) = match outcome {
         Outcome::Returned { .. } => {
-            withdrawn(conn, cloud_id, now).await?;
+            withdrawn(conn, cloud_id).await?;
             return Ok(None);
         }
         Outcome::Sent { at } => (*at, None),
