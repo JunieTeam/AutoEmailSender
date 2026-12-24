@@ -1252,6 +1252,8 @@ export type Range = "week" | "month" | "quarter" | "all";
 
 export type ReceiveStatus = { receivedAt: number | null, };
 
+export type RecognizedMailbox = { "kind": "provider", id: string, } | { "kind": "servers", smtp: Server, imap: Server, };
+
 export type Redeemed = { days: number, plusUntil: number, };
 
 export type RelayStatus = { "kind": "off" } | { "kind": "connecting" } | { "kind": "online" } | { "kind": "failed", reason: string, };
@@ -1752,6 +1754,7 @@ export interface Operations {
   moveTag: { input: TagMove; output: null };
   deleteTag: { input: TagId; output: null };
   listProviders: { input: Nothing; output: Array<Provider> };
+  recognizeMailbox: { input: MailAddress; output: RecognizedMailbox | null };
   listMailboxes: { input: Nothing; output: Array<Mailbox> };
   getRotation: { input: Nothing; output: Rotation };
   setRotation: { input: Rotation; output: null };

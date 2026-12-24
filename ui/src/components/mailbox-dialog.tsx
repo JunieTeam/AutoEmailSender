@@ -1,10 +1,10 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, type UseMutationResult, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { call, failureOf } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { FailureNote } from "@/components/failure";
-import type { Mailbox, MailboxTest, NewMailbox, Provider, Security, Server } from "@/api/types";
+import type { Mailbox, MailboxTest, NewMailbox, Provider, RecognizedMailbox, Security, Server } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { formClose, Field, TestResult } from "@/components/form";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -53,14 +53,16 @@ function formOf(m: Mailbox): NewMailbox {
   };
 }
 
-/** The provider that serves the address's domain, full-width as Chinese input methods type it or not. */
-function byDomain(providers: Provider[], typed: string): Provider | undefined {
+/** The domain of an address, full-width as Chinese input methods type it or not; none before its "@". */
+function domainOf(typed: string): string | undefined {
   const address = typed.normalize("NFKC");
-  const domain = address
-    .slice(address.lastIndexOf("@") + 1)
-    .trim()
-    .toLowerCase();
-  return address.includes("@") ? providers.find((p) => p.domains.includes(domain)) : undefined;
+  const at = address.lastIndexOf("@");
+  return at === -1
+    ? undefined
+    : address
+        .slice(at + 1)
+        .trim()
+        .toLowerCase();
 }
 
 /** Switches the form to a provider, with its servers. */
@@ -71,8 +73,8 @@ function withProvider(form: NewMailbox, p: Provider): NewMailbox {
 }
 
 /**
- * Adding or editing a mailbox (docs/ui.md#设置). The provider follows the address; addresses no
- * provider serves pick a hosted one or fill in the servers. Mounted while open.
+ * Adding or editing a mailbox (docs/ui.md#设置). The provider follows the address; that of a school or
+ * company is recognized by its domain, or else picked, or its servers filled in. Mounted while open.
  */
 export function MailboxDialog(props: DialogProps) {
   const profile = useQuery({
@@ -98,6 +100,12 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
   const [serversOpen, setServersOpen] = useState(initial.provider === CUSTOM);
   const save = useMutation({
     mutationFn: (f: NewMailbox) => (mailbox ? call("updateMailbox", { ...f, id: mailbox.id }) : call("addMailbox", f)),
+  });
+  // For a domain in the variables; what it finds goes in the form, and out again with the domain.
+  const recognition = useMutation({
+    mutationFn: (domain: string) => call("recognizeMailbox", { address: `@${domain}` }),
+    onSuccess: (found, domain) =>
+      setForm((f) => (found && f.provider === "" && domainOf(f.address) === domain ? recognized(f, found) : f)),
   });
   const sending = useMutation({ mutationFn: (t: MailboxTest) => call("testSending", t) });
   const receiving = useMutation({ mutationFn: (t: MailboxTest) => call("testReceiving", t) });
@@ -129,16 +137,29 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
     receiving.reset();
   }
 
+  function recognized(f: NewMailbox, found: RecognizedMailbox): NewMailbox {
+    if (found.kind === "servers") return { ...f, provider: CUSTOM, smtp: found.smtp, imap: found.imap };
+    const hosting = providers.find((p) => p.id === found.id);
+    return hosting ? withProvider(f, hosting) : f;
+  }
+
   function editAddress(address: string) {
-    const found = byDomain(providers, address);
+    const domain = domainOf(address);
+    const found = providers.find((p) => domain !== undefined && p.domains.includes(domain));
     if (found) {
       edit(found.id === form.provider ? { ...form, address } : withProvider({ ...form, address }, found));
-    } else if (provider?.domains.length) {
-      // The address has left the provider that served it.
+    } else if (provider?.domains.length || (recognition.data && domain !== recognition.variables)) {
+      // The address has left the provider that served it, or the domain recognized.
       edit({ ...form, address, provider: "", ...BLANK_SERVERS });
+      recognition.reset();
     } else {
       edit({ ...form, address });
     }
+  }
+
+  function leaveAddress() {
+    const domain = domainOf(form.address);
+    if (form.provider === "" && domain?.includes(".") && domain !== recognition.variables) recognition.mutate(domain);
   }
 
   function test() {
@@ -177,11 +198,13 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
                   spellCheck={false}
                   value={form.address}
                   onChange={(e) => editAddress(e.target.value)}
+                  onBlur={leaveAddress}
                 />
               </Field>
               <ProviderField
                 form={form}
                 providers={providers}
+                recognition={recognition}
                 onChange={(p) => {
                   if (p === CUSTOM) setServersOpen(true);
                   edit(p === CUSTOM ? { ...form, provider: CUSTOM } : withProvider(form, p));
@@ -210,6 +233,11 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
                       value={form.secret}
                       onChange={(e) => edit({ ...form, secret: e.target.value })}
                     />
+                    {form.provider === CUSTOM && (
+                      <p className="mt-1.5 text-sm text-muted-foreground">
+                        一般是网页版邮箱的登录密码。学校或公司要求用客户端专用密码的，在网页版邮箱的设置里生成。
+                      </p>
+                    )}
                   </Field>
                   {setup?.kind === "password" && (
                     <div className="rounded-md bg-muted px-3.5 py-3 text-sm">
@@ -301,27 +329,29 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
   );
 }
 
-/** The recognised provider, or a choice of hosted ones and filling in the servers. */
+/** The provider serving the address, or a choice of hosted ones and filling in the servers. */
 function ProviderField({
   form,
   providers,
+  recognition,
   onChange,
 }: {
   form: NewMailbox;
   providers: Provider[];
+  recognition: UseMutationResult<RecognizedMailbox | null, Error, string>;
   onChange: (provider: Provider | typeof CUSTOM) => void;
 }) {
-  const recognised = providers.find((p) => p.id === form.provider && p.domains.length > 0);
-  if (recognised) {
+  const serving = providers.find((p) => p.id === form.provider && p.domains.length > 0);
+  if (serving) {
     return (
       <Field label="服务商" id="mailbox-provider">
         <p id="mailbox-provider" className="text-sm">
-          {recognised.name}
+          {serving.name}
         </p>
       </Field>
     );
   }
-  if (!form.address.normalize("NFKC").includes("@")) return null;
+  if (domainOf(form.address) === undefined) return null;
   const hosted = providers.filter((p) => p.domains.length === 0);
   return (
     <Field label="服务商" id="mailbox-provider">
@@ -332,13 +362,26 @@ function ProviderField({
         options={[...hosted.map((p) => [p.id, p.name] as const), [CUSTOM, "其他（自己填服务器）"] as const]}
         onChange={(id) => onChange(hosted.find((h) => h.id === id) ?? CUSTOM)}
       />
-      {form.provider === "" && (
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          未能识别这个邮箱的服务商。学校和公司的邮箱用的是腾讯、网易或阿里企业邮的，选对应的一项；都不是的选“其他”，在服务器设置里填写。
-        </p>
-      )}
+      <p className="mt-1.5 text-sm text-muted-foreground empty:hidden" aria-live="polite">
+        {providerNote(form, recognition)}
+      </p>
     </Field>
   );
+}
+
+function providerNote(
+  form: NewMailbox,
+  { isPending, data, variables }: UseMutationResult<RecognizedMailbox | null, Error, string>,
+): string | null {
+  if (form.provider === "") {
+    if (isPending) return "正在识别服务商…";
+    return data === undefined
+      ? null
+      : "未能识别这个邮箱的服务商。学校和公司的邮箱用的是腾讯、网易或阿里企业邮的，选对应的一项；都不是的选“其他”，在服务器设置里填写。";
+  }
+  if (!data || domainOf(form.address) !== variables) return null;
+  if (data.kind === "provider") return form.provider === data.id ? "按邮箱的域名识别，不对时可以改选" : null;
+  return form.provider === CUSTOM ? "已找到这个邮箱的服务器，填好密码后可以测试连接" : null;
 }
 
 const SECURITY: [Security, string][] = [

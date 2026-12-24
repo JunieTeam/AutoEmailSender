@@ -332,13 +332,13 @@ impl Imap {
 }
 
 /// A connection to the server: plain, or over the app's own TLS or the system's.
-trait Stream: AsyncRead + AsyncWrite + Unpin + Debug + Send + Sync {}
+pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Debug + Send + Sync {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Debug + Send + Sync> Stream for T {}
 
 /// Connects to a server that speaks TLS from the start. The app's own TLS leaves out key exchanges
 /// without forward secrecy, the only ones imap.139.com knows, and imap.sina.com but for one it
 /// lacks too: servers turning it down for that are reached with the system's.
-async fn encrypted(net: &Net, server: &Server) -> Result<Box<dyn Stream>, MailError> {
+pub(crate) async fn encrypted(net: &Net, server: &Server) -> Result<Box<dyn Stream>, MailError> {
     let host = &*server.host;
     let tcp = connect::connect(net, host, server.port).await?;
     match connect::encrypt(net, host, tcp).await {

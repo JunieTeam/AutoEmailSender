@@ -19,6 +19,10 @@ pub struct Provider {
     /// The address domains it serves. Empty for services that host an organisation's own domain,
     /// which the user picks by name.
     pub domains: &'static [&'static str],
+    /// Where the mail of an organisation's own domain it hosts goes: the ends of those servers'
+    /// names.
+    #[serde(skip)]
+    pub exchanges: &'static [&'static str],
     /// Its servers are in mainland China, where the official server can reach them
     /// (docs/design.md#云端定时发送).
     pub domestic: bool,
@@ -55,6 +59,35 @@ pub fn find(id: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id)
 }
 
+/// Schools with their students' mailboxes in Coremail's cloud, by the server their mail goes to, and
+/// where it is sent and read. The names of its own such a school gives out lead there too, but the
+/// certificate is not for them.
+const COREMAIL: &[(&str, &str)] = &[
+    ("mx-edu.icoremail.net", "edu.icoremail.net"),
+    ("mx-edu1.icoremail.net", "mail-edu1.icoremail.net"),
+];
+
+/// The provider hosting a domain whose mail goes to these servers.
+pub fn hosting(exchanges: &[String]) -> Option<&'static Provider> {
+    let within = |exchange: &str, end: &str| {
+        exchange
+            .strip_suffix(end)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    PROVIDERS.iter().find(|p| {
+        p.exchanges
+            .iter()
+            .any(|end| exchanges.iter().any(|e| within(e, end)))
+    })
+}
+
+pub fn coremail(exchanges: &[String]) -> Option<&'static str> {
+    COREMAIL
+        .iter()
+        .find(|(exchange, _)| exchanges.iter().any(|e| e == exchange))
+        .map(|(_, host)| *host)
+}
+
 /// Whether the official server can send from a mailbox of this provider: a domestic one, or one
 /// whose servers the user filled in, such as a school's.
 pub fn cloudable(id: &str) -> bool {
@@ -86,6 +119,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "qq",
         name: "QQ 邮箱",
         domains: &["qq.com", "foxmail.com", "vip.qq.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.qq.com", 465),
@@ -95,7 +129,7 @@ pub static PROVIDERS: &[Provider] = &[
             steps: &[
                 "在电脑上登录 QQ 邮箱网页版，打开“设置”里的“账号与安全”",
                 "在“安全设置”里开启“POP3/IMAP/SMTP/Exchange/CardDAV 服务”，并勾选“SMTP \
-                发信后保存到服务器”，否则发出的信不会出现在“已发送”里。",
+                发信后保存到服务器”，否则发出的信不会出现在“已发送”里",
                 "点“生成授权码”，按提示验证后复制授权码，填到这里",
             ],
             url: "https://mail.qq.com",
@@ -105,6 +139,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "163",
         name: "163 邮箱",
         domains: &["163.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.163.com", 465),
@@ -119,6 +154,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "126",
         name: "126 邮箱",
         domains: &["126.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.126.com", 465),
@@ -133,6 +169,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "yeah",
         name: "yeah.net 邮箱",
         domains: &["yeah.net"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.yeah.net", 465),
@@ -147,6 +184,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "sina",
         name: "新浪邮箱",
         domains: &["sina.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.sina.com", 465),
@@ -161,6 +199,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "sohu",
         name: "搜狐邮箱",
         domains: &["sohu.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.sohu.com", 465),
@@ -175,6 +214,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "139",
         name: "139 邮箱",
         domains: &["139.com"],
+        exchanges: &[],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.139.com", 465),
@@ -189,6 +229,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "gmail",
         name: "Gmail",
         domains: &["gmail.com", "googlemail.com"],
+        exchanges: &["google.com", "googlemail.com"],
         domestic: false,
         setup: Setup::Password {
             smtp: tls("smtp.gmail.com", 465),
@@ -207,6 +248,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "icloud",
         name: "iCloud 邮件",
         domains: &["icloud.com", "me.com", "mac.com"],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Password {
             smtp: Server {
@@ -229,6 +271,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "yahoo",
         name: "Yahoo 邮箱",
         domains: &["yahoo.com", "ymail.com", "rocketmail.com"],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Password {
             smtp: tls("smtp.mail.yahoo.com", 465),
@@ -247,6 +290,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "aol",
         name: "AOL 邮箱",
         domains: &["aol.com"],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Password {
             smtp: tls("smtp.aol.com", 465),
@@ -265,6 +309,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "zoho",
         name: "Zoho Mail",
         domains: &["zoho.com", "zohomail.com"],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Password {
             smtp: tls("smtp.zoho.com", 465),
@@ -283,6 +328,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "exmail",
         name: "腾讯企业邮",
         domains: &[],
+        exchanges: &["mxbiz1.qq.com", "mxbiz2.qq.com"],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.exmail.qq.com", 465),
@@ -300,6 +346,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "qiye163",
         name: "网易企业邮",
         domains: &[],
+        exchanges: &["mxmail.netease.com"],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.qiye.163.com", 465),
@@ -317,6 +364,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "aliyun",
         name: "阿里邮箱",
         domains: &[],
+        exchanges: &["mxhichina.com", "qiye.aliyun.com"],
         domestic: true,
         setup: Setup::Password {
             smtp: tls("smtp.qiye.aliyun.com", 465),
@@ -334,6 +382,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "outlook",
         name: "Outlook 邮箱",
         domains: &["outlook.com", "hotmail.com", "live.com", "msn.com"],
+        exchanges: &["protection.outlook.com", "protection.partner.outlook.cn"],
         domestic: false,
         setup: Setup::Unsupported {
             reason: "Outlook 邮箱要用微软账号授权登录，这个功能尚在开发中，暂时无法添加",
@@ -343,6 +392,7 @@ pub static PROVIDERS: &[Provider] = &[
         id: "proton",
         name: "Proton Mail",
         domains: &["proton.me", "protonmail.com", "pm.me"],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Unsupported {
             reason: "Proton Mail 要通过电脑上的 Proton Bridge 收发信，这个功能尚在开发中，暂时无法添加",
@@ -359,9 +409,42 @@ pub static PROVIDERS: &[Provider] = &[
             "tuta.io",
             "keemail.me",
         ],
+        exchanges: &[],
         domestic: false,
         setup: Setup::Unsupported {
             reason: "Tuta 不提供 SMTP 和 IMAP，无法用来发信，请换一个邮箱",
         },
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hosting_provider_is_known_by_where_the_mail_goes() {
+        let known = |exchange: &str| {
+            let exchanges = [exchange.to_owned()];
+            (hosting(&exchanges).map(|p| p.id), coremail(&exchanges))
+        };
+        // bupt.edu.cn, stu.pku.edu.cn, stu.xmu.edu.cn and email.swu.edu.cn in December 2026.
+        assert_eq!(known("mxbiz1.qq.com"), (Some("exmail"), None));
+        assert_eq!(known("hzmx01.mxmail.netease.com"), (Some("qiye163"), None));
+        assert_eq!(
+            known("mx-edu1.icoremail.net"),
+            (None, Some("mail-edu1.icoremail.net"))
+        );
+        assert_eq!(
+            known("email-swu-edu-cn.mail.protection.partner.outlook.cn"),
+            (Some("outlook"), None)
+        );
+        // Coremail filtering the mail of a school's own servers, a school's own, and a lookalike.
+        for own in [
+            "mx-pku-edu-cn.icoremail.net",
+            "mx01.sjtu.edu.cn",
+            "notmxhichina.com",
+        ] {
+            assert_eq!(known(own), (None, None), "{own}");
+        }
+    }
+}

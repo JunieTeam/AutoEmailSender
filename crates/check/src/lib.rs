@@ -277,29 +277,44 @@ fn salutation(name: &str) -> String {
     }
 }
 
-/// What DNS tells of the domain of `address`. MX records alone count: through a system proxy that
-/// answers with fake addresses, every name has an A record. A domain may take mail at its A record
-/// instead, but so few do that a missing MX more likely means a mistyped address.
+/// What DNS tells of the domain of `address`.
 pub async fn mail_domain(address: &str) -> Result<Option<Problem>, NetError> {
     let Some((_, domain)) = address.rsplit_once('@') else {
         return Ok(None);
     };
+    Ok(mail_servers(domain)
+        .await?
+        .is_empty()
+        .then(|| Problem::NoMailServer {
+            domain: domain.to_owned(),
+        }))
+}
+
+/// The servers the mail of `domain` goes to, in lowercase; none when it takes no mail or does not
+/// exist. MX records alone count: through a system proxy that answers with fake addresses, every name
+/// has an A record. A domain may take mail at its A record instead, but so few do that a missing MX
+/// more likely means a mistyped address.
+pub async fn mail_servers(domain: &str) -> Result<Vec<String>, NetError> {
     // Built for each lookup, so that it follows the system's DNS settings as networks change.
     let resolver = Resolver::builder_tokio()?.build()?;
     // Fully qualified, so that the system's search domains are not tried.
-    let servers = match resolver.mx_lookup(format!("{domain}.").as_str()).await {
-        // A domain that takes no mail says so with the single exchange "." (RFC 7505).
-        Ok(mx) => mx
+    match resolver.mx_lookup(format!("{domain}.").as_str()).await {
+        Ok(mx) => Ok(mx
             .answers()
             .iter()
-            .any(|r| matches!(&r.data, RData::MX(mx) if !mx.exchange.is_root())),
+            .filter_map(|r| match &r.data {
+                // A domain that takes no mail says so with the single exchange "." (RFC 7505).
+                RData::MX(mx) if !mx.exchange.is_root() => {
+                    let name = mx.exchange.to_ascii().to_ascii_lowercase();
+                    Some(name.trim_end_matches('.').to_owned())
+                }
+                _ => None,
+            })
+            .collect()),
         // Also when the domain does not exist.
-        Err(e) if e.is_no_records_found() => false,
-        Err(e) => return Err(e),
-    };
-    Ok((!servers).then(|| Problem::NoMailServer {
-        domain: domain.to_owned(),
-    }))
+        Err(e) if e.is_no_records_found() => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Editing away the exact quote resolves a stored finding without another model call.

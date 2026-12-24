@@ -45,6 +45,23 @@ pub async fn list_providers(
     Ok(mailbox::providers::PROVIDERS)
 }
 
+/// What the domain of an address no provider serves tells of the mailbox.
+pub async fn recognize_mailbox(
+    ctx: &Context,
+    input: MailAddress,
+) -> Result<Option<mailbox::Recognized>, CallError> {
+    let address = cloud_api::tidy_email(input.address.trim()).to_lowercase();
+    let Some((_, domain)) = address.rsplit_once('@').filter(|(_, d)| d.contains('.')) else {
+        return Ok(None);
+    };
+    // Without an answer, its servers may still have the names they mostly have.
+    let exchanges = check::mail_servers(domain).await.unwrap_or_else(|e| {
+        tracing::info!("looking up the servers mail to {domain} goes to: {e}");
+        Vec::new()
+    });
+    Ok(mailbox::recognize(&ctx.net, domain, &exchanges).await)
+}
+
 pub async fn list_mailboxes(ctx: &Context, _: Nothing) -> Result<Vec<mailbox::Mailbox>, CallError> {
     Ok(mailbox::list(&ctx.db, now()).await?)
 }

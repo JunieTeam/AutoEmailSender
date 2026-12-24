@@ -1031,6 +1031,8 @@ operations! {
         /// 列出支持的邮箱服务商及连接设置。
         "listProviders" [none] => list_providers(Nothing)
             -> &'static [mailbox::providers::Provider];
+        /// 按域名认出学校、公司邮箱的服务商或它自己的发信和收信服务器，不登录；认不出时返回 null。常用服务商的地址见 listProviders 的 domains。
+        "recognizeMailbox" [none] => recognize_mailbox(MailAddress) -> Option<mailbox::Recognized>;
         /// 列出已配置的邮箱，不包含授权码。
         "listMailboxes" [none] => list_mailboxes(Nothing) -> Vec<mailbox::Mailbox>;
         /// 读取多邮箱轮换设置。

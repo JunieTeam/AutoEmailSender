@@ -13,8 +13,10 @@ pub mod cloud;
 mod imap;
 pub mod pause;
 pub mod providers;
+mod recognize;
 
 pub use imap::{Head, Imap, Opened, check_receiving};
+pub use recognize::{Recognized, recognize};
 use transport::{Security, Sender, Server};
 
 /// A mailbox as the settings show it. Its secret never leaves the core.
