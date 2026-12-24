@@ -72,6 +72,13 @@ function withProvider(form: NewMailbox, p: Provider): NewMailbox {
     : { ...form, provider: p.id };
 }
 
+/** Whether the form still holds what was recognized, which the user may have changed since. */
+function holds(form: NewMailbox, found: RecognizedMailbox): boolean {
+  return found.kind === "provider"
+    ? form.provider === found.id
+    : form.provider === CUSTOM && form.smtp.host === found.smtp.host && form.imap.host === found.imap.host;
+}
+
 /**
  * Adding or editing a mailbox (docs/ui.md#设置). The provider follows the address; that of a school or
  * company is recognized by its domain, or else picked, or its servers filled in. Mounted while open.
@@ -148,13 +155,21 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
     const found = providers.find((p) => domain !== undefined && p.domains.includes(domain));
     if (found) {
       edit(found.id === form.provider ? { ...form, address } : withProvider({ ...form, address }, found));
-    } else if (provider?.domains.length || (recognition.data && domain !== recognition.variables)) {
+    } else if (
+      provider?.domains.length ||
+      (recognition.data && domain !== recognition.variables && holds(form, recognition.data))
+    ) {
       // The address has left the provider that served it, or the domain recognized.
       edit({ ...form, address, provider: "", ...BLANK_SERVERS });
       recognition.reset();
     } else {
       edit({ ...form, address });
     }
+  }
+
+  /** Servers typed in are the user's own, which nothing recognized meanwhile replaces. */
+  function editServer(change: Partial<Pick<NewMailbox, "smtp" | "imap">>) {
+    edit({ ...form, ...change, provider: form.provider || CUSTOM });
   }
 
   function leaveAddress() {
@@ -287,13 +302,13 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
                         label="发信（SMTP）"
                         id="mailbox-smtp"
                         server={form.smtp}
-                        onChange={(smtp) => edit({ ...form, smtp })}
+                        onChange={(smtp) => editServer({ smtp })}
                       />
                       <ServerFields
                         label="收信（IMAP）"
                         id="mailbox-imap"
                         server={form.imap}
-                        onChange={(imap) => edit({ ...form, imap })}
+                        onChange={(imap) => editServer({ imap })}
                       />
                     </CollapsibleContent>
                   </Collapsible>
@@ -382,9 +397,10 @@ function providerNote(
       ? null
       : "未能识别这个邮箱的服务商。学校和公司的邮箱用的是腾讯、网易或阿里企业邮的，选对应的一项；都不是的选“其他”，在服务器设置里填写。";
   }
-  if (!data || domainOf(form.address) !== variables) return null;
-  if (data.kind === "provider") return form.provider === data.id ? "按邮箱的域名识别，不对时可以改选" : null;
-  return form.provider === CUSTOM ? "已找到这个邮箱的服务器，填好密码后可以测试连接" : null;
+  if (!data || domainOf(form.address) !== variables || !holds(form, data)) return null;
+  return data.kind === "provider"
+    ? "按邮箱的域名识别，不对时可以改选"
+    : "已找到这个邮箱的服务器，填好密码后可以测试连接";
 }
 
 const SECURITY: [Security, string][] = [

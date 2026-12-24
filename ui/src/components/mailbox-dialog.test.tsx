@@ -90,5 +90,19 @@ it("fills in what the domain tells once the address is left, and takes it back w
     answer({ kind: "servers", smtp: server("mail.slow.example", 465), imap: server("mail.slow.example", 993) }),
   );
   expect(chosen()).toBe("腾讯企业邮");
+
+  // So do servers typed in meanwhile.
+  remote.recognize.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  await address("me@other.example");
+  await address("me@typed.example");
+  await act(async () => {
+    const input = document.querySelector<HTMLInputElement>("#mailbox-smtp");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "mail.typed.example");
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () =>
+    answer({ kind: "servers", smtp: server("smtp.typed.example", 465), imap: server("imap.typed.example", 993) }),
+  );
+  expect(servers()[0]).toBe("mail.typed.example");
   await act(async () => root.unmount());
 });

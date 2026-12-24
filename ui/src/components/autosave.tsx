@@ -7,6 +7,7 @@ import { Changes } from "@/components/changes";
 import { FailureNote } from "@/components/failure";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/diff";
+import { fileSize } from "@/format";
 
 /** Why what was typed is not saved. On a phone cut off from the computer it is saved by itself later. */
 export function SaveFailed({
@@ -83,25 +84,28 @@ type Letter = {
 /** How the letter from elsewhere differs from the one here, with its files and the message it answers. */
 export function LetterDifference({ here, there, materials }: { here: Letter; there: Letter; materials: Material[] }) {
   const text = ({ subject, bodyMd }: Letter) => ({ subject: subject ?? "", bodyMd: bodyMd ?? "" });
-  const files = ({ attachments }: Letter) => materials.filter((m) => attachments.includes(m.id)).map((m) => m.fileName);
+  const files = ({ attachments }: Letter) =>
+    materials
+      .filter((m) => attachments.includes(m.id))
+      .map((m) => ({ id: m.id, text: `${m.fileName} ${fileSize(m.size)}` }));
+  const answered = ({ answers }: Letter) => (answers ? [{ id: answers, text: answers }] : []);
   return (
     <>
-      <Items
-        label="回复的信"
-        before={here.answers ? [here.answers] : []}
-        after={there.answers ? [there.answers] : []}
-      />
+      <Items label="回复的信" before={answered(here)} after={answered(there)} />
       <Difference before={text(here)} after={text(there)} />
       <Items label="附件" before={files(here)} after={files(there)} />
     </>
   );
 }
 
+type Item = { id: number | string; text: string };
+
 /** What one letter has and the other has not, on a line; nothing when both have the same. */
-function Items({ label, before, after }: { label: string; before: string[]; after: string[] }) {
-  const items = [...new Set([...before, ...after])].map((text) => ({
-    text,
-    kind: !after.includes(text) ? "removed" : !before.includes(text) ? "added" : "kept",
+function Items({ label, before, after }: { label: string; before: Item[]; after: Item[] }) {
+  const within = (list: Item[], { id }: Item) => list.some((item) => item.id === id);
+  const items = [...before, ...after.filter((item) => !within(before, item))].map((item) => ({
+    text: item.text,
+    kind: !within(after, item) ? "removed" : !within(before, item) ? "added" : "kept",
     fact: false,
   })) satisfies Change[];
   if (items.every((item) => item.kind === "kept")) return null;
