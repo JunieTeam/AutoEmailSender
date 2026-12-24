@@ -438,26 +438,14 @@ function Seen({
   fresh: boolean;
   onReply: () => void;
 }) {
-  const [opened, setOpened] = useState(false);
   const add = useMutation({
     mutationFn: () => call("addMentorEmail", { id: mentor.id, address: m.fromAddress }),
   });
   const mine = m.kind === "sent";
-  if (m.kind === "auto_reply" && !opened) {
-    return (
-      <button
-        type="button"
-        className="max-w-[88%] self-start truncate rounded-md px-1 text-left text-sm text-muted-foreground hover:text-foreground"
-        onClick={() => setOpened(true)}
-      >
-        {m.subject && AUTOMATIC.test(m.subject) ? m.subject : `自动回复${m.subject ? `：${m.subject}` : ""}`}
-      </button>
-    );
-  }
   // Someone writing for the mentor, such as a secretary, or from an address not in their profile, is named.
   const known = mentor.emails.some((e) => e.toLowerCase() === m.fromAddress);
   const from = mine || known ? "" : `，来自 ${m.fromAddress}`;
-  return (
+  const letter = (
     <article className={`flex animate-fade-in flex-col gap-1.5 ${mine ? "items-end" : "items-start"}`}>
       <div
         className={`max-w-[min(42rem,88%)] rounded-[18px] px-4 py-3 select-text ${mine ? "rounded-br-[6px] bg-mine" : "rounded-bl-[6px] bg-muted"}`}
@@ -527,6 +515,15 @@ function Seen({
         </div>
       )}
     </article>
+  );
+  if (m.kind !== "auto_reply") return letter;
+  return (
+    <Collapsible>
+      <CollapsibleTrigger className="max-w-[min(42rem,88%)] text-sm">
+        <span className="truncate">自动回复：{m.text || m.subject}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-1">{letter}</CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -615,9 +612,6 @@ function AiFailed({
     </div>
   );
 }
-
-// Subjects that already say they are an automatic reply.
-const AUTOMATIC = /^(自动回复|自动答复|automatic reply|auto[- ]?reply|out of office)/i;
 
 /** A letter's body as the app shows it, its links opened in the system's browser or mail app. */
 export function LetterBody({ markdown }: { markdown: string }) {
