@@ -776,16 +776,7 @@ pub async fn preview_schedule(
         )
         .fetch_one(&mut *tx)
         .await?;
-        let mut reserved = sqlx::query_scalar!(
-            r#"SELECT planned_at AS "planned_at!"
-               FROM email
-               WHERE task_id = ?
-                 AND planned_at IS NOT NULL
-                 AND state NOT IN ('review', 'generating', 'generation_failed', 'canceled')"#,
-            input.task_id
-        )
-        .fetch_all(&mut *tx)
-        .await?;
+        let mut reserved = email::schedule::reserved(&mut tx, input.task_id, None).await?;
         for _ in 0..count {
             match email::schedule::plan(&w, &reserved, now, &chrono::Local, &mut |_| 0) {
                 Some(slot) => {
@@ -826,9 +817,10 @@ where
     let mut approved = 0;
     for r in &request.emails {
         let current = sqlx::query!(
-            r#"SELECT mentor_id, kind, reply_to, subject, body_md, state
-            FROM email
-            WHERE id = ? AND task_id = ?"#,
+            r#"SELECT m.name, e.mentor_id, e.kind, e.reply_to, e.subject, e.body_md, e.state
+            FROM email e
+            JOIN mentor m ON m.id = e.mentor_id
+            WHERE e.id = ? AND e.task_id = ?"#,
             r.id,
             request.task_id
         )
@@ -871,10 +863,14 @@ where
         } else {
             (html.to_owned(), text.to_owned())
         };
-        if emails::approve(&mut tx, request.task_id, r.id, &html, &text, now).await? {
-            email::schedule::assign(&mut tx, r.id, request.task_id, now, zone, random).await?;
-            approved += 1;
+        if !emails::approve(&mut tx, request.task_id, r.id, &html, &text, now).await? {
+            return Err(Error::Invalid(format!(
+                "给{}的信还不能批准：导师没有邮箱，或主题、正文是空的。请补上后重试。",
+                current.name
+            )));
         }
+        email::schedule::assign(&mut tx, r.id, request.task_id, now, zone, random).await?;
+        approved += 1;
     }
     tx.commit().await?;
     Ok(approved)
@@ -950,6 +946,8 @@ pub struct ApprovalCandidate {
     #[serde(flatten)]
     pub draft: TaskDraft,
     pub problems: usize,
+    /// It cannot be approved yet: the mentor has no address, or the subject or body is empty.
+    pub blocked: bool,
 }
 pub async fn pending(
     db: &SqlitePool,
@@ -964,7 +962,9 @@ pub async fn pending(
         .into_iter()
         .map(|r| {
             let count = problems(&r, &names, now, &mut mail_domain).len();
+            let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
             ApprovalCandidate {
+                blocked: r.address.is_none() || blank(&r.subject) || blank(&r.body_md),
                 draft: TaskDraft {
                     fact_check: r.fact_check.map(|v| v.0),
                     id: r.id,

@@ -247,18 +247,7 @@ pub async fn assign<T: TimeZone>(
             latest_at: now,
         }),
         ValidatedSchedule::Window(w) => {
-            let reserved = sqlx::query_scalar!(
-                r#"SELECT planned_at AS "planned_at!"
-                   FROM email
-                   WHERE task_id = ?1
-                     AND id <> ?2
-                     AND planned_at IS NOT NULL
-                     AND state NOT IN ('review', 'generating', 'generation_failed', 'canceled')"#,
-                task,
-                id
-            )
-            .fetch_all(&mut *conn)
-            .await?;
+            let reserved = reserved(conn, task, Some(id)).await?;
             plan(&w, &reserved, now, zone, random)
         }
     };
@@ -277,6 +266,28 @@ pub async fn assign<T: TimeZone>(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// When the task's letters that take a place in its windows go, or went, but for `except`. A letter
+/// may go later than planned, which tells once the windows are changed.
+pub async fn reserved(
+    conn: &mut SqliteConnection,
+    task: i64,
+    except: Option<i64>,
+) -> Result<Vec<i64>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT CASE WHEN state IN ('sending', 'maybe_sent', 'sent', 'bounced')
+             THEN sent_at ELSE planned_at END AS "at!: i64"
+           FROM email
+           WHERE task_id = ?1
+             AND id IS NOT ?2
+             AND planned_at IS NOT NULL
+             AND state NOT IN ('review', 'generating', 'generation_failed', 'canceled')"#,
+        task,
+        except
+    )
+    .fetch_all(conn)
+    .await
 }
 
 /// Keeps an expired reservation when there is no later slot, to explain the missed deadline.

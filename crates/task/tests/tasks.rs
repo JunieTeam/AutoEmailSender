@@ -1123,6 +1123,53 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_letter_takes_a_place_in_the_window_it_went_in(db: SqlitePool) {
+    use chrono::{TimeZone, Utc};
+    use email::schedule::{Schedule, Window};
+    let hour = 3_600_000;
+    let base = (T / 86_400_000 + 1) * 86_400_000;
+    let date = |day: i64| {
+        let at = Utc.timestamp_millis_opt(base + day * 24 * hour).unwrap();
+        at.format("%Y-%m-%d").to_string()
+    };
+    let mut f = form(
+        &db,
+        vec![mentor(&db, 1, true).await, mentor(&db, 2, true).await],
+    )
+    .await;
+    f.schedule = Schedule::Window(Window {
+        dates: vec![date(0), date(1)],
+        start: "10:00".into(),
+        end: "11:00".into(),
+        per_window: 1,
+    });
+    let task = create(&db, &f, T).await.unwrap();
+    let ds = items(&db, task).await;
+    // Planned for nine, before the windows were changed, and sent later as its mailbox was busy.
+    sqlx::query(
+        r#"UPDATE email SET state = 'sent', planned_at = ?, sent_at = ?, html = '', text = '',
+            message_id = '<1@example.com>', from_address = 'me@example.com',
+            to_address = 'you@example.com'
+        WHERE id = ?"#,
+    )
+    .bind(base + 9 * hour)
+    .bind(base + 10 * hour)
+    .bind(ds[0].id)
+    .execute(&db)
+    .await
+    .unwrap();
+    let request = TaskApprovals {
+        task_id: task,
+        emails: vec![approval(&ds[1])],
+    };
+    approve_in_zone(&db, &request, base + 10 * hour + 1, &Utc, &mut |_| 0)
+        .await
+        .unwrap();
+    let planned = items(&db, task).await[1].planned_at;
+    assert_eq!(planned, Some(base + 34 * hour));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn eligibility_is_explicit_and_contacted_mentors_remain_eligible(db: SqlitePool) {
     let mut ids = vec![];
     for n in 1..=6 {
@@ -1299,6 +1346,30 @@ async fn group_approval_only_uses_listed_current_review_drafts(db: SqlitePool) {
         .is_err()
     );
     assert_eq!(items(&db, task).await[2].body_md, "新人工稿");
+}
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_letter_that_cannot_be_approved_is_told_and_not_skipped(db: SqlitePool) {
+    let (a, b) = (mentor(&db, 1, true).await, mentor(&db, 2, true).await);
+    let task = create(&db, &form(&db, vec![a, b]).await, T).await.unwrap();
+    // The mentor's address is taken away after the task was made.
+    sqlx::query("DELETE FROM mentor_email WHERE mentor_id = ?")
+        .bind(b)
+        .execute(&db)
+        .await
+        .unwrap();
+    let candidates = pending(&db, task, T, |_| None).await.unwrap();
+    let blocked: Vec<_> = (candidates.iter())
+        .map(|c| (c.draft.mentor_id, c.blocked))
+        .collect();
+    assert_eq!(blocked, [(a, false), (b, true)]);
+    let request = TaskApprovals {
+        task_id: task,
+        emails: candidates.iter().map(|c| approval(&c.draft)).collect(),
+    };
+    let error = approve(&db, &request, T).await.unwrap_err();
+    assert!(matches!(&error, Error::Invalid(reason) if reason.contains("没有邮箱")));
+    let states: Vec<_> = items(&db, task).await.iter().map(|d| d.state).collect();
+    assert_eq!(states, [DraftState::Review; 2]);
 }
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn pause_blocks_both_selection_and_final_handover_then_resume_sends_once(db: SqlitePool) {

@@ -48,7 +48,11 @@ export type AgentCliState = { "kind": "notInstalled" } | { "kind": "installed" }
 
 export type AgentRequest = { id: number, op: string, description: Description, createdAt: number, };
 
-export type ApprovalCandidate = { problems: number, factCheck: FactCheck | null, id: number, mentorId: number, subject: string, bodyMd: string, attachments: Array<number>, state: DraftState, error: Failure | null, cancelReason: string | null, plannedAt: number | null, latestAt: number | null, previous: PreviousPreview | null, };
+export type ApprovalCandidate = { problems: number,
+/**
+ * It cannot be approved yet: the mentor has no address, or the subject or body is empty.
+ */
+blocked: boolean, factCheck: FactCheck | null, id: number, mentorId: number, subject: string, bodyMd: string, attachments: Array<number>, state: DraftState, error: Failure | null, cancelReason: string | null, plannedAt: number | null, latestAt: number | null, previous: PreviousPreview | null, };
 
 export type ApprovalPreview = { taskId: number, ids: Array<number>, };
 

@@ -891,7 +891,8 @@ function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => voi
     meta: { kept: true },
   });
   const style = useQuery(callQuery("getLetterStyle"));
-  const chosen = drafts.data?.filter((d) => !skip || d.problems === 0) ?? [];
+  const blocked = drafts.data?.filter((d) => d.blocked).length ?? 0;
+  const chosen = drafts.data?.filter((d) => !d.blocked && (!skip || d.problems === 0)) ?? [];
   const timing = useQuery({
     queryKey: ["previewTaskSchedule", task.id, chosen.map((d) => d.id)],
     queryFn: () => call("previewTaskSchedule", { taskId: task.id, ids: chosen.map((d) => d.id) }),
@@ -923,6 +924,9 @@ function BulkApproval({ task, onClose }: { task: TaskSummary; onClose: () => voi
           <p>
             当前有 {drafts.data?.length ?? 0} 封待审核，其中 {problematic} 封有问题
           </p>
+          {blocked > 0 && (
+            <p className="text-sm text-warning">{blocked} 封还不能批准：导师没有邮箱，或主题、正文是空的</p>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={skip} onCheckedChange={setSkip} />
             跳过有问题的邮件
