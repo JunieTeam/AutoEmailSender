@@ -21,7 +21,7 @@ import appIcon from "../../../docs/icon.svg";
 import { errorMessage } from "@/api/call";
 import { callQuery } from "@/api/query";
 import { startupFailure } from "@/api/app";
-import type { MatchFinished, DraftsFinished, CrawlFinished } from "@/api/types";
+import type { CrawlFinished, DraftsFinished, MatchFinished, Notified } from "@/api/types";
 import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -82,6 +82,15 @@ function useOpenSection() {
 // macOS keeps Ctrl+K for deleting to the end of the line; Windows takes Win+K for itself.
 const SEARCH_KEY = navigator.userAgent.includes("Mac") ? "metaKey" : "ctrlKey";
 
+/** Where what a system notification is about shows (docs/design.md#桌面应用). */
+const ABOUT: Record<Notified, string> = {
+  replies: "/conversations?show=unread",
+  todos: "/conversations?show=todos",
+  crawls: "/find?tab=crawl",
+  drafts: "/tasks",
+  matching: "/mentors?sort=match",
+};
+
 export function Shell() {
   const failure = useQuery({ queryKey: ["startupFailure"], queryFn: startupFailure, staleTime: "static" });
   const [completed, setCompleted] = useState<string | null>(null);
@@ -131,6 +140,10 @@ export function Shell() {
       for (const stop of stops) void stop.then((f) => f());
     };
   }, []);
+  useEffect(() => {
+    const stop = listen<Notified>("notification-opened", ({ payload }) => void openSection(router, ABOUT[payload]));
+    return () => void stop.then((f) => f());
+  }, [router]);
   useEffect(() => {
     if (!completed) return undefined;
     const timer = setTimeout(() => setCompleted(null), 6000);

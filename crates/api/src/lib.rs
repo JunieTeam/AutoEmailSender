@@ -4,7 +4,7 @@
 pub mod agent;
 pub mod agent_settings;
 mod events;
-pub use events::UiEvent;
+pub use events::{Notified, UiEvent};
 pub mod phones;
 use agent::{
     answer_agent_request, describe_operation, get_agent_access, list_agent_requests,
@@ -519,6 +519,7 @@ macro_rules! operations {
             let cfg = Config::new().with_large_int("number");
             let mut decls = BTreeMap::new();
             collect::<CallError>(&cfg, &mut decls);
+            collect::<events::Notified>(&cfg, &mut decls);
             collect::<crawl::runner::CrawlFinished>(&cfg, &mut decls);
             collect::<matching::MatchFinished>(&cfg, &mut decls);
             collect::<task::generation::DraftsFinished>(&cfg, &mut decls);

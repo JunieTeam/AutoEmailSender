@@ -1,5 +1,8 @@
 //! What the core tells the UI, by the names the UI listens for (docs/development.md#界面).
 
+use serde::Serialize;
+use ts_rs::TS;
+
 macro_rules! ui_events {
     ($(
         $(#[doc = $doc:literal])*
@@ -41,6 +44,19 @@ ui_events! {
     MatchingFinished = "matching-finished" [phones];
     /// With the name of the phone asking to pair, or null once it no longer asks.
     PhonePairing = "phone-pairing" [window];
+    /// With what the notification the user clicked is about, to be shown.
+    NotificationOpened = "notification-opened" [window];
+}
+
+/// What a system notification is about.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Notified {
+    Replies,
+    Todos,
+    Crawls,
+    Drafts,
+    Matching,
 }
 
 /// The names, for the UI's `listen`.

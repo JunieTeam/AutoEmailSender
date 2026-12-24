@@ -1099,6 +1099,8 @@ export type Nothing = Record<symbol, never>;
 
 export type NotificationPermission = "unsupported" | "not_asked" | "allowed" | "denied";
 
+export type Notified = "replies" | "todos" | "crawls" | "drafts" | "matching";
+
 export type OpenTodo = { mentorId: number, mentorName: string, id: number, text: string, dueDate: string | null, dueTime: string | null, done: boolean, messageId: number | null, createdAt: number, };
 
 export type OperationConfirmation = { "kind": "none" } | { "kind": "always" } | { "kind": "conditional", "condition": string };
@@ -1615,7 +1617,7 @@ export const TAG_COLORS = ["#991b1b", "#c2410c", "#985a0c", "#2c7a4f", "#0e7490"
 
 export const FEEDBACK_CHARS = 2000;
 
-export type UiEvent = "changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "phone-pairing";
+export type UiEvent = "changed" | "crawl-finished" | "drafts-finished" | "matching-finished" | "phone-pairing" | "notification-opened";
 
 export interface Operations {
   getAccount: { input: Nothing; output: AccountState };

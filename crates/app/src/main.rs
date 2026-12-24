@@ -27,13 +27,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use api::startup::StartupFailure;
-use api::{CallError, UiEvent};
+use api::{CallError, Notified, UiEvent};
 use chrono::DateTime;
 use failure::Failure;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// Logs a command's error once, as it leaves the command (docs/development.md#错误和日志).
@@ -66,6 +65,7 @@ fn main() -> tauri::Result<()> {
         .manage(updater::Updater::default())
         .setup(move |app| {
             background::init(app.handle())?;
+            notifications::init(app.handle())?;
             // A login launch stays in the tray unless there is something the user must see.
             let must_show = match tauri::async_runtime::block_on(start(app.handle())) {
                 Ok((ctx, restored)) => {
@@ -170,13 +170,8 @@ async fn start(app: &AppHandle) -> Result<(Arc<api::Context>, bool), StartupErro
         writes.mark_changed();
         if let api::agent::Event::Requested(description) = event {
             show(&ui);
-            if let Err(e) = ui
-                .notification()
-                .builder()
-                .title("Agent 请求确认")
-                .body(&description.action)
-                .show()
-            {
+            let action = Some(description.action.as_str());
+            if let Err(e) = notifications::notify(&ui, None, "Agent 请求确认", action) {
                 tracing::warn!("agent confirmation notification: {e}");
             }
         }
@@ -286,18 +281,14 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
         reply_processor.clone(),
         todo_reminders.clone(),
     ));
-    let notifications = app.clone();
+    let reminded = app.clone();
     tauri::async_runtime::spawn(receive::reminders::run(
         db.clone(),
         writes.clone(),
         todo_reminders.clone(),
         move |message| {
-            if let Err(e) = notifications
-                .notification()
-                .builder()
-                .title("待办提醒")
-                .body(message)
-                .show()
+            let about = Some(Notified::Todos);
+            if let Err(e) = notifications::notify(&reminded, about, "待办提醒", Some(&message))
             {
                 tracing::warn!("todo notification: {e}");
             }
@@ -310,6 +301,7 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             app,
             db,
             UiEvent::MatchingFinished,
+            Notified::Matching,
             |r: &matching::MatchFinished| {
                 let failed = if r.failed > 0 {
                     format!("，失败 {} 位", r.failed)
@@ -327,6 +319,7 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             app,
             db,
             UiEvent::DraftsFinished,
+            Notified::Drafts,
             |r: &task::generation::DraftsFinished| {
                 Some(format!(
                     "任务“{}”的草稿已生成：{} 封，失败 {} 封",
@@ -343,6 +336,7 @@ fn run_in_background(app: &AppHandle, ctx: &Arc<api::Context>) {
             app,
             db,
             UiEvent::CrawlFinished,
+            Notified::Crawls,
             |r: &crawl::runner::CrawlFinished| (!r.message.is_empty()).then(|| r.message.clone()),
         ),
     ));
@@ -362,6 +356,7 @@ fn finished<T>(
     app: &AppHandle,
     db: &sqlx::SqlitePool,
     event: UiEvent,
+    about: Notified,
     title: fn(&T) -> Option<String>,
 ) -> impl Fn(T) + Send + Sync + 'static
 where
@@ -371,7 +366,7 @@ where
     move |result| {
         let (app, db) = (app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
-            if let Err(e) = tell_finished(&app, &db, event, result, title).await {
+            if let Err(e) = tell_finished(&app, &db, event, about, result, title).await {
                 tracing::warn!(event = event.name(), "completion notification: {e}");
             }
         });
@@ -382,6 +377,7 @@ async fn tell_finished<T: serde::Serialize + Clone>(
     app: &AppHandle,
     db: &sqlx::SqlitePool,
     event: UiEvent,
+    about: Notified,
     result: T,
     title: fn(&T) -> Option<String>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -391,7 +387,7 @@ async fn tell_finished<T: serde::Serialize + Clone>(
     if in_front(app)? {
         app.emit(event.name(), result)?;
     } else if profile::background_notifications(db).await? {
-        app.notification().builder().title(title).show()?;
+        notifications::notify(app, Some(about), &title, None)?;
     }
     Ok(())
 }
@@ -432,11 +428,7 @@ async fn notify_replies(
         }
         (format!("{} 封新回信", replies.len()), names.join("、"))
     };
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()?;
+    notifications::notify(app, Some(Notified::Replies), &title, Some(&body))?;
     Ok(())
 }
 

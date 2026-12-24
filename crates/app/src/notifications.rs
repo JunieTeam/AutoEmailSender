@@ -1,9 +1,48 @@
-//! The system's permission to show the app's notifications (docs/design.md#桌面应用).
-//! `tauri-plugin-notification` shows them, but on the desktop its permission calls always answer
-//! granted, so macOS is asked here.
+//! The app's system notifications, and the system's permission to show them
+//! (docs/design.md#桌面应用). `tauri-plugin-notification` shows them, but on the desktop its
+//! permission calls always answer granted, so macOS is asked here.
 
-use api::CallError;
 use api::notifications::NotificationPermission;
+use api::{CallError, Notified, UiEvent};
+use tauri::{AppHandle, Emitter};
+use tauri_plugin_notification::NotificationExt;
+
+/// Where a notification keeps what it is about.
+const ABOUT: &str = "about";
+
+/// Has a click on a notification open the window, at what the notification is about.
+pub fn init(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
+    let ui = app.clone();
+    app.notification().on_action(move |action| {
+        if action.action_id() != "tap" {
+            return;
+        }
+        crate::show(&ui);
+        let about = action.notification().and_then(|n| n.extra().get(ABOUT));
+        if let Some(about) = about
+            && let Err(e) = ui.emit(UiEvent::NotificationOpened.name(), about)
+        {
+            tracing::warn!("tell what a clicked notification is about: {e}");
+        }
+    })
+}
+
+/// Shows a notification; `about` is what clicking it opens the window at.
+pub fn notify(
+    app: &AppHandle,
+    about: Option<Notified>,
+    title: &str,
+    body: Option<&str>,
+) -> tauri_plugin_notification::Result<()> {
+    let mut notification = app.notification().builder().title(title);
+    if let Some(body) = body {
+        notification = notification.body(body);
+    }
+    if let Some(about) = about {
+        notification = notification.extra(ABOUT, about);
+    }
+    notification.show()
+}
 
 /// Whether the system shows the app's notifications.
 #[tauri::command]
