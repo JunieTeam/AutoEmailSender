@@ -10,10 +10,10 @@ workspace = true
 
 [dependencies]
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 cloud-api.workspace = true
 failure = { workspace = true, features = ["ts-rs"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+jiff.workspace = true
 lettre = { version = "0.11", default-features = false }
 native-tls = "0.2"
 net.workspace = true

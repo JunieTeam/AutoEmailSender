@@ -142,8 +142,9 @@ pub fn check(changelog: &str) -> Result<(), String> {
         match &release.date {
             // The app reads it as written, so it must be written in full: 2026-01-02, not 2026-1-2.
             Some(date)
-                if chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                    .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == *date) => {}
+                if date
+                    .parse::<jiff::civil::Date>()
+                    .is_ok_and(|d| d.to_string() == *date) => {}
             None if i == 0 => {}
             _ => return Err(format!("{version} 的日期要写成（YYYY-MM-DD）")),
         }

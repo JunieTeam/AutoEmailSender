@@ -85,7 +85,7 @@ use ui_errors::{UiErrorReport, log_ui_error};
 use writing_turns::{Writing, WritingRequest, cancel_writing};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
-pub use db::now;
+pub use db::{now, zone};
 
 /// A moment on this computer's clock, as the messages put together here write it.
 pub(crate) fn display_time(at: i64) -> String {
@@ -93,11 +93,16 @@ pub(crate) fn display_time(at: i64) -> String {
 }
 
 pub(crate) fn display(at: i64, format: &str) -> String {
-    chrono::DateTime::from_timestamp_millis(at)
-        .map(|at| at.with_timezone(&chrono::Local).format(format).to_string())
-        .unwrap_or_else(|| format!("无法识别的时间：{at}"))
+    Timestamp::from_millisecond(at).map_or_else(
+        |_| format!("无法识别的时间：{at}"),
+        |at| {
+            let local = at.to_zoned_datetime(zone());
+            local.strftime(format).to_string()
+        },
+    )
 }
 use failure::Failure;
+use jiff::Timestamp;
 use model::queue::{Handle, Tools};
 use model::usage::About;
 use serde::{Deserialize, Serialize};

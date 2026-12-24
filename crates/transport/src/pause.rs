@@ -1,7 +1,8 @@
 //! Classifies server failures shared by sending and delivery reports.
 
-use chrono::TimeZone;
 use failure::Failure;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 use crate::{MailError, SendError};
@@ -106,25 +107,17 @@ pub fn throttle(reply: &str) -> Option<Throttle> {
     )
 }
 
-/// Mail quotas and today's sending summary must agree even when the local midnight is skipped.
-pub fn next_day_start<T: TimeZone>(now: i64, zone: &T) -> i64 {
-    let midnight = zone
-        .timestamp_millis_opt(now)
-        .single()
-        .and_then(|at| at.date_naive().succ_opt())
-        .map(|date| date.and_time(chrono::NaiveTime::MIN));
-    if let Some(midnight) = midnight {
-        for step in 0..=96 {
-            if let Some(at) = midnight
-                .checked_add_signed(chrono::TimeDelta::minutes(step * 15))
-                .and_then(|local| zone.from_local_datetime(&local).earliest())
-            {
-                return at.timestamp_millis();
-            }
-        }
-    }
-    // Even Chrono's date bounds must not prevent recording a confirmed SMTP rejection.
-    now.saturating_add(24 * 60 * MINUTE)
+/// The next day's first moment in `zone`, on which mail quotas and today's sending summary must
+/// agree even when its midnight is skipped.
+pub fn next_day_start(now: i64, zone: &TimeZone) -> i64 {
+    Timestamp::from_millisecond(now)
+        .and_then(|now| zone.to_datetime(now).date().tomorrow())
+        .and_then(|day| day.to_zoned_datetime(zone.clone()))
+        .map_or(
+            // Even the calendar's end must not prevent recording a confirmed SMTP rejection.
+            now.saturating_add(24 * 60 * MINUTE),
+            |start| start.timestamp().as_millisecond(),
+        )
 }
 
 impl Throttle {
@@ -143,17 +136,12 @@ impl Throttle {
 impl PauseKind {
     /// When a pause that begins `now` ends. Its reason is the failure as classified, which says
     /// best what to do.
-    pub fn until<T: TimeZone>(self, now: i64, zone: &T) -> i64 {
+    pub fn until(self, now: i64, zone: &TimeZone) -> i64 {
         match self {
             Self::Throttled(Throttle::Daily) => next_day_start(now, zone),
             Self::Throttled(Throttle::Hour) | Self::Refused => now + 60 * MINUTE,
             Self::Connection => now + MINUTE,
         }
-    }
-
-    /// `until` in this computer's time zone.
-    pub fn local_until(self, now: i64) -> i64 {
-        self.until(now, &chrono::Local)
     }
 }
 
@@ -301,11 +289,11 @@ mod tests {
 
     #[test]
     fn daily_limit_ends_at_the_next_local_midnight() {
-        let zone = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
-        let now = zone
-            .with_ymd_and_hms(2026, 10, 26, 23, 59, 0)
+        let zone = jiff::tz::offset(8).to_time_zone();
+        let now = "2026-10-26T23:59+08:00"
+            .parse::<Timestamp>()
             .unwrap()
-            .timestamp_millis();
+            .as_millisecond();
         let daily = PauseKind::Throttled(Throttle::Daily).until(now, &zone);
         assert_eq!(daily, now + MINUTE);
         assert_eq!(

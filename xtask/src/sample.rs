@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use failure::Failure;
 use fastrand::Rng;
+use jiff::{Timestamp, ToSpan};
 use mentor::{Affiliation, MentorFields};
 use sqlx::{SqlitePool, types::Json};
 
@@ -682,16 +683,9 @@ pub async fn crawls(db: &SqlitePool, at: i64) -> Result {
 
 /// Seed-only scenarios: the later window is full, so the missed letter cannot roll forward.
 pub async fn scheduled(db: &sqlx::SqlitePool, now: i64) -> Result {
-    use chrono::TimeZone;
-    let today = chrono::Local
-        .timestamp_millis_opt(now)
-        .single()
-        .ok_or_else(|| sqlx::Error::Decode("invalid seed time".into()))?
-        .date_naive();
-    let dates = [
-        today - chrono::Duration::days(1),
-        today + chrono::Duration::days(1),
-    ];
+    let zone = db::zone();
+    let today = zone.to_datetime(Timestamp::from_millisecond(now)?).date();
+    let dates = [today.yesterday()?, today.tomorrow()?];
     let dates_json = serde_json::to_string(&dates.map(|d| d.to_string()))
         .map_err(|e| sqlx::Error::Encode(e.into()))?;
     let task = sqlx::query(
@@ -731,15 +725,7 @@ pub async fn scheduled(db: &sqlx::SqlitePool, now: i64) -> Result {
         )
         .await?;
         let date = if i == 1 { dates[0] } else { dates[1] };
-        let planned = chrono::Local
-            .from_local_datetime(
-                &date
-                    .and_hms_opt(9, 0, 0)
-                    .ok_or_else(|| sqlx::Error::Decode("invalid seed date".into()))?,
-            )
-            .earliest()
-            .ok_or_else(|| sqlx::Error::Decode("invalid seed time".into()))?
-            .timestamp_millis();
+        let planned = zone.to_timestamp(date.at(9, 0, 0, 0))?.as_millisecond();
         let latest = planned + 2 * 3_600_000;
         let sent = matches!(*state, "sent" | "maybe_sent");
         let error = match *state {
@@ -1061,12 +1047,9 @@ pub async fn fact_checks(db: &SqlitePool) -> Result {
 }
 
 pub async fn todos(db: &SqlitePool, now: i64) -> Result {
-    use chrono::{Days, Local, TimeZone};
-    let today = Local
-        .timestamp_millis_opt(now)
-        .single()
-        .ok_or("invalid sample date")?
-        .date_naive();
+    let today = db::zone()
+        .to_datetime(Timestamp::from_millisecond(now)?)
+        .date();
     let replies: Vec<(i64, i64)> = sqlx::query_as(
         r#"SELECT mm.mentor_id, m.id
         FROM message m
@@ -1091,15 +1074,7 @@ pub async fn todos(db: &SqlitePool, now: i64) -> Result {
     .enumerate()
     {
         let (mentor, message) = replies[i % replies.len()];
-        let due = offset
-            .map(|offset: i32| {
-                if offset < 0 {
-                    today - Days::new((-offset) as u64)
-                } else {
-                    today + Days::new(offset as u64)
-                }
-            })
-            .map(|d| d.to_string());
+        let due = offset.map(|offset: i64| today.saturating_add(offset.days()).to_string());
         sqlx::query(
             r#"INSERT INTO todo (mentor_id, message_id, text, due_date, due_time, done_at,
                 created_at, due_changed_at)

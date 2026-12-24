@@ -9,17 +9,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 cloud-api.workspace = true
+db.workspace = true
 failure = { workspace = true, features = ["ts-rs"] }
 fastrand = "2.5.0"
+jiff.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 telemetry.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]
-chrono-tz = "0.10.4"
 db = { workspace = true, features = ["testing"] }
 mentor.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }

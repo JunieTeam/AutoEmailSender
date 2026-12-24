@@ -1,4 +1,6 @@
 //! The parent of a reply or follow-up, read again when approval freezes its thread.
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use sqlx::SqliteConnection;
 
 #[derive(Debug)]
@@ -57,14 +59,11 @@ pub async fn previous(
 }
 
 impl ThreadMessage {
-    pub fn attribution<T: chrono::TimeZone>(&self, zone: &T) -> Result<String, sqlx::Error>
-    where
-        T::Offset: std::fmt::Display,
-    {
-        let at = chrono::DateTime::from_timestamp_millis(self.sent_at)
-            .ok_or_else(|| sqlx::Error::Decode("invalid message timestamp".into()))?;
+    pub fn attribution(&self, zone: &TimeZone) -> Result<String, sqlx::Error> {
+        let at =
+            Timestamp::from_millisecond(self.sent_at).map_err(|e| sqlx::Error::Decode(e.into()))?;
         Ok(super::reply::attribution(
-            &at.with_timezone(zone),
+            &at.to_zoned_datetime(zone.clone()),
             self.from_name.as_deref(),
             &self.from_address,
         ))
@@ -77,23 +76,20 @@ pub struct Frozen {
     pub text: String,
 }
 
-pub async fn freeze<T: chrono::TimeZone>(
+pub async fn freeze(
     conn: &mut SqliteConnection,
     id: i64,
     parent: &ThreadMessage,
     html: &str,
     text: &str,
-    zone: &T,
-) -> Result<Frozen, sqlx::Error>
-where
-    T::Offset: std::fmt::Display,
-{
-    let at = chrono::DateTime::from_timestamp_millis(parent.sent_at)
-        .ok_or_else(|| sqlx::Error::Decode("invalid message timestamp".into()))?;
+    zone: &TimeZone,
+) -> Result<Frozen, sqlx::Error> {
+    let at =
+        Timestamp::from_millisecond(parent.sent_at).map_err(|e| sqlx::Error::Decode(e.into()))?;
     let (html, text) = super::reply::quote(
         html,
         text,
-        &at.with_timezone(zone),
+        &at.to_zoned_datetime(zone.clone()),
         parent.from_name.as_deref(),
         &parent.from_address,
         parent.body_text.as_deref().unwrap_or_default(),

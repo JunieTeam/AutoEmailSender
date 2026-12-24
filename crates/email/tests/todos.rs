@@ -1,7 +1,8 @@
 #![cfg(test)]
 
-use chrono::{NaiveDate, TimeZone};
 use email::todos::{self, TodoForm, TodoQuery};
+use jiff::civil;
+use jiff::tz::{self, TimeZone};
 use sqlx::SqlitePool;
 
 async fn mentor(db: &SqlitePool, name: &str) -> i64 {
@@ -17,13 +18,12 @@ async fn mentor(db: &SqlitePool, name: &str) -> i64 {
     .unwrap()
 }
 
-fn at(date: &str, hour: u32, minute: u32) -> i64 {
-    let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-    chrono::FixedOffset::east_opt(8 * 3600)
-        .unwrap()
-        .from_local_datetime(&date.and_hms_opt(hour, minute, 0).unwrap())
-        .unwrap()
-        .timestamp_millis()
+const BEIJING: TimeZone = TimeZone::fixed(tz::offset(8));
+
+fn at(date: &str, hour: i8, minute: i8) -> i64 {
+    let date: civil::Date = date.parse().unwrap();
+    let time = date.at(hour, minute, 0, 0);
+    BEIJING.to_timestamp(time).unwrap().as_millisecond()
 }
 
 fn form(text: &str, date: Option<&str>, time: Option<&str>) -> TodoForm {
@@ -130,7 +130,6 @@ fn manual_input_validates_civil_dates_times_and_text() {
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePool) {
-    let zone = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
     let m = mentor(&db, "王老师").await;
     let created = at("2026-10-26", 8, 0);
     let id = add(
@@ -142,20 +141,20 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
         created,
     )
     .await;
-    let before = todos::reminders(&db, at("2026-10-27", 8, 59), &zone)
+    let before = todos::reminders(&db, at("2026-10-27", 8, 59), &BEIJING)
         .await
         .unwrap();
     assert!(before.messages.is_empty());
     assert_eq!(before.next_at, Some(at("2026-10-27", 9, 0)));
     assert_eq!(
-        todos::reminders(&db, at("2026-10-27", 9, 0), &zone)
+        todos::reminders(&db, at("2026-10-27", 9, 0), &BEIJING)
             .await
             .unwrap()
             .messages,
         ["明天截止：发成绩单"]
     );
     assert!(
-        todos::reminders(&db, at("2026-10-27", 10, 0), &zone)
+        todos::reminders(&db, at("2026-10-27", 10, 0), &BEIJING)
             .await
             .unwrap()
             .messages
@@ -172,7 +171,7 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
     .await
     .unwrap();
     assert!(
-        todos::reminders(&db, at("2026-10-27", 10, 2), &zone)
+        todos::reminders(&db, at("2026-10-27", 10, 2), &BEIJING)
             .await
             .unwrap()
             .messages
@@ -189,7 +188,7 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
     .await
     .unwrap();
     assert_eq!(
-        todos::reminders(&db, at("2026-10-30", 15, 59), &zone)
+        todos::reminders(&db, at("2026-10-30", 15, 59), &BEIJING)
             .await
             .unwrap()
             .messages,
@@ -198,7 +197,7 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
     let expired = add(&db, m, "已过期", Some("2026-11-01"), Some("10:00"), created).await;
     add(&db, m, "整天有效", Some("2026-11-01"), None, created).await;
     assert_eq!(
-        todos::reminders(&db, at("2026-11-01", 10, 0), &zone)
+        todos::reminders(&db, at("2026-11-01", 10, 0), &BEIJING)
             .await
             .unwrap()
             .messages,
@@ -212,7 +211,7 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
     assert_eq!(sent, None);
     add(&db, m, "整天已过期", Some("2026-11-01"), None, created).await;
     assert!(
-        todos::reminders(&db, at("2026-11-02", 0, 0), &zone)
+        todos::reminders(&db, at("2026-11-02", 0, 0), &BEIJING)
             .await
             .unwrap()
             .messages
@@ -222,7 +221,6 @@ async fn reminder_time_catch_up_expiration_once_and_deadline_edits(db: SqlitePoo
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn reminders_exclude_newly_seen_done_trashed_and_disabled(db: SqlitePool) {
-    let zone = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
     let m = mentor(&db, "王老师").await;
     let trashed = mentor(&db, "李老师").await;
     let before = at("2026-10-26", 8, 0);
@@ -242,7 +240,7 @@ async fn reminders_exclude_newly_seen_done_trashed_and_disabled(db: SqlitePool) 
     add(&db, trashed, "回收站", Some("2026-10-28"), None, before).await;
     mentor::trash::trash(&db, &[trashed], before).await.unwrap();
     assert!(
-        todos::reminders(&db, after, &zone)
+        todos::reminders(&db, after, &BEIJING)
             .await
             .unwrap()
             .messages
@@ -254,7 +252,7 @@ async fn reminders_exclude_newly_seen_done_trashed_and_disabled(db: SqlitePool) 
         .await
         .unwrap();
     assert!(
-        todos::reminders(&db, after, &zone)
+        todos::reminders(&db, after, &BEIJING)
             .await
             .unwrap()
             .messages
@@ -265,7 +263,10 @@ async fn reminders_exclude_newly_seen_done_trashed_and_disabled(db: SqlitePool) 
         .await
         .unwrap();
     assert_eq!(
-        todos::reminders(&db, after, &zone).await.unwrap().messages,
+        todos::reminders(&db, after, &BEIJING)
+            .await
+            .unwrap()
+            .messages,
         ["明天截止：关开关"]
     );
     todos::update(
@@ -286,28 +287,31 @@ async fn reminders_exclude_newly_seen_done_trashed_and_disabled(db: SqlitePool) 
 }
 
 #[test]
-fn skipped_reminder_minute_uses_the_first_existing_time() {
-    let zone = chrono_tz::Pacific::Apia;
-    // The whole of 2011-12-30 was skipped when Samoa crossed the date line.
-    let due = todos::date("2011-12-31").unwrap();
-    assert_eq!(
-        todos::reminder_at(due, &zone),
-        Some(
-            zone.with_ymd_and_hms(2011, 12, 31, 0, 0, 0)
-                .unwrap()
-                .timestamp_millis()
-        )
-    );
-    let zone = chrono_tz::America::New_York;
-    for day in [9, 10] {
-        let due = NaiveDate::from_ymd_opt(2026, 3, day).unwrap();
+fn a_reminder_goes_at_nine_the_day_before_as_clocks_change() {
+    for (zone, due, reminder) in [
+        (
+            "America/New_York",
+            civil::date(2026, 3, 8),
+            "2026-03-07T09:00-05:00",
+        ),
+        (
+            "America/New_York",
+            civil::date(2026, 3, 9),
+            "2026-03-08T09:00-04:00",
+        ),
+        // Samoa crossed the date line and had no 2011-12-30.
+        (
+            "Pacific/Apia",
+            civil::date(2011, 12, 31),
+            "2011-12-31T09:00+14:00",
+        ),
+    ] {
+        let at: jiff::Timestamp = reminder.parse().unwrap();
+        let zone = TimeZone::get(zone).unwrap();
         assert_eq!(
             todos::reminder_at(due, &zone),
-            Some(
-                zone.with_ymd_and_hms(2026, 3, day - 1, 9, 0, 0)
-                    .unwrap()
-                    .timestamp_millis()
-            )
+            Some(at.as_millisecond()),
+            "{due}"
         );
     }
 }
@@ -380,7 +384,6 @@ async fn storage_rejects_invalid_combinations(db: SqlitePool) {
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn reminders_find_the_next_eligible_date_and_skip_only_recently_seen_items(db: SqlitePool) {
-    let zone = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
     let m = mentor(&db, "王老师").await;
     let old = at("2026-10-26", 8, 0);
     let now = at("2026-10-27", 10, 0);
@@ -389,7 +392,7 @@ async fn reminders_find_the_next_eligible_date_and_skip_only_recently_seen_items
     let first = add(&db, m, "明天待办", Some("2026-10-28"), None, old).await;
     add(&db, m, "后天待办", Some("2026-10-29"), None, old).await;
     add(&db, m, "更晚的待办", Some("2026-10-30"), None, old).await;
-    let result = todos::reminders(&db, now, &zone).await.unwrap();
+    let result = todos::reminders(&db, now, &BEIJING).await.unwrap();
     assert_eq!(result.messages, ["明天截止：明天待办"]);
     assert_eq!(result.next_at, Some(at("2026-10-28", 9, 0)));
     todos::update(
@@ -408,7 +411,7 @@ async fn reminders_find_the_next_eligible_date_and_skip_only_recently_seen_items
         .await
         .unwrap();
     assert_eq!(reset, None);
-    let result = todos::reminders(&db, at("2026-10-28", 9, 0), &zone)
+    let result = todos::reminders(&db, at("2026-10-28", 9, 0), &BEIJING)
         .await
         .unwrap();
     assert_eq!(result.messages, ["明天截止：后天待办"]);

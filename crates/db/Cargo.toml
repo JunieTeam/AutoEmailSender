@@ -12,6 +12,7 @@ workspace = true
 testing = []
 
 [dependencies]
+jiff.workspace = true
 libsqlite3-sys.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }

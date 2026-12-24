@@ -12,6 +12,7 @@ use cloud_api::{
     path,
     plus::{Created, Items, Method as PayMethod, OrderRequest, OrderState},
 };
+use jiff::Timestamp;
 use reqwest::{Method, RequestBuilder, StatusCode};
 use reqwest_websocket::Upgrade;
 pub use reqwest_websocket::WebSocket;
@@ -797,11 +798,9 @@ impl std::error::Error for Error {}
 /// A day as the user's clock has it, like `11月19日` (docs/ui.md#文案); none for a time the
 /// server should never have sent.
 fn date(at: i64) -> Option<String> {
-    chrono::DateTime::from_timestamp_millis(at).map(|at| {
-        at.with_timezone(&chrono::Local)
-            .format("%-m月%-d日")
-            .to_string()
-    })
+    let at = Timestamp::from_millisecond(at).ok()?;
+    let local = at.to_zoned_datetime(db::zone());
+    Some(local.strftime("%-m月%-d日").to_string())
 }
 
 impl Error {

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Once};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use jiff::tz::TimeZone;
 use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
@@ -75,6 +76,17 @@ pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// This computer's time zone, found anew. The library remembers it for minutes, in which letters
+/// approved after the user has changed it would be planned by the old one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what it remembers has just been dropped"
+)]
+pub fn zone() -> TimeZone {
+    jiff::tz::reset_system_time_zone_cache();
+    TimeZone::system()
 }
 
 /// How long a connection waits for another's lock.

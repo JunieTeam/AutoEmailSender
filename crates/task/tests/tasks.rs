@@ -1,6 +1,8 @@
 #![cfg(test)]
 use email::tasks::{self as queue, DraftState};
 use failure::Failure;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil};
 use mentor::MentorFields;
 use sqlx::SqlitePool;
 use task::*;
@@ -994,15 +996,12 @@ async fn letters_waiting_for_review_come_first_and_are_counted(db: SqlitePool) {
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: SqlitePool) {
-    use chrono::{TimeZone, Utc};
     use email::schedule::{Schedule, Window};
     let base = (T / 86_400_000 + 1) * 86_400_000;
     let dates = (0..3)
         .map(|n| {
-            Utc.timestamp_millis_opt(base + n * 86_400_000)
-                .unwrap()
-                .format("%Y-%m-%d")
-                .to_string()
+            let at = Timestamp::from_millisecond(base + n * 86_400_000).unwrap();
+            at.strftime("%Y-%m-%d").to_string()
         })
         .collect::<Vec<_>>();
     let mut ids = vec![];
@@ -1023,7 +1022,7 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
         emails: vec![approval(&ds[2]), approval(&ds[0])],
     };
     assert_eq!(
-        approve_in_zone(&db, &req, T, &Utc, &mut |_| 0)
+        approve_in_zone(&db, &req, T, &TimeZone::UTC, &mut |_| 0)
             .await
             .unwrap(),
         2
@@ -1049,7 +1048,7 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
             emails: vec![approval(&ds[1])],
         },
         T,
-        &Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
@@ -1062,7 +1061,7 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
             emails: vec![approval(&ds[2])],
         },
         T,
-        &Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
@@ -1099,7 +1098,7 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
             emails: vec![approval(&ds[2])],
         },
         base + 4 * 86_400_000,
-        &Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
@@ -1124,13 +1123,12 @@ async fn approval_reserves_in_request_order_and_withdraw_releases_capacity(db: S
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn a_letter_takes_a_place_in_the_window_it_went_in(db: SqlitePool) {
-    use chrono::{TimeZone, Utc};
     use email::schedule::{Schedule, Window};
     let hour = 3_600_000;
     let base = (T / 86_400_000 + 1) * 86_400_000;
     let date = |day: i64| {
-        let at = Utc.timestamp_millis_opt(base + day * 24 * hour).unwrap();
-        at.format("%Y-%m-%d").to_string()
+        let at = Timestamp::from_millisecond(base + day * 24 * hour).unwrap();
+        at.strftime("%Y-%m-%d").to_string()
     };
     let mut f = form(
         &db,
@@ -1162,9 +1160,15 @@ async fn a_letter_takes_a_place_in_the_window_it_went_in(db: SqlitePool) {
         task_id: task,
         emails: vec![approval(&ds[1])],
     };
-    approve_in_zone(&db, &request, base + 10 * hour + 1, &Utc, &mut |_| 0)
-        .await
-        .unwrap();
+    approve_in_zone(
+        &db,
+        &request,
+        base + 10 * hour + 1,
+        &TimeZone::UTC,
+        &mut |_| 0,
+    )
+    .await
+    .unwrap();
     let planned = items(&db, task).await[1].planned_at;
     assert_eq!(planned, Some(base + 34 * hour));
 }
@@ -1558,7 +1562,6 @@ async fn review_expiry_restore_must_respect_stopping_during_envelope(db: SqliteP
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn changing_task_time_defers_handover_and_retry_reserves_again(db: SqlitePool) {
     let writes = db::Writes::default();
-    use chrono::{Local, TimeZone};
     use email::schedule::{Schedule, Window};
     let pki = fakemail::pki();
     let (port, inbox) = fakemail::smtp(&pki, false).await;
@@ -1592,10 +1595,8 @@ async fn changing_task_time_defers_handover_and_retry_reserves_again(db: SqliteP
     )
     .await
     .unwrap();
-    let date = Local
-        .timestamp_millis_opt(T + 86_400_000)
-        .unwrap()
-        .date_naive();
+    let tomorrow = Timestamp::from_millisecond(T + 86_400_000).unwrap();
+    let date = db::zone().to_datetime(tomorrow).date();
     change_schedule(
         &db,
         &ScheduleEdit {
@@ -2154,12 +2155,10 @@ async fn uploaded_material_is_added_only_to_the_current_task_draft_without_overw
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn ended_today_window_must_not_pass_capacity(db: SqlitePool) {
-    use chrono::{Local, TimeZone};
     use email::schedule::{Schedule, Window};
-    let now = Local
-        .with_ymd_and_hms(2026, 10, 25, 12, 0, 0)
-        .unwrap()
-        .timestamp_millis();
+    let noon = civil::date(2026, 10, 25).at(12, 0, 0, 0);
+    let now = db::zone().to_timestamp(noon).unwrap();
+    let now = now.as_millisecond();
     let id = mentor(&db, 1, true).await;
     let mut f = form(&db, vec![id]).await;
     f.schedule = Schedule::Window(Window {
@@ -2176,12 +2175,10 @@ async fn ended_today_window_must_not_pass_capacity(db: SqlitePool) {
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn ended_and_future_windows_must_have_enough_remaining_capacity(db: SqlitePool) {
-    use chrono::{Local, TimeZone};
     use email::schedule::{Schedule, Window};
-    let now = Local
-        .with_ymd_and_hms(2026, 10, 25, 12, 0, 0)
-        .unwrap()
-        .timestamp_millis();
+    let noon = civil::date(2026, 10, 25).at(12, 0, 0, 0);
+    let now = db::zone().to_timestamp(noon).unwrap();
+    let now = now.as_millisecond();
     let a = mentor(&db, 1, true).await;
     let b = mentor(&db, 2, true).await;
     let mut f = form(&db, vec![a, b]).await;

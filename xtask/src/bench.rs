@@ -31,10 +31,8 @@ pub async fn run(path: &Path) -> Result {
         NOW,
     )
     .await?;
-    let dates = chrono::DateTime::from_timestamp_millis(NOW - 86_400_000)
-        .ok_or("invalid benchmark time")?
-        .format("%Y-%m-%d")
-        .to_string();
+    let yesterday = jiff::Timestamp::from_millisecond(NOW - 86_400_000)?;
+    let dates = yesterday.strftime("%Y-%m-%d").to_string();
     let task = sqlx::query(
         r#"INSERT INTO task (name, kind, writer, schedule, window_dates, window_start,
              window_end, per_window, state, created_at)

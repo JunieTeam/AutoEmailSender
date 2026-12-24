@@ -1,5 +1,5 @@
 use super::fact_check::FactCheck;
-use chrono::{DateTime, Local, TimeZone};
+use jiff::ZonedDateTime;
 use serde::Serialize;
 use sqlx::types::Json;
 use sqlx::{Acquire, Sqlite, SqliteConnection, SqlitePool};
@@ -220,7 +220,7 @@ pub async fn approve_reply(
         &parent,
         approval.html,
         approval.text,
-        &Local,
+        &db::zone(),
     )
     .await?;
     let frozen = Approval {
@@ -248,29 +248,22 @@ pub fn reply_subject(subject: &str) -> String {
     }
 }
 
-pub(super) fn attribution<T: TimeZone>(
-    at: &DateTime<T>,
-    name: Option<&str>,
-    address: &str,
-) -> String
-where
-    T::Offset: std::fmt::Display,
-{
+pub(super) fn attribution(at: &ZonedDateTime, name: Option<&str>, address: &str) -> String {
     let sender = name.map_or_else(|| address.to_owned(), |n| format!("{n} <{address}>"));
-    format!("在 {}，{sender} 写道：", at.format("%Y年%-m月%-d日 %H:%M"))
+    format!(
+        "在 {}，{sender} 写道：",
+        at.strftime("%Y年%-m月%-d日 %H:%M")
+    )
 }
 
-pub(super) fn quote<T: TimeZone>(
+pub(super) fn quote(
     html: &str,
     text: &str,
-    at: &DateTime<T>,
+    at: &ZonedDateTime,
     name: Option<&str>,
     address: &str,
     body: &str,
-) -> (String, String)
-where
-    T::Offset: std::fmt::Display,
-{
+) -> (String, String) {
     let attribution = attribution(at, name, address);
     let quoted = body
         .replace("\r\n", "\n")
@@ -329,7 +322,7 @@ mod tests {
 
     #[test]
     fn quote_uses_local_time_and_escapes_the_untrusted_message() {
-        let at = DateTime::parse_from_rfc3339("2026-10-24T14:00:00+08:00").unwrap();
+        let at = "2026-10-24T14:00+08:00[+08:00]".parse().unwrap();
         let (html, text) = quote(
             "<p>谢谢。</p>",
             "谢谢。",

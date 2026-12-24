@@ -285,13 +285,13 @@ pub struct ScheduledWork {
 }
 
 pub async fn work(db: &SqlitePool, now: i64) -> Result<ScheduledWork, sqlx::Error> {
-    work_in_zone(db, now, &chrono::Local).await
+    work_in_zone(db, now, &db::zone()).await
 }
 
-pub async fn work_in_zone<T: chrono::TimeZone>(
+pub async fn work_in_zone(
     db: &SqlitePool,
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
 ) -> Result<ScheduledWork, sqlx::Error> {
     let tomorrow = pause::next_day_start(now, zone);
     sqlx::query_as!(

@@ -6,8 +6,8 @@ use std::io::Write;
 use std::path::Path;
 
 use api::CallError;
-use chrono::{DateTime, Local, Utc};
 use crawl::queue::{CrawlDetail, CrawlKind, CrawlState};
+use jiff::Timestamp;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
@@ -90,7 +90,7 @@ fn environment() -> String {
     )
 }
 
-fn crawl_lines(dir: &Path, id: i64, created_at: DateTime<Utc>) -> std::io::Result<String> {
+fn crawl_lines(dir: &Path, id: i64, created_at: Timestamp) -> std::io::Result<String> {
     let marker = format!("crawl{{id={id}}}:");
     Ok(api::logs::events(dir)?
         .into_iter()
@@ -109,7 +109,7 @@ fn crawl_lines(dir: &Path, id: i64, created_at: DateTime<Utc>) -> std::io::Resul
 fn crawl_content(
     dir: &Path,
     detail: &CrawlDetail,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     started: &str,
 ) -> std::io::Result<String> {
     let state = match detail.summary.state {
@@ -161,12 +161,12 @@ pub fn export_crawl(
     app: &AppHandle,
     dir: &Path,
     detail: &CrawlDetail,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 ) -> Result<bool, CallError> {
     const WHAT: &str = "整理日志未能导出";
-    let local = created_at.with_timezone(&Local);
-    let date = local.format("%Y-%m-%d").to_string();
-    let started = local.format("%Y-%m-%d %H:%M:%S").to_string();
+    let local = created_at.to_zoned_datetime(api::zone());
+    let date = local.date().to_string();
+    let started = local.strftime("%Y-%m-%d %H:%M:%S").to_string();
     // Its addresses were checked when the crawl was added.
     let name = crawl_filename(detail, &date).map_err(CallError::internal)?;
     let Some(target) = app.dialog().file().set_file_name(name).blocking_save_file() else {
@@ -247,7 +247,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join(".DS_Store"), "unrelated").unwrap();
-        let created_at = DateTime::from_timestamp_millis(1_792_929_600_000).unwrap();
+        let created_at = Timestamp::from_millisecond(1_792_929_600_000).unwrap();
         let lines = crawl_lines(dir.path(), 5, created_at).unwrap();
         assert!(!lines.contains("previous crawl"));
         assert_eq!(lines.lines().count(), 5);
@@ -262,7 +262,7 @@ mod tests {
     fn export_has_context_and_keeps_an_empty_crawl_useful() {
         let dir = tempfile::tempdir().unwrap();
         let mut detail = detail();
-        let created_at = DateTime::from_timestamp_millis(detail.summary.created_at).unwrap();
+        let created_at = Timestamp::from_millisecond(detail.summary.created_at).unwrap();
         let started = "2000-01-01 08:00:00";
         let empty = crawl_content(dir.path(), &detail, created_at, started).unwrap();
         for value in [

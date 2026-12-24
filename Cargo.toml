@@ -38,6 +38,8 @@ writing = { path = "crates/writing" }
 net = { path = "crates/net" }
 ocr = { path = "crates/ocr" }
 remote = { path = "crates/remote" }
+# Logs a warning when it cannot tell the system's time zone and takes UTC instead.
+jiff = { version = "1.1.1", features = ["logging"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 libsqlite3-sys = { version = "0.40.0", default-features = false }

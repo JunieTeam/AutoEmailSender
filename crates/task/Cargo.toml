@@ -10,12 +10,12 @@ workspace = true
 
 [dependencies]
 check.workspace = true
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 cloud-api = { workspace = true, features = ["ts-rs"] }
 db.workspace = true
 failure = { workspace = true, features = ["ts-rs"] }
 email.workspace = true
 fastrand = "2.5.0"
+jiff.workspace = true
 material.workspace = true
 mentor.workspace = true
 model.workspace = true

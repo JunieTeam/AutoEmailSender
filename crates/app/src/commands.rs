@@ -46,8 +46,8 @@ pub async fn export_crawl_log(
         let detail = crawl::queue::detail(&ctx.db, id, 1, false)
             .await?
             .ok_or_else(|| CallError::not_found("这次整理已被删除"))?;
-        let at = DateTime::from_timestamp_millis(detail.summary.created_at)
-            .ok_or_else(|| CallError::internal(format!("crawl {id} started out of range")))?;
+        let at =
+            Timestamp::from_millisecond(detail.summary.created_at).map_err(CallError::internal)?;
         let dir = data(&app)?.join("logs");
         tauri::async_runtime::spawn_blocking(move || logs::export_crawl(&app, &dir, &detail, at))
             .await

@@ -143,10 +143,7 @@ async fn orders_carry_the_plus_terms_and_older_terms_stop_the_official_services(
 #[test]
 fn the_terms_versions_are_the_dates_the_texts_take_effect() {
     for version in [account::terms(), account::plus_terms()] {
-        assert!(
-            chrono::NaiveDate::parse_from_str(version, "%Y-%m-%d").is_ok(),
-            "{version}"
-        );
+        assert!(version.parse::<jiff::civil::Date>().is_ok(), "{version}");
     }
 }
 

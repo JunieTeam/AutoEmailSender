@@ -1,6 +1,8 @@
 #![cfg(test)]
-use chrono::{FixedOffset, TimeZone, Utc};
 use email::schedule::{Window, plan};
+use jiff::Timestamp;
+use jiff::civil::date;
+use jiff::tz::{self, TimeZone};
 
 fn window() -> Window {
     Window {
@@ -10,19 +12,25 @@ fn window() -> Window {
         per_window: 2,
     }
 }
-fn at(day: u32, hour: u32) -> i64 {
-    Utc.with_ymd_and_hms(2026, 10, day, hour, 0, 0)
-        .unwrap()
-        .timestamp_millis()
+fn at(day: i8, hour: i8) -> i64 {
+    let time = date(2026, 10, day).at(hour, 0, 0, 0);
+    TimeZone::UTC.to_timestamp(time).unwrap().as_millisecond()
+}
+fn ms(time: &str) -> i64 {
+    time.parse::<Timestamp>().unwrap().as_millisecond()
 }
 
 #[test]
 fn evenly_divides_remaining_capacity_and_randomizes_only_the_first_segment() {
     let w = window();
     for random in [0, 1, 3_599_999] {
-        let s = plan(&w.validate().unwrap(), &[], at(26, 8), &Utc, &mut |_| {
-            random
-        })
+        let s = plan(
+            &w.validate().unwrap(),
+            &[],
+            at(26, 8),
+            &TimeZone::UTC,
+            &mut |_| random,
+        )
         .unwrap();
         assert_eq!(s.planned_at, at(26, 9) + random);
         assert_eq!(s.latest_at, at(26, 11));
@@ -31,7 +39,7 @@ fn evenly_divides_remaining_capacity_and_randomizes_only_the_first_segment() {
         &w.validate().unwrap(),
         &[at(26, 9)],
         at(26, 10),
-        &Utc,
+        &TimeZone::UTC,
         &mut |n| n - 1,
     )
     .unwrap();
@@ -41,7 +49,7 @@ fn evenly_divides_remaining_capacity_and_randomizes_only_the_first_segment() {
             &w.validate().unwrap(),
             &[at(26, 9), at(26, 10)],
             at(26, 8),
-            &Utc,
+            &TimeZone::UTC,
             &mut |_| 0
         )
         .unwrap()
@@ -53,13 +61,19 @@ fn evenly_divides_remaining_capacity_and_randomizes_only_the_first_segment() {
             &w.validate().unwrap(),
             &[at(26, 9), at(26, 10), at(27, 9), at(27, 10)],
             at(26, 8),
-            &Utc,
+            &TimeZone::UTC,
             &mut |_| 0
         ),
         None
     );
     assert_eq!(
-        plan(&w.validate().unwrap(), &[], at(27, 11), &Utc, &mut |_| 0),
+        plan(
+            &w.validate().unwrap(),
+            &[],
+            at(27, 11),
+            &TimeZone::UTC,
+            &mut |_| 0
+        ),
         None
     );
 }
@@ -69,7 +83,7 @@ fn sorts_dates_and_translates_local_time_to_utc() {
     let mut w = window();
     w.dates.reverse();
     w.dates.push("2026-10-26".into());
-    let zone = FixedOffset::east_opt(8 * 3600).unwrap();
+    let zone = tz::offset(8).to_time_zone();
     let s = plan(&w.validate().unwrap(), &[], at(25, 23), &zone, &mut |_| 0).unwrap();
     assert_eq!(s.planned_at, at(26, 1));
     assert_eq!(s.latest_at, at(26, 3));
@@ -77,34 +91,21 @@ fn sorts_dates_and_translates_local_time_to_utc() {
 
 #[test]
 fn handles_daylight_saving_gaps_and_repeated_times() {
-    let zone = chrono_tz::America::New_York;
+    let zone = TimeZone::get("America/New_York").unwrap();
     let mut w = Window {
         dates: vec!["2026-03-08".into(), "2026-03-09".into()],
         start: "02:30".into(),
         end: "04:30".into(),
         per_window: 1,
     };
-    let now = Utc
-        .with_ymd_and_hms(2026, 3, 8, 0, 0, 0)
-        .unwrap()
-        .timestamp_millis();
+    let now = ms("2026-03-08T00:00Z");
     let s = plan(&w.validate().unwrap(), &[], now, &zone, &mut |_| 0).unwrap();
-    assert_eq!(
-        s.planned_at,
-        Utc.with_ymd_and_hms(2026, 3, 9, 6, 30, 0)
-            .unwrap()
-            .timestamp_millis()
-    );
+    assert_eq!(s.planned_at, ms("2026-03-09T02:30-04:00"));
     w.dates = vec!["2026-11-01".into()];
     w.start = "01:30".into();
     w.end = "02:30".into();
     let s = plan(&w.validate().unwrap(), &[], now, &zone, &mut |_| 0).unwrap();
-    assert_eq!(
-        s.planned_at,
-        Utc.with_ymd_and_hms(2026, 11, 1, 5, 30, 0)
-            .unwrap()
-            .timestamp_millis()
-    );
+    assert_eq!(s.planned_at, ms("2026-11-01T01:30-04:00"));
     assert_eq!(s.latest_at - s.planned_at, 2 * 3_600_000);
 }
 
@@ -112,7 +113,7 @@ fn handles_daylight_saving_gaps_and_repeated_times() {
 fn capacity_counts_only_unexpired_distinct_windows_in_the_planning_zone() {
     let mut w = window();
     w.dates.push("2026-10-26".into());
-    let zone = FixedOffset::east_opt(8 * 3600).unwrap();
+    let zone = tz::offset(8).to_time_zone();
     for (now, windows) in [
         (at(26, 0), 2),
         (at(26, 2), 2),
@@ -127,11 +128,8 @@ fn capacity_counts_only_unexpired_distinct_windows_in_the_planning_zone() {
 
 #[test]
 fn capacity_and_planning_skip_the_same_missing_dst_boundaries() {
-    let zone = chrono_tz::America::New_York;
-    let now = Utc
-        .with_ymd_and_hms(2026, 3, 8, 0, 0, 0)
-        .unwrap()
-        .timestamp_millis();
+    let zone = TimeZone::get("America/New_York").unwrap();
+    let now = ms("2026-03-08T00:00Z");
     for (start, end) in [("02:30", "04:30"), ("01:30", "02:30")] {
         let mut w = Window {
             dates: vec!["2026-03-08".into()],

@@ -1,5 +1,6 @@
-use chrono::{DateTime, Datelike, Days, NaiveDate, TimeZone};
-use chrono_tz::Tz;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -28,69 +29,53 @@ pub struct Window {
 impl Window {
     /// `first` is the earliest contact event, needed only for the monthly all-time series.
     pub fn new(range: Range, timezone: &str, now: i64, first: Option<i64>) -> Result<Self, String> {
-        let tz: Tz = timezone
-            .parse()
-            .map_err(|_| "时区不正确，请重新打开统计页")?;
-        let today = DateTime::from_timestamp_millis(now)
-            .ok_or("时间不正确")?
-            .with_timezone(&tz)
-            .date_naive();
-        let tomorrow = today.checked_add_days(Days::new(1)).ok_or("时间超出范围")?;
+        let zone = TimeZone::get(timezone).map_err(|_| "时区不正确，请重新打开统计页")?;
+        Self::in_zone(range, &zone, now, first).map_err(|_| "时间超出范围".into())
+    }
+
+    fn in_zone(
+        range: Range,
+        zone: &TimeZone,
+        now: i64,
+        first: Option<i64>,
+    ) -> Result<Self, jiff::Error> {
+        let day = |at| Timestamp::from_millisecond(at).map(|at| zone.to_datetime(at).date());
+        // Some zones move the clock at midnight, or skip a civil date entirely.
+        let start_of = |date: Date| {
+            let start = date.to_zoned_datetime(zone.clone())?;
+            Ok::<_, jiff::Error>(start.timestamp().as_millisecond())
+        };
+        let today = day(now)?;
+        let tomorrow = today.tomorrow()?;
         let days = match range {
             Range::Week => Some(7),
             Range::Month => Some(30),
             Range::Quarter => Some(90),
             Range::All => None,
         };
-        let mut date = if let Some(days) = days {
-            today
-                .checked_sub_days(Days::new(days - 1))
-                .ok_or("时间超出范围")?
-        } else {
-            let first = first
-                .and_then(DateTime::from_timestamp_millis)
-                .map(|d| d.with_timezone(&tz).date_naive())
-                .unwrap_or(today)
-                .min(today);
-            first.with_day(1).ok_or("时间超出范围")?
+        let (mut date, step, format) = match days {
+            Some(days) => (today.checked_sub((days - 1).days())?, 1.day(), "%Y-%m-%d"),
+            None => {
+                let first = first.map(day).transpose()?.unwrap_or(today).min(today);
+                (first.first_of_month(), 1.month(), "%Y-%m")
+            }
         };
-        let start = days.map(|_| midnight(tz, date)).transpose()?;
-        let end = midnight(tz, tomorrow)?;
+        let start = days.map(|_| start_of(date)).transpose()?;
         let mut buckets = Vec::new();
         while date < tomorrow {
-            let next = if days.is_some() {
-                date.checked_add_days(Days::new(1))
-            } else {
-                date.checked_add_months(chrono::Months::new(1))
-            }
-            .ok_or("时间超出范围")?;
+            let next = date.checked_add(step)?;
             buckets.push(Bucket {
-                date: date
-                    .format(if days.is_some() { "%Y-%m-%d" } else { "%Y-%m" })
-                    .to_string(),
-                start: midnight(tz, date)?,
-                end: midnight(tz, next.min(tomorrow))?,
+                date: date.strftime(format).to_string(),
+                start: start_of(date)?,
+                end: start_of(next.min(tomorrow))?,
             });
             date = next;
         }
         Ok(Self {
             start,
-            end,
+            end: start_of(tomorrow)?,
             buckets,
         })
-    }
-}
-
-fn midnight(tz: Tz, date: NaiveDate) -> Result<i64, String> {
-    let mut local = date.and_hms_opt(0, 0, 0).ok_or("时间超出范围")?;
-    // Some zones move the clock at midnight, or skip a civil date entirely.
-    loop {
-        if let Some(at) = tz.from_local_datetime(&local).earliest() {
-            return Ok(at.timestamp_millis());
-        }
-        local = local
-            .checked_add_signed(chrono::Duration::minutes(1))
-            .ok_or("时间超出范围")?;
     }
 }
 

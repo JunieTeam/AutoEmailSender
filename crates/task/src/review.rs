@@ -1,6 +1,8 @@
 use super::*;
 use emails::DraftState;
 use failure::Failure;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use std::{collections::HashMap, num::NonZeroU32};
 
 #[derive(Debug, Default, Serialize, TS)]
@@ -603,7 +605,7 @@ pub async fn draft<'c>(
             .await?
             .map(|p| {
                 Ok::<_, sqlx::Error>(PreviousPreview {
-                    attribution: p.attribution(&chrono::Local)?,
+                    attribution: p.attribution(&db::zone())?,
                     subject: p.subject,
                     sent_at: p.sent_at,
                     body_text: p.body_text,
@@ -757,7 +759,6 @@ pub async fn preview_schedule(
     input: &ApprovalPreview,
     now: i64,
 ) -> Result<SchedulePreview> {
-    use chrono::TimeZone;
     let mut tx = db.begin().await?;
     let schedule = email::schedule::get(&mut tx, input.task_id).await?;
     let mut preview = SchedulePreview {
@@ -777,16 +778,14 @@ pub async fn preview_schedule(
         .fetch_one(&mut *tx)
         .await?;
         let mut reserved = email::schedule::reserved(&mut tx, input.task_id, None).await?;
+        let zone = db::zone();
         for _ in 0..count {
-            match email::schedule::plan(&w, &reserved, now, &chrono::Local, &mut |_| 0) {
+            match email::schedule::plan(&w, &reserved, now, &zone, &mut |_| 0) {
                 Some(slot) => {
                     reserved.push(slot.planned_at);
-                    let date = chrono::Local
-                        .timestamp_millis_opt(slot.planned_at)
-                        .single()
-                        .ok_or_else(|| Error::Invalid("发送时间超出范围".into()))?
-                        .format("%Y-%m-%d")
-                        .to_string();
+                    let at = Timestamp::from_millisecond(slot.planned_at)
+                        .map_err(|_| Error::Invalid("发送时间超出范围".into()))?;
+                    let date = zone.to_datetime(at).date().to_string();
                     if !preview.dates.contains(&date) {
                         preview.dates.push(date);
                     }
@@ -798,21 +797,15 @@ pub async fn preview_schedule(
     Ok(preview)
 }
 pub async fn approve(db: &SqlitePool, request: &TaskApprovals, now: i64) -> Result<u64> {
-    approve_in_zone(db, request, now, &chrono::Local, &mut |n| {
-        fastrand::i64(0..n)
-    })
-    .await
+    approve_in_zone(db, request, now, &db::zone(), &mut |n| fastrand::i64(0..n)).await
 }
-pub async fn approve_in_zone<T: chrono::TimeZone>(
+pub async fn approve_in_zone(
     db: &SqlitePool,
     request: &TaskApprovals,
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
     random: &mut impl FnMut(i64) -> i64,
-) -> Result<u64>
-where
-    T::Offset: std::fmt::Display,
-{
+) -> Result<u64> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let mut approved = 0;
     for r in &request.emails {

@@ -28,8 +28,8 @@ use std::sync::Arc;
 
 use api::startup::StartupFailure;
 use api::{CallError, Notified, UiEvent};
-use chrono::DateTime;
 use failure::Failure;
+use jiff::Timestamp;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;

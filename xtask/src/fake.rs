@@ -10,6 +10,8 @@ use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use jiff::civil::Date;
+use jiff::{Timestamp, ToSpan};
 use mail_parser::{Message, MessageParser};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -168,7 +170,7 @@ impl Mailbox {
     }
 
     fn deliver(&self, folder: &str, raw: &str) -> std::io::Result<()> {
-        let at = chrono::Utc::now().timestamp_millis();
+        let at = Timestamp::now().as_millisecond();
         let uid = self.store.deliver(folder, at, raw);
         let dir = self.folder_dir(folder);
         std::fs::create_dir_all(&dir)?;
@@ -273,7 +275,9 @@ fn subject(letter: &Message, prefix: &str) -> String {
 }
 
 fn date() -> String {
-    chrono::Utc::now().to_rfc2822()
+    Timestamp::now()
+        .strftime("%a, %d %b %Y %H:%M:%S +0000")
+        .to_string()
 }
 
 fn message_id() -> String {
@@ -505,9 +509,10 @@ fn answer(system: Option<&str>, user: &str) -> Result<String, &'static str> {
         return Ok(json!({ "outcome": outcome }).to_string());
     }
     if system.starts_with(receive::todos::SYSTEM) {
-        let due = chrono::NaiveDate::parse_from_str(&text(&input["reply_date"]), "%Y-%m-%d")
-            .ok()
-            .map(|date| (date + chrono::Days::new(7)).to_string());
+        let due = text(&input["reply_date"])
+            .parse::<Date>()
+            .map(|date| date.saturating_add(7.days()).to_string())
+            .ok();
         let todos = if reply.contains("成绩单") {
             json!([{"text": "把本科成绩单发给老师", "dueDate": due, "dueTime": null}])
         } else if reply.contains("回复确认") {

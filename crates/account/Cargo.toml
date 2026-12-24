@@ -11,9 +11,10 @@ workspace = true
 [dependencies]
 argon2 = "0.6"
 base64 = "0.22"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 cloud-api.workspace = true
+db.workspace = true
 hkdf = "0.13"
+jiff.workspace = true
 net.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 reqwest-websocket = "0.6.0"

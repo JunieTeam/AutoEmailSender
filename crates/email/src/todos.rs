@@ -1,10 +1,13 @@
 //! Correspondence todos and their local civil deadlines.
 
-use chrono::{NaiveDate, NaiveTime, TimeZone};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use ts_rs::TS;
 
+use crate::civil;
 use crate::outcome::{self as queue, Claim};
 
 #[derive(Debug, Deserialize, TS)]
@@ -21,16 +24,6 @@ pub struct Fields {
     pub due_time: Option<String>,
 }
 
-pub fn date(text: &str) -> Option<NaiveDate> {
-    let date = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
-    (date.format("%Y-%m-%d").to_string() == text && text.len() == 10).then_some(date)
-}
-
-pub fn time(text: &str) -> Option<NaiveTime> {
-    let time = NaiveTime::parse_from_str(text, "%H:%M").ok()?;
-    (time.format("%H:%M").to_string() == text).then_some(time)
-}
-
 pub fn text(value: &str) -> Result<String, &'static str> {
     let value = value.trim();
     if value.is_empty() || value.chars().count() > 100 {
@@ -42,10 +35,10 @@ pub fn text(value: &str) -> Result<String, &'static str> {
 impl TodoForm {
     pub fn check(self) -> Result<Fields, &'static str> {
         let text = text(&self.text)?;
-        if self.due_date.as_deref().is_some_and(|s| date(s).is_none()) {
+        if (self.due_date.as_deref()).is_some_and(|s| civil::date(s).is_none()) {
             return Err("截止日期须为有效的 YYYY-MM-DD 日期");
         }
-        if self.due_time.as_deref().is_some_and(|s| time(s).is_none()) {
+        if (self.due_time.as_deref()).is_some_and(|s| civil::time(s).is_none()) {
             return Err("截止时间须为有效的 HH:MM 时间");
         }
         if self.due_time.is_some() && self.due_date.is_none() {
@@ -60,27 +53,22 @@ impl TodoForm {
 }
 
 pub fn reply_date(at: i64) -> Result<(String, String), sqlx::Error> {
-    use chrono::Datelike;
-    let at = chrono::Local
-        .timestamp_millis_opt(at)
-        .single()
-        .ok_or_else(|| sqlx::Error::Decode("invalid reply timestamp".into()))?;
-    Ok((at.format("%Y-%m-%d").to_string(), at.weekday().to_string()))
+    let at = Timestamp::from_millisecond(at)
+        .map_err(|e| sqlx::Error::Decode(e.into()))?
+        .to_zoned_datetime(db::zone());
+    Ok((at.date().to_string(), at.strftime("%a").to_string()))
 }
 
 pub fn extracted(form: TodoForm, reply_date: &str) -> Result<Fields, &'static str> {
     let text = text(&form.text)?;
-    let reply = date(reply_date).ok_or("回信日期无效")?;
-    let first = reply.pred_opt().ok_or("回信日期超出范围")?;
-    let last = reply
-        .checked_add_months(chrono::Months::new(12))
-        .ok_or("回信日期超出范围")?;
+    let reply = civil::date(reply_date).ok_or("回信日期无效")?;
+    let likely = reply.saturating_sub(1.day())..=reply.saturating_add(12.months());
     let due_date = form
         .due_date
-        .filter(|s| date(s).is_some_and(|at| at >= first && at <= last));
+        .filter(|s| civil::date(s).is_some_and(|date| likely.contains(&date)));
     let due_time = form
         .due_time
-        .filter(|s| due_date.is_some() && time(s).is_some());
+        .filter(|s| due_date.is_some() && civil::time(s).is_some());
     Ok(Fields {
         text,
         due_date,
@@ -385,25 +373,24 @@ pub async fn complete(
     Ok(true)
 }
 
-/// Repeated local times use the first occurrence; a skipped minute advances to the first existing
-/// one.
-fn local<T: TimeZone>(zone: &T, at: chrono::NaiveDateTime) -> Option<i64> {
-    (0..=24 * 60).find_map(|minute| {
-        at.checked_add_signed(chrono::TimeDelta::minutes(minute))
-            .and_then(|at| zone.from_local_datetime(&at).earliest())
-            .map(|at| at.timestamp_millis())
-    })
+pub fn reminder_at(due: Date, zone: &TimeZone) -> Option<i64> {
+    let at = due.yesterday().ok()?.at(9, 0, 0, 0);
+    zone.to_timestamp(at).ok().map(Timestamp::as_millisecond)
 }
 
-pub fn reminder_at<T: TimeZone>(due: NaiveDate, zone: &T) -> Option<i64> {
-    local(zone, due.pred_opt()?.and_hms_opt(9, 0, 0)?)
-}
-
-fn deadline<T: TimeZone>(date: NaiveDate, time: Option<&str>, zone: &T) -> Option<i64> {
-    match time {
-        Some(time) => local(zone, date.and_time(self::time(time)?)),
-        None => local(zone, date.succ_opt()?.and_time(NaiveTime::MIN)),
-    }
+/// The end of the day where no time is given. A repeated time is its first occurrence, and one the
+/// clocks skip comes later by as much as they skip.
+fn deadline(date: Date, time: Option<&str>, zone: &TimeZone) -> Option<i64> {
+    let at = match time {
+        Some(time) => zone
+            .to_timestamp(date.to_datetime(civil::time(time)?))
+            .ok()?,
+        None => {
+            let next = date.tomorrow().ok()?;
+            next.to_zoned_datetime(zone.clone()).ok()?.timestamp()
+        }
+    };
+    Some(at.as_millisecond())
 }
 
 pub struct Reminders {
@@ -412,13 +399,13 @@ pub struct Reminders {
 }
 
 pub async fn local_reminders(db: &SqlitePool, now: i64) -> Result<Reminders, sqlx::Error> {
-    reminders(db, now, &chrono::Local).await
+    reminders(db, now, &db::zone()).await
 }
 
-pub async fn reminders<T: TimeZone>(
+pub async fn reminders(
     db: &SqlitePool,
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
 ) -> Result<Reminders, sqlx::Error> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     // Eligibility and reminder claims must see the same todo edits and completion state.
@@ -431,12 +418,10 @@ pub async fn reminders<T: TimeZone>(
             next_at: None,
         });
     }
-    let today = zone
-        .timestamp_millis_opt(now)
-        .single()
-        .map(|at| at.date_naive())
-        .ok_or_else(|| sqlx::Error::Decode("invalid reminder timestamp".into()))?;
-    let today_text = today.format("%Y-%m-%d").to_string();
+    let today = Timestamp::from_millisecond(now)
+        .map(|now| zone.to_datetime(now).date())
+        .map_err(|e| sqlx::Error::Decode(e.into()))?;
+    let today_text = today.to_string();
     let dates = sqlx::query!(
         r#"SELECT due_date AS "due_date!", min(due_changed_at) AS "changed!: i64" FROM todo
         WHERE done_at IS NULL AND reminded_at IS NULL AND due_date >= ?
@@ -451,7 +436,7 @@ pub async fn reminders<T: TimeZone>(
         next_at: None,
     };
     for row in dates {
-        let due = date(&row.due_date)
+        let due = civil::date(&row.due_date)
             .ok_or_else(|| sqlx::Error::Decode("invalid stored todo date".into()))?;
         let at = reminder_at(due, zone)
             .ok_or_else(|| sqlx::Error::Decode("invalid reminder date".into()))?;
@@ -491,35 +476,28 @@ pub async fn reminders<T: TimeZone>(
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
     use super::*;
 
     #[test]
-    fn civil_conversion_advances_dst_gaps_and_chooses_the_first_repeated_time() {
-        let zone = chrono_tz::America::New_York;
-        let gap = NaiveDate::from_ymd_opt(2026, 3, 8)
-            .unwrap()
-            .and_hms_opt(2, 30, 0)
-            .unwrap();
+    fn deadlines_hold_as_clocks_change() {
+        let at = |time: &str| Some(time.parse::<Timestamp>().unwrap().as_millisecond());
+        let new_york = TimeZone::get("America/New_York").unwrap();
+        // It skips from 02:00 to 03:00 on the first day, and has 01:00 to 02:00 twice on the other.
         assert_eq!(
-            local(&zone, gap),
-            Some(
-                zone.with_ymd_and_hms(2026, 3, 8, 3, 0, 0)
-                    .unwrap()
-                    .timestamp_millis()
-            )
+            deadline(date(2026, 3, 8), Some("02:30"), &new_york),
+            at("2026-03-08T03:30-04:00")
         );
-        let repeated = NaiveDate::from_ymd_opt(2026, 11, 1)
-            .unwrap()
-            .and_hms_opt(1, 30, 0)
-            .unwrap();
         assert_eq!(
-            local(&zone, repeated),
-            Some(
-                zone.from_local_datetime(&repeated)
-                    .earliest()
-                    .unwrap()
-                    .timestamp_millis()
-            )
+            deadline(date(2026, 11, 1), Some("01:30"), &new_york),
+            at("2026-11-01T01:30-04:00")
+        );
+        // The next day starts at 01:00.
+        let santiago = TimeZone::get("America/Santiago").unwrap();
+        assert_eq!(
+            deadline(date(2026, 9, 5), None, &santiago),
+            at("2026-09-06T01:00-03:00")
         );
     }
 }

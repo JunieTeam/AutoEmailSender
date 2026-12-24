@@ -14,6 +14,7 @@ api.workspace = true
 crawl.workspace = true
 db.workspace = true
 failure.workspace = true
+jiff.workspace = true
 model.workspace = true
 send.workspace = true
 stats.workspace = true
@@ -24,7 +25,6 @@ serde_json.workspace = true
 sqlx.workspace = true
 task.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "process", "rt-multi-thread", "signal"] }
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 uuid = { version = "1.29.0", features = ["v4"] }
 serde.workspace = true

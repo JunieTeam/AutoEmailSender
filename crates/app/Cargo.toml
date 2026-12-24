@@ -12,6 +12,7 @@ workspace = true
 matching.workspace = true
 api.workspace = true
 failure.workspace = true
+jiff.workspace = true
 profile.workspace = true
 receive.workspace = true
 send.workspace = true
@@ -32,7 +33,6 @@ crawl.workspace = true
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = { version = "~2.14.0", default-features = false, features = ["rustls-tls"] }
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }

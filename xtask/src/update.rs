@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use api::updater::MIRROR;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use jiff::Timestamp;
 
 /// The rclone remote and the bucket behind the mirror.
 const BUCKET: &str = "aes-dl:aes-dl-1302038384";
@@ -37,17 +38,17 @@ pub async fn publish(tag: &str, dir: &Path) -> crate::Result {
     // Each run gets a directory of its own, even two started in the same second, and overwrites
     // nothing: the CDN keeps files for a month, so a client still on the previous manifest would
     // get a package failing its signature.
-    let now = chrono::Utc::now();
+    let now = Timestamp::now();
     let folder = format!(
         "{version}/{}-{}",
-        now.format("%Y%m%dT%H%M%SZ"),
+        now.strftime("%Y%m%dT%H%M%SZ"),
         uuid::Uuid::new_v4().simple()
     );
     let key = |file: &Path| format!("{folder}/{}", name(file));
     let manifest = serde_json::to_vec_pretty(&serde_json::json!({
         "version": version,
         "notes": notes.trim(),
-        "pub_date": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "pub_date": now.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
         "platforms": {
             "darwin-aarch64": { "signature": macos_signature, "url": format!("{MIRROR}{}", key(&macos)) },
             "windows-x86_64": { "signature": windows_signature, "url": format!("{MIRROR}{}", key(&windows)) },

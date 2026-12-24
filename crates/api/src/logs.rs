@@ -4,7 +4,7 @@
 use std::io;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Files are named app.<date>.log, one for each day the app runs.
 pub const PREFIX: &str = "app";
@@ -38,7 +38,7 @@ pub fn files(dir: &Path) -> io::Result<Vec<(String, String)>> {
 /// One logged event, its lines each ending in a newline.
 pub struct Event {
     /// When it was logged, which its first line starts with; none for lines before any event.
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     pub text: String,
 }
 
@@ -50,7 +50,7 @@ pub fn events(dir: &Path) -> io::Result<Vec<Event>> {
             let at = line
                 .split_whitespace()
                 .next()
-                .and_then(|first| DateTime::parse_from_rfc3339(first).ok());
+                .and_then(|first| first.parse().ok());
             match (at, events.last_mut()) {
                 // An event's later lines, such as a panic's message, have no time of their own.
                 (None, Some(event)) => {
@@ -58,7 +58,7 @@ pub fn events(dir: &Path) -> io::Result<Vec<Event>> {
                     event.text.push('\n');
                 }
                 (at, _) => events.push(Event {
-                    at: at.map(|at| at.to_utc()),
+                    at,
                     text: format!("{line}\n"),
                 }),
             }

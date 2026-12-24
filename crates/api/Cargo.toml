@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 account.workspace = true
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+jiff.workspace = true
 matching.workspace = true
 sheet.workspace = true
 tokio.workspace = true

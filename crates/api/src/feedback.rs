@@ -4,10 +4,10 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use cloud_api::feedback::{self as wire, LOG_BYTES};
 use cloud_api::{ApiError, ErrorCode as ServerCode, path};
 use failure::Failure;
+use jiff::Timestamp;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -212,7 +212,7 @@ fn snapshot(dir: &Path) -> std::io::Result<Snapshot> {
         .into_iter()
         .map(|e| (e.at, failure::scrub(&e.text)));
     let kept = newest(events, LOG_BYTES);
-    let day = |at: Option<DateTime<Utc>>| at.map(|at| at.timestamp_millis());
+    let day = |at: Option<Timestamp>| at.map(Timestamp::as_millisecond);
     let days = day(kept.iter().find_map(|(at, _)| *at))
         .zip(day(kept.iter().rev().find_map(|(at, _)| *at)))
         .map(|(first, last)| LogDays { first, last });

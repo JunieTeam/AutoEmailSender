@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use failure::Failure;
+use jiff::tz::TimeZone;
 use mailbox::pause::apply_for_account;
 use net::Net;
 use profile::Rotation;
@@ -108,19 +109,19 @@ pub async fn step(
     materials: &Path,
     now: impl Fn() -> i64,
 ) -> Result<Next, sqlx::Error> {
-    step_in_zone(db, writes, net, materials, now, &chrono::Local, &mut |n| {
+    step_in_zone(db, writes, net, materials, now, &db::zone(), &mut |n| {
         fastrand::i64(0..n)
     })
     .await
 }
 
-pub async fn step_in_zone<T: chrono::TimeZone>(
+pub async fn step_in_zone(
     db: &SqlitePool,
     writes: &db::Writes,
     net: &Net,
     materials: &Path,
     now: impl Fn() -> i64,
-    zone: &T,
+    zone: &TimeZone,
     random: &mut impl FnMut(i64) -> i64,
 ) -> Result<Next, sqlx::Error> {
     let at = now();
@@ -430,7 +431,7 @@ pub async fn plan_cloud(
     clippy::too_many_arguments,
     reason = "keep the sending services and handover inputs explicit without a one-use context"
 )]
-async fn send<T: chrono::TimeZone>(
+async fn send(
     db: &SqlitePool,
     writes: &db::Writes,
     net: &Net,
@@ -438,7 +439,7 @@ async fn send<T: chrono::TimeZone>(
     id: i64,
     mailbox_id: i64,
     now: &impl Fn() -> i64,
-    zone: &T,
+    zone: &TimeZone,
 ) -> Result<(), sqlx::Error> {
     // Deleted since the mailboxes were read; the next step picks another.
     let Some(account) = mailbox::account(db, mailbox_id).await? else {

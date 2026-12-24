@@ -16,6 +16,8 @@ use tokio::sync::Notify;
 use base64::Engine;
 use email::{Approval, Delivery};
 use fakemail::{ADDRESS, Inbox, SECRET};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use mailbox::MailboxForm;
 use mentor::MentorFields;
 use net::Net;
@@ -26,6 +28,10 @@ use transport::{Security, Server};
 const T: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
+
+fn ms(time: &str) -> i64 {
+    time.parse::<Timestamp>().unwrap().as_millisecond()
+}
 
 /// A mailbox on a fake server that sends at most two emails a day, a minute apart.
 async fn mailbox(db: &SqlitePool, secret: &str) -> (Net, Inbox) {
@@ -930,13 +936,9 @@ async fn throttling_restores_prior_evidence_and_respects_cancellation(db: Sqlite
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn daily_throttling_uses_the_controlled_local_midnight(db: SqlitePool) {
     let writes = db::Writes::default();
-    use chrono::TimeZone;
     let (net, inbox) = mailbox(&db, SECRET).await;
-    let zone = chrono::FixedOffset::east_opt(8 * 3600).unwrap();
-    let at = zone
-        .with_ymd_and_hms(2026, 10, 26, 23, 59, 0)
-        .unwrap()
-        .timestamp_millis();
+    let zone = jiff::tz::offset(8).to_time_zone();
+    let at = ms("2026-10-26T23:59+08:00");
     let mentor = approve(&db, "daily@example.edu.cn", &[], at).await;
     send::step_in_zone(&db, &writes, &net, nowhere(), || at, &zone, &mut |_| 0)
         .await
@@ -989,67 +991,31 @@ async fn emails_left_sending_may_have_gone_out(db: SqlitePool) {
 
 mod midnight_gap {
     use super::*;
-    use chrono::{FixedOffset, LocalResult, NaiveDate, NaiveDateTime, TimeZone};
 
-    // Only the Santiago transition on 2026-09-06 is needed by these regressions.
-    #[derive(Clone)]
-    struct Santiago;
-
-    impl TimeZone for Santiago {
-        type Offset = FixedOffset;
-
-        fn from_offset(_: &Self::Offset) -> Self {
-            Self
-        }
-
-        fn offset_from_local_date(&self, date: &NaiveDate) -> LocalResult<Self::Offset> {
-            self.offset_from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap())
-        }
-
-        fn offset_from_local_datetime(&self, local: &NaiveDateTime) -> LocalResult<Self::Offset> {
-            let start = NaiveDate::from_ymd_opt(2026, 9, 6)
-                .unwrap()
-                .and_hms_opt(0, 0, 0)
-                .unwrap();
-            if *local < start {
-                LocalResult::Single(FixedOffset::west_opt(4 * 3600).unwrap())
-            } else if *local < start + chrono::TimeDelta::hours(1) {
-                LocalResult::None
-            } else {
-                LocalResult::Single(FixedOffset::west_opt(3 * 3600).unwrap())
-            }
-        }
-
-        fn offset_from_utc_date(&self, date: &NaiveDate) -> Self::Offset {
-            self.offset_from_utc_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
-        }
-
-        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> Self::Offset {
-            let change = NaiveDate::from_ymd_opt(2026, 9, 6)
-                .unwrap()
-                .and_hms_opt(4, 0, 0)
-                .unwrap();
-            FixedOffset::west_opt(if *utc < change { 4 * 3600 } else { 3 * 3600 }).unwrap()
-        }
+    /// Its clocks skip from midnight to 01:00 as 2026-09-06 begins.
+    fn santiago() -> TimeZone {
+        TimeZone::get("America/Santiago").unwrap()
     }
 
     #[sqlx::test(migrator = "db::MIGRATOR")]
     async fn daily_rejection_before_santiagos_missing_midnight_restores_the_email(db: SqlitePool) {
         let writes = db::Writes::default();
         let (net, inbox) = mailbox(&db, SECRET).await;
-        let at = Santiago
-            .with_ymd_and_hms(2026, 9, 5, 12, 0, 0)
-            .unwrap()
-            .timestamp_millis();
-        let tomorrow = Santiago
-            .with_ymd_and_hms(2026, 9, 6, 1, 0, 0)
-            .unwrap()
-            .timestamp_millis();
+        let at = ms("2026-09-05T12:00-04:00");
+        let tomorrow = ms("2026-09-06T01:00-03:00");
         let owner = approve(&db, "daily@example.edu.cn", &[], at).await;
         assert_eq!(
-            send::step_in_zone(&db, &writes, &net, nowhere(), || at, &Santiago, &mut |_| 0)
-                .await
-                .unwrap(),
+            send::step_in_zone(
+                &db,
+                &writes,
+                &net,
+                nowhere(),
+                || at,
+                &santiago(),
+                &mut |_| 0
+            )
+            .await
+            .unwrap(),
             Next::Now
         );
         assert_eq!(first_email(&db, owner).await.delivery, Delivery::Approved);
@@ -1062,9 +1028,17 @@ mod midnight_gap {
             tomorrow
         );
         assert_eq!(
-            send::step_in_zone(&db, &writes, &net, nowhere(), || at, &Santiago, &mut |_| 0)
-                .await
-                .unwrap(),
+            send::step_in_zone(
+                &db,
+                &writes,
+                &net,
+                nowhere(),
+                || at,
+                &santiago(),
+                &mut |_| 0
+            )
+            .await
+            .unwrap(),
             Next::At(tomorrow)
         );
         assert!(inbox.lock().unwrap().is_empty());
@@ -1072,17 +1046,13 @@ mod midnight_gap {
 
     #[sqlx::test(migrator = "db::MIGRATOR")]
     async fn scheduled_work_before_santiagos_missing_midnight_counts_only_today(db: SqlitePool) {
-        let at = Santiago
-            .with_ymd_and_hms(2026, 9, 5, 12, 0, 0)
-            .unwrap()
-            .timestamp_millis();
-        let tomorrow = Santiago
-            .with_ymd_and_hms(2026, 9, 6, 1, 0, 0)
-            .unwrap()
-            .timestamp_millis();
+        let at = ms("2026-09-05T12:00-04:00");
+        let tomorrow = ms("2026-09-06T01:00-03:00");
         approve(&db, "today@example.edu.cn", &[], tomorrow - 1).await;
         approve(&db, "tomorrow@example.edu.cn", &[], tomorrow).await;
-        let work = send::plan::work_in_zone(&db, at, &Santiago).await.unwrap();
+        let work = send::plan::work_in_zone(&db, at, &santiago())
+            .await
+            .unwrap();
         assert_eq!(work.pending, 0);
         assert_eq!(work.next_at, Some(tomorrow - 1));
         assert_eq!(work.today, 1);
@@ -1739,14 +1709,11 @@ async fn expired_task_mail_rolls_only_into_selected_capacity_and_manual_dates_st
     db: SqlitePool,
 ) {
     let writes = db::Writes::default();
-    use chrono::{TimeZone, Utc};
     let (net, inbox) = mailbox(&db, SECRET).await;
     let base = T / DAY * DAY;
     let dates = [base, base + DAY].map(|at| {
-        Utc.timestamp_millis_opt(at)
-            .unwrap()
-            .format("%Y-%m-%d")
-            .to_string()
+        let at = Timestamp::from_millisecond(at).unwrap();
+        at.strftime("%Y-%m-%d").to_string()
     });
     let task = sqlx::query(
         r#"INSERT INTO task (name, kind, writer, schedule, window_dates, window_start,
@@ -1779,20 +1746,36 @@ async fn expired_task_mail_rolls_only_into_selected_capacity_and_manual_dates_st
         &net,
         nowhere(),
         || base + 12 * 3_600_000,
-        &Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
     .unwrap();
     assert_eq!(first_email(&db, mentor).await.planned_at, Some(next));
-    send::step_in_zone(&db, &writes, &net, nowhere(), || next, &Utc, &mut |_| 0)
-        .await
-        .unwrap();
+    send::step_in_zone(
+        &db,
+        &writes,
+        &net,
+        nowhere(),
+        || next,
+        &TimeZone::UTC,
+        &mut |_| 0,
+    )
+    .await
+    .unwrap();
     assert!(inbox.lock().unwrap().is_empty());
     let expired = base + DAY + 11 * 3_600_000;
-    send::step_in_zone(&db, &writes, &net, nowhere(), || expired, &Utc, &mut |_| 0)
-        .await
-        .unwrap();
+    send::step_in_zone(
+        &db,
+        &writes,
+        &net,
+        nowhere(),
+        || expired,
+        &TimeZone::UTC,
+        &mut |_| 0,
+    )
+    .await
+    .unwrap();
     assert_eq!(first_email(&db, mentor).await.planned_at, Some(next));
     let pending = send::plan::list(
         &db,
@@ -1815,7 +1798,7 @@ async fn expired_task_mail_rolls_only_into_selected_capacity_and_manual_dates_st
         &net,
         nowhere(),
         || base + 14 * 3_600_000,
-        &Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
@@ -1835,15 +1818,31 @@ async fn expired_task_mail_rolls_only_into_selected_capacity_and_manual_dates_st
     .unwrap();
     email::schedule::send_now(&db, id, expired).await.unwrap();
     assert_eq!(
-        send::step_in_zone(&db, &writes, &net, nowhere(), || expired, &Utc, &mut |_| 0)
-            .await
-            .unwrap(),
+        send::step_in_zone(
+            &db,
+            &writes,
+            &net,
+            nowhere(),
+            || expired,
+            &TimeZone::UTC,
+            &mut |_| 0
+        )
+        .await
+        .unwrap(),
         Next::Now
     );
     assert_eq!(
-        send::step_in_zone(&db, &writes, &net, nowhere(), || expired, &Utc, &mut |_| 0)
-            .await
-            .unwrap(),
+        send::step_in_zone(
+            &db,
+            &writes,
+            &net,
+            nowhere(),
+            || expired,
+            &TimeZone::UTC,
+            &mut |_| 0
+        )
+        .await
+        .unwrap(),
         Next::Idle
     );
     assert_eq!(inbox.lock().unwrap().len(), 1);
@@ -2333,6 +2332,7 @@ async fn change_during_envelope<F: Future<Output = ()>>(
     let (at, after) = times;
     let clock = AtomicI64::new(at);
     envelope.active.store(true, Ordering::SeqCst);
+    let zone = TimeZone::UTC;
     let mut random = |_| 0;
     let writes = db::Writes::default();
     let sending = send::step_in_zone(
@@ -2341,7 +2341,7 @@ async fn change_during_envelope<F: Future<Output = ()>>(
         net,
         nowhere(),
         || clock.load(Ordering::SeqCst),
-        &chrono::Utc,
+        &zone,
         &mut random,
     );
     let changing = async {
@@ -2369,13 +2369,10 @@ async fn change_during_envelope<F: Future<Output = ()>>(
 }
 
 async fn scheduled_task(db: &SqlitePool, email: i64) -> (i64, i64) {
-    use chrono::{TimeZone, Utc};
     let base = T / DAY * DAY;
     let dates = [base, base + DAY].map(|at| {
-        Utc.timestamp_millis_opt(at)
-            .unwrap()
-            .format("%Y-%m-%d")
-            .to_string()
+        let at = Timestamp::from_millisecond(at).unwrap();
+        at.strftime("%Y-%m-%d").to_string()
     });
     let task = sqlx::query(
         r#"INSERT INTO task (name, kind, writer, schedule, window_dates, window_start,
@@ -2444,7 +2441,7 @@ async fn review_expiry_restore_must_respect_trashing_during_envelope(db: SqliteP
         &net,
         nowhere(),
         || at + DAY,
-        &chrono::Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await
@@ -2487,7 +2484,7 @@ async fn review3_trash_then_restore_must_not_revive_canceled_contact(db: SqliteP
         &net,
         nowhere(),
         || at + DAY,
-        &chrono::Utc,
+        &TimeZone::UTC,
         &mut |_| 0,
     )
     .await

@@ -2,7 +2,7 @@
 //! State Council sets them for each year, usually in the November before. They go by Beijing's
 //! dates, wherever the user is.
 
-use chrono::DateTime;
+use jiff::{Timestamp, tz};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -52,8 +52,8 @@ pub const HOLIDAYS: Holidays = Holidays {
 /// Whether `at`, in UTC milliseconds, falls on one of a holiday's days off. Weekends are not.
 pub fn day_off(at: i64) -> bool {
     // Beijing keeps UTC+8 all year.
-    DateTime::from_timestamp_millis(at + 8 * 3_600_000).is_some_and(|time| {
-        let day = time.date_naive().to_string();
+    Timestamp::from_millisecond(at).is_ok_and(|at| {
+        let day = tz::offset(8).to_datetime(at).date().to_string();
         HOLIDAYS
             .days_off
             .iter()
@@ -64,34 +64,29 @@ pub fn day_off(at: i64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Datelike, NaiveDate, Weekday};
+    use jiff::civil::{Date, Weekday};
 
-    /// `at` for a time in UTC.
-    fn utc(day: &str, hour: u32, minute: u32) -> i64 {
-        let day: NaiveDate = day.parse().unwrap();
-        day.and_hms_opt(hour, minute, 0)
-            .unwrap()
-            .and_utc()
-            .timestamp_millis()
+    fn at(time: &str) -> i64 {
+        time.parse::<Timestamp>().unwrap().as_millisecond()
     }
 
     #[test]
     fn days_off_go_by_beijing_dates() {
         // 2026's National Day holiday: 1 to 7 October, 16:00 UTC the day before being midnight.
-        assert!(!day_off(utc("2026-09-30", 15, 59)));
-        assert!(day_off(utc("2026-09-30", 16, 0)));
-        assert!(day_off(utc("2026-10-04", 2, 0)));
-        assert!(day_off(utc("2026-10-07", 15, 59)));
-        assert!(!day_off(utc("2026-10-07", 16, 0)));
+        assert!(!day_off(at("2026-09-30T15:59Z")));
+        assert!(day_off(at("2026-09-30T16:00Z")));
+        assert!(day_off(at("2026-10-04T02:00Z")));
+        assert!(day_off(at("2026-10-07T15:59Z")));
+        assert!(!day_off(at("2026-10-07T16:00Z")));
         // A weekend day worked is not one.
-        assert!(!day_off(utc("2026-09-20", 2, 0)));
+        assert!(!day_off(at("2026-09-20T02:00Z")));
     }
 
     /// Catches a slip in a year's dates when they are added.
     #[test]
     fn the_table_holds_together() {
         let day = |text: &str| {
-            let day: NaiveDate = text.parse().unwrap();
+            let day: Date = text.parse().unwrap();
             // Written in full, or it would not sort as the days do.
             assert_eq!(day.to_string(), text);
             day
@@ -101,7 +96,7 @@ mod tests {
         }
         for &text in HOLIDAYS.make_up_days {
             assert!(
-                matches!(day(text).weekday(), Weekday::Sat | Weekday::Sun),
+                matches!(day(text).weekday(), Weekday::Saturday | Weekday::Sunday),
                 "{text}"
             );
         }

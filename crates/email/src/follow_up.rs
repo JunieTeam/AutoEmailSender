@@ -282,7 +282,7 @@ pub async fn approve(
         &parent,
         approval.html,
         approval.text,
-        &chrono::Local,
+        &db::zone(),
     )
     .await?;
     let approval = Approval {

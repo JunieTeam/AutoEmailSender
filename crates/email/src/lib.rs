@@ -9,6 +9,7 @@ pub mod tasks;
 
 use std::collections::HashMap;
 
+mod civil;
 mod reply;
 mod stored;
 pub mod thread;

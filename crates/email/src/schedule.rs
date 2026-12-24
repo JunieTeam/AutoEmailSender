@@ -1,8 +1,12 @@
 //! Local calendar windows become fixed UTC reservations at approval time.
-use chrono::{Local, NaiveDate, NaiveTime, TimeZone};
+use jiff::Timestamp;
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::{AmbiguousOffset, TimeZone};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool, types::Json};
 use ts_rs::TS;
+
+use crate::civil;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -28,9 +32,9 @@ pub enum ValidatedSchedule {
 
 #[derive(Debug)]
 pub struct ValidatedWindow {
-    dates: Vec<NaiveDate>,
-    start: NaiveTime,
-    end: NaiveTime,
+    dates: Vec<Date>,
+    start: Time,
+    end: Time,
     per_window: u32,
 }
 
@@ -49,8 +53,8 @@ impl ValidatedSchedule {
             ValidatedSchedule::Now => Schedule::Now,
             ValidatedSchedule::Window(w) => Schedule::Window(Window {
                 dates: w.dates.iter().map(ToString::to_string).collect(),
-                start: w.start.format("%H:%M").to_string(),
-                end: w.end.format("%H:%M").to_string(),
+                start: w.start.strftime("%H:%M").to_string(),
+                end: w.end.strftime("%H:%M").to_string(),
                 per_window: w.per_window,
             }),
         }
@@ -63,19 +67,11 @@ impl Window {
         let dates = self
             .dates
             .iter()
-            .map(|value| {
-                let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| invalid)?;
-                (date.to_string() == *value).then_some(date).ok_or(invalid)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let time = |value: &str| {
-            let time = NaiveTime::parse_from_str(value, "%H:%M").map_err(|_| invalid)?;
-            (time.format("%H:%M").to_string() == value)
-                .then_some(time)
-                .ok_or(invalid)
-        };
-        let start = time(&self.start)?;
-        let end = time(&self.end)?;
+            .map(|date| civil::date(date))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(invalid)?;
+        let start = civil::time(&self.start).ok_or(invalid)?;
+        let end = civil::time(&self.end).ok_or(invalid)?;
         if dates.is_empty() || start >= end || self.per_window == 0 {
             return Err(invalid);
         }
@@ -89,7 +85,7 @@ impl Window {
 }
 
 impl ValidatedWindow {
-    fn windows<T: TimeZone>(&self, zone: &T) -> Vec<Slot> {
+    fn windows(&self, zone: &TimeZone) -> Vec<Slot> {
         let mut dates = self.dates.clone();
         dates.sort();
         dates.dedup();
@@ -97,20 +93,14 @@ impl ValidatedWindow {
             .into_iter()
             .filter_map(|date| {
                 Some(Slot {
-                    planned_at: zone
-                        .from_local_datetime(&date.and_time(self.start))
-                        .earliest()?
-                        .timestamp_millis(),
-                    latest_at: zone
-                        .from_local_datetime(&date.and_time(self.end))
-                        .earliest()?
-                        .timestamp_millis(),
+                    planned_at: first(date.to_datetime(self.start), zone)?,
+                    latest_at: first(date.to_datetime(self.end), zone)?,
                 })
             })
             .collect()
     }
 
-    pub fn capacity<T: TimeZone>(&self, now: i64, zone: &T) -> Capacity {
+    pub fn capacity(&self, now: i64, zone: &TimeZone) -> Capacity {
         let left = |s: &Slot| now < s.latest_at;
         let windows = self.windows(zone).into_iter().filter(left).count();
         Capacity {
@@ -118,6 +108,15 @@ impl ValidatedWindow {
             emails: windows as u64 * u64::from(self.per_window),
         }
     }
+}
+
+/// When clocks in `zone` first show this time; none where they skip it.
+fn first(time: DateTime, zone: &TimeZone) -> Option<i64> {
+    let at = zone.to_ambiguous_timestamp(time);
+    if matches!(at.offset(), AmbiguousOffset::Gap { .. }) {
+        return None;
+    }
+    at.earlier().ok().map(Timestamp::as_millisecond)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,11 +134,11 @@ pub struct Capacity {
 
 /// A repeated wall time uses its first occurrence; a window with a missing DST boundary is skipped.
 /// Reservations include sent letters, so a running task never exceeds its window capacity.
-pub fn plan<T: TimeZone>(
+pub fn plan(
     window: &ValidatedWindow,
     reserved: &[i64],
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
     random: &mut impl FnMut(i64) -> i64,
 ) -> Option<Slot> {
     for slot in window.windows(zone) {
@@ -233,12 +232,12 @@ pub async fn save(
 }
 
 /// Caller holds the write lock; reservation and approval commit together.
-pub async fn assign<T: TimeZone>(
+pub async fn assign(
     conn: &mut SqliteConnection,
     id: i64,
     task: i64,
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
     random: &mut impl FnMut(i64) -> i64,
 ) -> Result<(), sqlx::Error> {
     let slot = match get(conn, task).await? {
@@ -291,10 +290,10 @@ pub async fn reserved(
 }
 
 /// Keeps an expired reservation when there is no later slot, to explain the missed deadline.
-pub async fn rollover<T: TimeZone>(
+pub async fn rollover(
     db: &SqlitePool,
     now: i64,
-    zone: &T,
+    zone: &TimeZone,
     random: &mut impl FnMut(i64) -> i64,
 ) -> Result<(), sqlx::Error> {
     let mut tx = db.begin().await?;
@@ -343,7 +342,10 @@ pub async fn retry(db: &SqlitePool, id: i64, now: i64) -> Result<bool, sqlx::Err
         return Ok(false);
     };
     if let Some(task) = task.task_id {
-        assign(&mut tx, id, task, now, &Local, &mut |n| fastrand::i64(0..n)).await?;
+        assign(&mut tx, id, task, now, &db::zone(), &mut |n| {
+            fastrand::i64(0..n)
+        })
+        .await?;
     }
     tx.commit().await?;
     Ok(true)

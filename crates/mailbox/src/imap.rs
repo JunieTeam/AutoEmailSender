@@ -11,6 +11,7 @@ use async_imap::imap_proto::{
 };
 use async_imap::types::NameAttribute;
 use async_imap::{Client, Session};
+use jiff::Timestamp;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
@@ -266,12 +267,10 @@ impl Imap {
                 for attribute in attributes {
                     match attribute {
                         AttributeValue::InternalDate(date) => {
-                            fetched.received_at = chrono::DateTime::parse_from_str(
-                                date.trim(),
-                                "%d-%b-%Y %H:%M:%S %z",
-                            )
-                            .ok()
-                            .map(|d| d.timestamp_millis());
+                            fetched.received_at =
+                                Timestamp::strptime("%d-%b-%Y %H:%M:%S %z", date.trim())
+                                    .ok()
+                                    .map(|at| at.as_millisecond());
                         }
                         AttributeValue::BodySection { data, .. } => {
                             fetched.data = data.as_deref().map(<[u8]>::to_vec);
@@ -469,9 +468,9 @@ fn any(keys: impl DoubleEndedIterator<Item = String>) -> String {
 /// A day as IMAP searches name it, such as `01-Jan-2026`, in English whatever the system's
 /// language.
 fn day(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms)
+    Timestamp::from_millisecond(ms)
         .unwrap_or_default()
-        .format("%d-%b-%Y")
+        .strftime("%d-%b-%Y")
         .to_string()
 }
 

@@ -860,8 +860,9 @@ impl Session<'_> {
                 mentor::assign_mailbox(&mut tx, bounced.mentor_id, mailbox).await?;
             }
             if let Some(throttle) = undelivered.throttle {
+                let kind = transport::pause::PauseKind::Throttled(throttle);
                 let pause = transport::pause::Pause {
-                    until: transport::pause::PauseKind::Throttled(throttle).local_until(sent_at),
+                    until: kind.until(sent_at, &db::zone()),
                     reason: Failure::new(format!("退信说明{}", throttle.message())),
                 };
                 if pause.until > self.now {

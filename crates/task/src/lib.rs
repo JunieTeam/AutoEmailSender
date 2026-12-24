@@ -393,7 +393,7 @@ pub fn schedule_capacity(
     let window = window
         .validate()
         .map_err(|message| Error::Invalid(message.into()))?;
-    Ok(window.capacity(now, &chrono::Local))
+    Ok(window.capacity(now, &db::zone()))
 }
 
 pub async fn create(db: &SqlitePool, form: &NewTask, now: i64) -> Result<i64> {
@@ -405,7 +405,7 @@ pub async fn create(db: &SqlitePool, form: &NewTask, now: i64) -> Result<i64> {
         .validate()
         .map_err(|s| Error::Invalid(s.into()))?;
     if let email::schedule::ValidatedSchedule::Window(w) = &schedule {
-        let count = w.capacity(now, &chrono::Local).emails;
+        let count = w.capacity(now, &db::zone()).emails;
         if count < form.ids.len() as u64 {
             return Err(Error::Invalid(format!(
                 "发送容量不足，还差 {} 封",
@@ -717,8 +717,9 @@ pub async fn change_schedule(db: &SqlitePool, edit: &ScheduleEdit, now: i64) -> 
     )
     .fetch_all(&mut *tx)
     .await?;
+    let zone = db::zone();
     for id in ordered {
-        email::schedule::assign(&mut tx, id, edit.id, now, &chrono::Local, &mut |n| {
+        email::schedule::assign(&mut tx, id, edit.id, now, &zone, &mut |n| {
             fastrand::i64(0..n)
         })
         .await?;

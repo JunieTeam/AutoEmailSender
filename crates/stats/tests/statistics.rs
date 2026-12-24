@@ -15,9 +15,7 @@ async fn contact(
 }
 const DAY: i64 = 86_400_000;
 fn at(s: &str) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(s)
-        .unwrap()
-        .timestamp_millis()
+    s.parse::<jiff::Timestamp>().unwrap().as_millisecond()
 }
 async fn mentor(db: &SqlitePool, n: i64) {
     sqlx::query("INSERT INTO mentor(id,name,created_at,updated_at) VALUES(?,'导师',0,0)")
