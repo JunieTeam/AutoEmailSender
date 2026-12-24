@@ -167,8 +167,9 @@ function MailboxForm({ mailbox, providers, onSaved, onClose, initial }: DialogPr
     }
   }
 
-  /** Servers typed in are the user's own, which nothing recognized meanwhile replaces. */
+  /** Servers changed by hand are the user's own: neither what is recognized nor another domain replaces them. */
   function editServer(change: Partial<Pick<NewMailbox, "smtp" | "imap">>) {
+    recognition.reset();
     edit({ ...form, ...change, provider: form.provider || CUSTOM });
   }
 

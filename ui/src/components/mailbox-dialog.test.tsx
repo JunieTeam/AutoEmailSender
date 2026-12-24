@@ -38,19 +38,27 @@ const hosted: Provider = {
 const chosen = () => document.querySelector("#mailbox-provider")?.textContent;
 const servers = () => ["smtp", "imap"].map((s) => document.querySelector<HTMLInputElement>(`#mailbox-${s}`)?.value);
 
-/** Types the address and goes on to the next field. */
-async function address(value: string) {
+async function type(field: string, value: string) {
   await act(async () => {
-    const input = document.querySelector<HTMLInputElement>("#mailbox-address");
+    const input = document.querySelector<HTMLInputElement>(field);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
     input?.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+/** Types the address and goes on to the next field. */
+async function address(value: string) {
+  await type("#mailbox-address", value);
   await act(async () =>
     document.querySelector("#mailbox-address")?.dispatchEvent(new Event("focusout", { bubbles: true })),
   );
 }
 
-it("fills in what the domain tells once the address is left, and takes it back with the domain", async () => {
+const press = (text: string) =>
+  act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === text)?.click());
+
+/** Runs with the dialog to add a mailbox open. */
+async function adding(run: () => Promise<void>) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
     root.render(
@@ -60,49 +68,73 @@ it("fills in what the domain tells once the address is left, and takes it back w
     ),
   );
   await vi.waitFor(() => expect(document.querySelector("#mailbox-address")).not.toBeNull());
+  await run();
+  await act(async () => root.unmount());
+}
 
-  remote.recognize.mockResolvedValueOnce({ kind: "provider", id: "exmail" });
-  await address("me@bupt.example");
-  await vi.waitFor(() => expect(chosen()).toBe("腾讯企业邮"));
-  expect(remote.recognize).toHaveBeenLastCalledWith({ address: "@bupt.example" });
-
-  remote.recognize.mockResolvedValueOnce({
-    kind: "servers",
-    smtp: server("smtp.pku.example", 465),
-    imap: server("imap.pku.example", 993),
-  });
-  await address("me@pku.example");
-  await vi.waitFor(() => expect(chosen()).toContain("其他"));
-  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "服务器设置")?.click());
-  expect(servers()).toEqual(["smtp.pku.example", "imap.pku.example"]);
-
-  // A provider picked by hand while a slow answer is on its way stays.
+/** Has the next domain looked up answered when the test says so. */
+function slowly() {
   let answer!: (found: RecognizedMailbox) => void;
   remote.recognize.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-  await address("me@slow.example");
-  expect(chosen()).toBe("选择服务商");
-  await act(async () => document.querySelector<HTMLButtonElement>("#mailbox-provider")?.click());
-  await act(async () =>
-    [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent === "腾讯企业邮")?.click(),
-  );
-  expect(chosen()).toBe("腾讯企业邮");
-  await act(async () =>
-    answer({ kind: "servers", smtp: server("mail.slow.example", 465), imap: server("mail.slow.example", 993) }),
-  );
-  expect(chosen()).toBe("腾讯企业邮");
+  return (found: RecognizedMailbox) => act(async () => answer(found));
+}
 
-  // So do servers typed in meanwhile.
-  remote.recognize.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-  await address("me@other.example");
-  await address("me@typed.example");
-  await act(async () => {
-    const input = document.querySelector<HTMLInputElement>("#mailbox-smtp");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "mail.typed.example");
-    input?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () =>
-    answer({ kind: "servers", smtp: server("smtp.typed.example", 465), imap: server("imap.typed.example", 993) }),
-  );
-  expect(servers()[0]).toBe("mail.typed.example");
-  await act(async () => root.unmount());
+const own = (host: string): RecognizedMailbox => ({
+  kind: "servers",
+  smtp: server(`smtp.${host}`, 465),
+  imap: server(`imap.${host}`, 993),
 });
+
+it("fills in what the domain tells once the address is left, and takes it back with the domain", () =>
+  adding(async () => {
+    remote.recognize.mockResolvedValueOnce({ kind: "provider", id: "exmail" });
+    await address("me@bupt.example");
+    await vi.waitFor(() => expect(chosen()).toBe("腾讯企业邮"));
+    expect(remote.recognize).toHaveBeenLastCalledWith({ address: "@bupt.example" });
+
+    remote.recognize.mockResolvedValueOnce(own("pku.example"));
+    await address("me@pku.example");
+    await vi.waitFor(() => expect(chosen()).toContain("其他"));
+    await press("服务器设置");
+    expect(servers()).toEqual(["smtp.pku.example", "imap.pku.example"]);
+
+    slowly();
+    await address("me@slow.example");
+    expect(chosen()).toBe("选择服务商");
+    expect(servers()).toEqual(["", ""]);
+  }));
+
+it("leaves a provider picked by hand while the answer was on its way", () =>
+  adding(async () => {
+    const answer = slowly();
+    await address("me@slow.example");
+    await act(async () => document.querySelector<HTMLButtonElement>("#mailbox-provider")?.click());
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent === "腾讯企业邮")?.click(),
+    );
+    await answer(own("slow.example"));
+    expect(chosen()).toBe("腾讯企业邮");
+  }));
+
+it("leaves servers changed by hand, whatever is recognized and wherever the address goes", () =>
+  adding(async () => {
+    const answer = slowly();
+    await address("me@pku.example");
+    await press("服务器设置");
+    await type("#mailbox-smtp", "mail.pku.example");
+    await answer(own("pku.example"));
+    expect(servers()).toEqual(["mail.pku.example", ""]);
+    await address("me@stu.pku.example");
+    expect(servers()).toEqual(["mail.pku.example", ""]);
+  }));
+
+it("leaves recognized servers once one is changed by hand", () =>
+  adding(async () => {
+    remote.recognize.mockResolvedValueOnce(own("pku.example"));
+    await address("me@pku.example");
+    await vi.waitFor(() => expect(chosen()).toContain("其他"));
+    await press("服务器设置");
+    await type("#mailbox-smtp", "mail.pku.example");
+    await address("me@stu.pku.example");
+    expect(servers()).toEqual(["mail.pku.example", "imap.pku.example"]);
+  }));
