@@ -553,7 +553,11 @@ export type ImportSetup = { sheet: number | null, columns: Array<Field | null> |
 
 export type Imported = { created: number, updated: number, };
 
-export type IntakePreview = { created: number, supplemented: number, updated: number, unchanged: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
+export type IntakePreview = { created: number, supplemented: number, updated: number, unchanged: number,
+/**
+ * Rows that say more of someone an earlier row names.
+ */
+combined: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
 
 export type Invite = { "status": "ineligible" } | { "status": "eligible", code: string, invited: number, fillUntil: number | null, };
 
@@ -594,7 +598,11 @@ font: LetterFont | null, fontSizePt: number, lineHeight: number, paragraphSpacin
  */
 firstLineIndent: boolean, };
 
-export type LibraryAddPreview = { missing: number, created: number, supplemented: number, updated: number, unchanged: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
+export type LibraryAddPreview = { missing: number, created: number, supplemented: number, updated: number, unchanged: number,
+/**
+ * Rows that say more of someone an earlier row names.
+ */
+combined: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
 
 export type LibraryAdded = { created: number, supplemented: number, missing: number, };
 
@@ -1210,7 +1218,11 @@ export type PlusOrderInput = { item: string, method: Method, };
 
 export type PlusStatus = { plusUntil: number | null, tracking: Quota, };
 
-export type Preview = { sheets: Array<string>, sheet: number, columns: Array<Column>, issue: string | null, created: number, supplemented: number, updated: number, unchanged: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
+export type Preview = { sheets: Array<string>, sheet: number, columns: Array<Column>, issue: string | null, created: number, supplemented: number, updated: number, unchanged: number,
+/**
+ * Rows that say more of someone an earlier row names.
+ */
+combined: number, differences: Array<Difference>, additions: Array<Addition>, maybeSame: Array<MaybeSame>, trashed: Array<Trashed>, errors: Array<RowError>, };
 
 export type PreviewImport = { decisions?: Decisions, fileName: string, data: string, setup: ImportSetup, };
 

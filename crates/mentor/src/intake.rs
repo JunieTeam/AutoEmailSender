@@ -5,8 +5,8 @@ use crate::import::{
     Imported, MaybeSame, RowError, Trashed,
 };
 pub use crate::supplement::comparable;
-use crate::supplement::{add_missing, append, same};
-use crate::{SaveError, create, trash, update};
+use crate::supplement::{add_missing, append, same, same_affiliation, same_page};
+use crate::{Affiliation, MentorFields, SaveError, create, trash, update};
 use sqlx::{SqliteConnection, types::Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -18,6 +18,8 @@ pub struct Preview {
     pub supplemented: u32,
     pub updated: u32,
     pub unchanged: u32,
+    /// Rows that say more of someone an earlier row names.
+    pub combined: u32,
     pub differences: Vec<Difference>,
     pub additions: Vec<Addition>,
     pub maybe_same: Vec<MaybeSame>,
@@ -153,20 +155,107 @@ fn combine_rows(rows: &[Row]) -> Profile {
             );
         }
         append(&mut incoming.tags, &row.profile.tags);
-        if incoming.fields.research.is_none() {
-            incoming
-                .fields
-                .research
-                .clone_from(&row.profile.fields.research);
-        }
+        let research = &row.profile.fields.research;
+        add_words(&mut incoming.fields.research, research, "；");
+        add_words(&mut incoming.note, &row.profile.note, "\n");
         if incoming.source_url.is_none() {
             incoming.source_url.clone_from(&row.profile.source_url);
         }
-        if incoming.note.is_none() {
-            incoming.note.clone_from(&row.profile.note);
-        }
     }
     incoming
+}
+
+/// Adds the parts, as `separator` divides them, that another row of the same person has besides.
+fn add_words(words: &mut Option<String>, more: &Option<String>, separator: &str) {
+    let mut parts = Vec::new();
+    for text in [&*words, more].into_iter().flatten() {
+        let text: Vec<_> = text.split(separator).map(str::to_owned).collect();
+        append(&mut parts, &text);
+    }
+    if !parts.is_empty() {
+        *words = Some(parts.join(separator));
+    }
+}
+
+/// Puts together the rows that name, title and place someone alike, at a school. Lists of teachers
+/// often have a row for each field one recruits in, mostly without an address. Two people of one
+/// name are told apart by their addresses or pages: with more than one of either, rows stay.
+fn join_namesakes(rows: &[Row], parents: &mut [usize]) {
+    let mut alike = BTreeMap::<_, Vec<usize>>::new();
+    for (n, row) in rows.iter().enumerate() {
+        let fields = &row.profile.fields;
+        let Some(place) = fields.affiliations.first() else {
+            continue;
+        };
+        if place.university.is_none() && place.school.is_none() {
+            continue;
+        }
+        let place = [
+            &place.university,
+            &place.school,
+            &place.department,
+            &place.title,
+        ]
+        .map(|part| part.as_deref().map(comparable));
+        alike
+            .entry((comparable(&fields.name), place))
+            .or_default()
+            .push(n);
+    }
+    for alike in alike.into_values() {
+        let fields = |n: &usize| &rows[*n].profile.fields;
+        let addressed: BTreeSet<_> = (alike.iter())
+            .filter(|n| !fields(n).emails.is_empty())
+            .map(|n| root(parents, *n))
+            .collect();
+        let mut pages = (alike.iter())
+            .map(|n| &fields(n).homepages)
+            .filter(|pages| !pages.is_empty());
+        let one_page = pages.next().is_none_or(|first| {
+            pages.all(|pages| pages.iter().any(|a| first.iter().any(|b| same_page(a, b))))
+        });
+        // Whom the user already said they are.
+        let known: BTreeSet<_> = alike.iter().flat_map(|n| &rows[*n].targets).collect();
+        if addressed.len() < 2 && one_page && known.len() < 2 {
+            for n in &alike {
+                let (a, b) = (root(parents, *n), root(parents, alike[0]));
+                parents[a.max(b)] = a.min(b);
+            }
+        }
+    }
+}
+
+/// Whether two people may be at one place, as far as is known of them.
+fn placed_together(a: &[Affiliation], b: &[Affiliation]) -> bool {
+    a.is_empty() || b.is_empty() || a.iter().any(|a| b.iter().any(|b| same_affiliation(a, b)))
+}
+
+/// Whether two namesakes, whose addresses are not the same, are two people for sure.
+fn apart(a: &MentorFields, b: &MentorFields) -> bool {
+    let (pages, others) = (&a.homepages, &b.homepages);
+    !a.emails.is_empty() && !b.emails.is_empty()
+        || !pages.is_empty()
+            && !others.is_empty()
+            && !(pages.iter()).any(|page| others.iter().any(|other| same_page(page, other)))
+        || !placed_together(&a.affiliations, &b.affiliations)
+}
+
+/// Whether rows with an address in common name different people. Chinese names are written one way;
+/// one in other letters may be the same person's.
+fn strangers(rows: &[Row]) -> bool {
+    let chinese = |row: &Row| {
+        let name: String = (row.profile.fields.name.chars())
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        let han = |c: char| matches!(c, '\u{4e00}'..='\u{9fff}' | '·');
+        name.chars().all(han).then_some(name)
+    };
+    let names: BTreeSet<_> = rows.iter().filter_map(chinese).collect();
+    let known_as = |name: &String| {
+        let mut aliases = rows.iter().flat_map(|row| &row.profile.fields.aliases);
+        aliases.any(|alias| same(alias, name))
+    };
+    names.iter().filter(|name| !known_as(name)).count() > 1
 }
 
 fn supplement(original: &Profile, incoming: &Profile, row: u32) -> (Profile, Vec<Difference>) {
@@ -356,11 +445,13 @@ pub async fn calculate(
             }
         }
     }
+    join_namesakes(&rows, &mut parents);
     let mut email_groups = BTreeMap::<usize, Vec<Row>>::new();
     for (n, row) in rows.into_iter().enumerate() {
         email_groups.entry(root(&parents, n)).or_default().push(row);
     }
-    let mut groups = BTreeMap::<(Option<i64>, u32), Vec<Row>>::new();
+    // Each group with whom it is, and where in `maybe_same` if that is only a guess.
+    let mut told = Vec::<(Vec<Row>, Option<i64>, Option<usize>)>::new();
     for rows in email_groups.into_values() {
         let owners: BTreeSet<_> = rows
             .iter()
@@ -390,8 +481,25 @@ pub async fn calculate(
             }
             continue;
         }
+        if strangers(&rows) {
+            for row in &rows {
+                let name = &row.profile.fields.name;
+                let other = (rows.iter().map(|r| &r.profile.fields.name))
+                    .find(|other| !same(other, name))
+                    .unwrap_or(name);
+                preview.errors.push(RowError {
+                    row: row.number,
+                    name: name.clone(),
+                    reason: format!(
+                        "和“{other}”的邮箱相同，分不清是谁的。请修改资料，只给一位留这个邮箱"
+                    ),
+                });
+            }
+            continue;
+        }
         let first = &rows[0];
         let mut target = owners.first().copied();
+        let mut guess = None;
         if target.is_none() {
             let has_email = rows.iter().any(|r| !r.profile.fields.emails.is_empty());
             let schools = &schools;
@@ -432,13 +540,20 @@ pub async fn calculate(
                     .collect();
                 target = match exact.as_slice() {
                     [id] => Some(*id),
-                    _ if possible.len() == 1 => possible.first().copied(),
+                    _ if possible.len() == 1 => {
+                        guess = Some(preview.maybe_same.len());
+                        // A college of another name speaks for a namesake.
+                        let here = &incoming.fields.affiliations;
+                        let there = |id: &i64| &local[id].fields.affiliations;
+                        (possible.first().copied()).filter(|id| placed_together(there(id), here))
+                    }
                     _ => None,
                 };
                 if let Some(choice) = decisions.matches.iter().find(|choice| {
                     choice.row == first.number && choice.id.is_none_or(|id| possible.contains(&id))
                 }) {
                     target = choice.id;
+                    guess = None;
                 }
                 preview.maybe_same.push(MaybeSame {
                     row: first.number,
@@ -455,7 +570,35 @@ pub async fn calculate(
                 });
             }
         }
-        let key = target.map_or((None, first.number), |id| (Some(id), 0));
+        told.push((rows, target, guess));
+    }
+    // A mentor here is one person: who was guessed to be it, but is apart from someone else who is or
+    // may be, is left to the user.
+    let mut several = BTreeMap::<i64, Vec<usize>>::new();
+    for (n, (_, target, _)) in told.iter().enumerate() {
+        if let Some(id) = target {
+            several.entry(*id).or_default().push(n);
+        }
+    }
+    let mut doubtful = BTreeSet::new();
+    for groups in several.into_values().filter(|groups| groups.len() > 1) {
+        let people = groups
+            .iter()
+            .map(|n| (*n, combine_rows(&told[*n].0).fields));
+        let people: Vec<_> = people.collect();
+        doubtful.extend(
+            (people.iter())
+                .filter(|(n, a)| people.iter().any(|(m, b)| n != m && apart(a, b)))
+                .map(|(n, _)| *n),
+        );
+    }
+    let mut groups = BTreeMap::<(Option<i64>, u32), Vec<Row>>::new();
+    for (n, (rows, mut target, guess)) in told.into_iter().enumerate() {
+        if let Some(guess) = guess {
+            target = target.filter(|_| !doubtful.contains(&n));
+            preview.maybe_same[guess].selected = target;
+        }
+        let key = target.map_or((None, rows[0].number), |id| (Some(id), 0));
         groups.entry(key).or_default().extend(rows);
     }
     let mut changes = Vec::new();
@@ -474,6 +617,7 @@ pub async fn calculate(
                 continue;
             }
         }
+        preview.combined += rows.len() as u32 - 1;
         let incoming = combine_rows(&rows);
         let Some(original) = &before else {
             preview.created += 1;

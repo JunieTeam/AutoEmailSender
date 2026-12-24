@@ -149,6 +149,7 @@ const preview: IntakePreview = {
   supplemented: 0,
   updated: 0,
   unchanged: 0,
+  combined: 0,
   differences: [],
   additions: [],
   maybeSame: [],

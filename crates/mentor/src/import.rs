@@ -243,10 +243,11 @@ pub struct Imported {
 }
 
 /// The row of the headers: a title or notes may stand above it, so of the opening rows the one with
-/// the most fields, the first of them.
+/// the most fields, the first of them; one without names only if none has them.
 fn header(sheet: &Sheet) -> Option<usize> {
-    let fields = |row: &[String]| -> BTreeSet<Field> {
-        row.iter().filter_map(|c| Field::recognize(c)).collect()
+    let fields = |row: &[String]| {
+        let fields: BTreeSet<_> = row.iter().filter_map(|c| Field::recognize(c)).collect();
+        (fields.contains(&Field::Name), fields.len())
     };
     sheet
         .rows
@@ -254,7 +255,7 @@ fn header(sheet: &Sheet) -> Option<usize> {
         .enumerate()
         .filter(|(_, row)| row.iter().any(|c| !c.trim().is_empty()))
         .take(20)
-        .min_by_key(|(_, row)| Reverse(fields(row).len()))
+        .min_by_key(|(_, row)| Reverse(fields(row)))
         .map(|(r, _)| r)
 }
 

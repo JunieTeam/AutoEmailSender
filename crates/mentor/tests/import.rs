@@ -147,6 +147,121 @@ async fn a_table_not_made_from_the_template_is_read_as_it_is(db: SqlitePool) {
     assert_eq!(li.affiliations, []);
 }
 
+/// As a college lists whom it recruits under: a row for each field, by teacher.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn rows_for_each_field_of_a_teacher_are_one_mentor(db: SqlitePool) {
+    let sheets = table(&[
+        &["专业", "导师姓名", "学院", "职称", "研究方向", "主页"],
+        &["计算机", "王明", "计算机学院", "教授", "机器学习", ""],
+        &["软件工程", "王明", "计算机学院", "教授", "软件测试", ""],
+        &["人工智能", "王明", "计算机学院", "教授", "机器学习", ""],
+        // Someone else of the name: elsewhere, or with a page of their own.
+        &["数学", "王明", "数学学院", "教授", "代数", ""],
+        &[
+            "计算机",
+            "李明",
+            "计算机学院",
+            "讲师",
+            "",
+            "https://a.example/li",
+        ],
+        &[
+            "计算机",
+            "李明",
+            "计算机学院",
+            "讲师",
+            "",
+            "https://a.example/li2",
+        ],
+    ]);
+    let p = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    assert_eq!((p.intake.created, p.intake.combined), (4, 2));
+    apply(&db, &sheets, &Decisions::default()).await;
+    let research: Vec<Option<String>> = sqlx::query_scalar(
+        r#"SELECT d.research FROM mentor m JOIN mentor_detail d ON d.mentor_id = m.id
+        WHERE m.name = '王明' ORDER BY m.id DESC"#,
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        research,
+        [Some("机器学习；软件测试".into()), Some("代数".into())]
+    );
+    let again = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    assert_eq!((again.intake.created, again.intake.unchanged), (0, 4));
+}
+
+/// A college's own address written for everyone without one is nobody's.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn teachers_written_with_one_address_are_not_made_one(db: SqlitePool) {
+    let sheets = table(&[
+        &["姓名", "邮箱"],
+        &["王明", "office@a.cn"],
+        &["李 明", "office@a.cn"],
+        &["赵敏", "zhao@a.cn"],
+        &["赵 敏", "zhao@a.cn"],
+        &["Zhao Min", "zhao@a.cn"],
+        &["Alice", "office@a.cn"],
+    ]);
+    let p = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    let errors: Vec<_> = (p.intake.errors.iter())
+        .map(|e| (e.row, e.reason.contains("邮箱相同")))
+        .collect();
+    assert_eq!(errors, [(2, true), (3, true), (7, true)]);
+    assert_eq!((p.intake.created, p.intake.combined), (1, 2));
+}
+
+/// One is the mentor here for sure; the other, with a page of their own, is not guessed to be too.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_mentor_here_is_not_guessed_for_two_people(db: SqlitePool) {
+    let sheets = table(&[
+        &["姓名", "学校", "主页"],
+        &["王明", "北京大学", "https://a.example/one"],
+        &["王明", "北京大学", "https://a.example/two"],
+    ]);
+    let known = table(&[
+        &["姓名", "学校", "主页", "研究方向"],
+        &["王明", "北京大学", "https://a.example/one", "图学习"],
+    ]);
+    apply(&db, &known, &Decisions::default()).await;
+    let p = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    let selected: Vec<_> = p.intake.maybe_same.iter().map(|m| m.selected).collect();
+    assert_eq!(selected, [Some(1), None]);
+    assert_eq!((p.intake.created, p.intake.unchanged), (1, 1));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_namesake_in_another_college_is_new_unless_chosen(db: SqlitePool) {
+    let sheets = |school| {
+        table(&[
+            &["姓名", "学校", "学院", "邮箱"],
+            &["王明", "北京大学", school, "wang@a.cn"],
+        ])
+    };
+    apply(
+        &db,
+        &table(&[&["姓名", "学校", "学院"], &["王明", "北京大学", "数学学院"]]),
+        &Decisions::default(),
+    )
+    .await;
+    for (school, selected) in [("计算机学院", None), ("数学学院", Some(1)), ("", Some(1))]
+    {
+        let p = import::preview(&db, &sheets(school), &Setup::default())
+            .await
+            .unwrap();
+        assert_eq!(p.intake.maybe_same[0].selected, selected, "{school}");
+    }
+}
+
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn matching_groups_and_ambiguous_emails(db: SqlitePool) {
     let wang = add(&db, "王明", &["wang@pku.edu.cn"], "北京大学").await;
@@ -754,7 +869,7 @@ async fn shared_new_email_and_trash_separate(db: SqlitePool) {
     .await
     .unwrap();
     assert_eq!(rows.len(), 2);
-    assert!(rows[1].contains(&"第一行备注".to_owned()));
+    assert!(rows[1].contains(&"第一行备注\n第二行备注".to_owned()));
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -832,7 +947,22 @@ async fn splitting_rows_recalculates_the_full_preview(db: SqlitePool) {
     )
     .await
     .unwrap();
-    let first = import::preview(&db, &sheets, &Setup::default())
+    // With an address each, they are two: neither is guessed to be the one here.
+    let guessed = import::preview(&db, &sheets, &Setup::default())
+        .await
+        .unwrap();
+    assert_eq!(guessed.intake.created, 2);
+    let chosen = |first: Option<i64>| Decisions {
+        matches: vec![
+            GroupChoice { row: 2, id: first },
+            GroupChoice {
+                row: 3,
+                id: Some(id),
+            },
+        ],
+        ..Default::default()
+    };
+    let first = import::preview_decisions(&db, &sheets, &Setup::default(), &chosen(Some(id)))
         .await
         .unwrap();
     assert_eq!(
@@ -843,10 +973,7 @@ async fn splitting_rows_recalculates_the_full_preview(db: SqlitePool) {
         ),
         (0, 2, "教授")
     );
-    let mut choices = Decisions {
-        matches: vec![GroupChoice { row: 2, id: None }],
-        ..Default::default()
-    };
+    let mut choices = chosen(None);
     let next = import::preview_decisions(&db, &sheets, &Setup::default(), &choices)
         .await
         .unwrap();

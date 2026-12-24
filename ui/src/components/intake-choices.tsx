@@ -19,6 +19,7 @@ export function IntakeSummary({ preview }: { preview: IntakePreview }) {
       <span>
         无变化 <strong>{preview.unchanged}</strong> 位
       </span>
+      {preview.combined > 0 && <span>{preview.combined} 条和别的是同一位，已合成一位</span>}
     </div>
   );
 }
