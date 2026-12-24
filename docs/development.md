@@ -462,7 +462,7 @@
 3.0 之前不运行发布工作流、不创建 Release。版本由维护者手动发布：
 
 1. 改工作区 `Cargo.toml` 的版本，在 `CHANGELOG.md` 最上面写好这一版：`## 3.0.1（2026-12-20）`，下面按 `### 新功能`、`### 改进`、`### 修复` 分组（没有的组不写），每条一行 `- `。写给用户看：改了什么、有什么用，需要用户操作的写清楚，只改开发文档的不写。
-2. 按各家官方文档核对模型服务商表（`crates/model/src/providers.rs`）：接口地址、获取 API Key 的网页、已知模型的名称和价格、分时段计价的时段、关闭思考和 JSON 模式的参数。国务院办公厅公布了下一年放假安排的，加进 `crates/holidays`。
+2. 按各家官方文档核对模型服务商表（`crates/model/src/providers.rs`）：接口地址、获取 API Key 的网页、已知模型的名称和价格、分时段计价的时段、关闭思考和 JSON 模式的参数。国务院办公厅公布了下一年放假安排的，加进 `crates/holidays`。工作流里的第三方 action 出了新版本的，看过改动再升级（见下）。
 3. 运行 `pnpm check` 和[手动检查](#手动检查)。部署服务端（私有仓库的 `cargo xtask deploy`），再运行 `cargo xtask publish-phone txy:/opt/autoemail-server/phone` 上传这一版的手机界面。
 4. 创建并推送标签，例如 `v3.0.0`。打开 Actions 的“构建发布草稿”，选择含工作流的分支，输入标签。工作流核对标签、版本和更新日志一致，构建 Apple Silicon macOS 和 Windows x64，传到同一份**草稿** Release，最后把 `latest.json` 的 `notes` 换成整份 `CHANGELOG.md`：从更早的版本升级的应用要列出中间每一版的变化。
 5. 检查草稿：DMG、`.app.tar.gz` 与 `.sig`、NSIS `-setup.exe` 与 `.sig`，以及唯一的更新清单 `latest.json`（版本、说明、日期，`darwin-aarch64`、`windows-x86_64` 的链接，签名和 `.sig` 一致）。没有 `latest.yml` 或 `appcast.xml`。
@@ -470,6 +470,7 @@
 7. 复制到备用地址：用 `gh release download <标签> -D <目录>` 下载，运行 `cargo xtask publish-update <标签> <目录>`。每次传到新的目录，不覆盖已有的文件：CDN 缓存 30 天，覆盖了的话，还拿着旧清单的客户端会下到签名对不上的包。它读回来逐字节比较，都一样才换清单，中断了重跑就行。上传用 `rclone`，远端名和存储桶写在 `xtask/src/update.rs`，密钥只在本机 `rclone` 的配置里。
 
 - 更新签名的私钥和密码在仓库密钥 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 里，本地打包也用这两个环境变量。私钥必须另外备份：公钥随应用发布，换掉它，旧客户端就无法更新。
+- 工作流里的第三方 action 固定到提交号，后面注明版本：标签可以被改到别的提交，而发布的工作流用得到签名私钥，检查的工作流写下的构建缓存又会被它取用。升级时用 `git ls-remote https://github.com/<仓库> 'refs/tags/<版本>*'` 查新版本的提交号（带 `^{}` 的一行优先），`dtolnay/rust-toolchain` 没有版本，取 `master` 上的提交。GitHub 自己的 `actions/*` 用大版本标签。
 - 工作流只能手动运行。构建失败可能留下不完整的草稿，补跑通过再发布；最后换清单说明那一步失败的，要重跑整个工作流，只重跑这一步会下载不到清单。
 
 ### GitHub 不能用时
