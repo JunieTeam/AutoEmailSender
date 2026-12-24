@@ -112,7 +112,7 @@ pub async fn run(path: &Path) -> Result {
     ] {
         report(
             label,
-            median(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
+            fastest(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
             home,
         );
     }
@@ -183,12 +183,12 @@ pub async fn run(path: &Path) -> Result {
     }
     report(
         "导师库，本页 50 位的本机标记",
-        median(async || library::local(&db, &summaries[..50]).await.map(drop)).await?,
+        fastest(async || library::local(&db, &summaries[..50]).await.map(drop)).await?,
         home,
     );
     report(
         "导师库，有待处理更新的导师数",
-        median(async || library::updates::count(&db).await.map(drop)).await?,
+        fastest(async || library::updates::count(&db).await.map(drop)).await?,
         home,
     );
 
@@ -219,7 +219,7 @@ pub async fn run(path: &Path) -> Result {
     .await?;
     report(
         "导师库，7406 位待处理（10 万导师）",
-        median(async || library::updates::count(&db).await.map(drop)).await?,
+        fastest(async || library::updates::count(&db).await.map(drop)).await?,
         Duration::from_millis(100),
     );
 
@@ -259,7 +259,7 @@ pub async fn run(path: &Path) -> Result {
     ] {
         report(
             label,
-            median(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
+            fastest(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
             home,
         );
     }
@@ -272,7 +272,7 @@ pub async fn run(path: &Path) -> Result {
     ] {
         report(
             label,
-            median(async || {
+            fastest(async || {
                 mentor::filters::values(&db, field, &all, NOW)
                     .await
                     .map(drop)
@@ -283,7 +283,7 @@ pub async fn run(path: &Path) -> Result {
     }
     report(
         "导师筛选可选值，标签",
-        median(async || mentor::filters::tags(&db, &all, NOW).await.map(drop)).await?,
+        fastest(async || mentor::filters::tags(&db, &all, NOW).await.map(drop)).await?,
         Duration::from_millis(50),
     );
     // The school menu once a university is chosen, and the university menu under a contact status,
@@ -294,7 +294,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "导师筛选可选值，选了学校后的学院",
-        median(async || {
+        fastest(async || {
             mentor::filters::values(&db, AffiliationField::School, &chosen, NOW)
                 .await
                 .map(drop)
@@ -308,7 +308,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "导师筛选可选值，未联系的学校",
-        median(async || {
+        fastest(async || {
             mentor::filters::values(&db, AffiliationField::University, &uncontacted, NOW)
                 .await
                 .map(drop)
@@ -337,7 +337,7 @@ pub async fn run(path: &Path) -> Result {
         query.filter.reply_outcome = Some(filter);
         report(
             &format!("首页，回信结果 {filter:?}"),
-            median(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
+            fastest(async || mentor::list(&db, &query, NOW).await.map(drop)).await?,
             home,
         );
     }
@@ -349,7 +349,7 @@ pub async fn run(path: &Path) -> Result {
         };
         report(
             label,
-            median(async || mentor::conversations::list(&db, &query).await.map(drop)).await?,
+            fastest(async || mentor::conversations::list(&db, &query).await.map(drop)).await?,
             home,
         );
     }
@@ -372,13 +372,13 @@ pub async fn run(path: &Path) -> Result {
         };
         report(
             &format!("待办，第 {n} 页"),
-            median(async || email::todos::list(&db, &query).await.map(drop)).await?,
+            fastest(async || email::todos::list(&db, &query).await.map(drop)).await?,
             home,
         );
     }
     report(
         "待办，提醒排期",
-        median(async || email::todos::local_reminders(&db, NOW).await.map(drop)).await?,
+        fastest(async || email::todos::local_reminders(&db, NOW).await.map(drop)).await?,
         home,
     );
 
@@ -393,7 +393,7 @@ pub async fn run(path: &Path) -> Result {
         };
         report(
             label,
-            median(async || send::plan::list(&db, &query, NOW).await.map(drop)).await?,
+            fastest(async || send::plan::list(&db, &query, NOW).await.map(drop)).await?,
             home,
         );
     }
@@ -411,7 +411,7 @@ pub async fn run(path: &Path) -> Result {
             .map_err(sqlx::Error::Protocol)?;
         report(
             &format!("统计，联系数字与回复用时，{label}"),
-            median(async || {
+            fastest(async || {
                 stats::contact_numbers(&mut stats_conn, &window)
                     .await
                     .map(drop)
@@ -422,7 +422,7 @@ pub async fn run(path: &Path) -> Result {
         for page in [1, 3] {
             report(
                 &format!("统计，院校对比，{label}，第 {page} 页"),
-                median(async || {
+                fastest(async || {
                     stats::contact_schools(
                         &mut stats_conn,
                         &window,
@@ -437,7 +437,7 @@ pub async fn run(path: &Path) -> Result {
         }
         report(
             &format!("统计，往来趋势，{label}"),
-            median(async || {
+            fastest(async || {
                 stats::contact_trend(&mut stats_conn, &window)
                     .await
                     .map(drop)
@@ -447,7 +447,7 @@ pub async fn run(path: &Path) -> Result {
         );
         report(
             &format!("统计，Token 用量，{label}"),
-            median(async || stats::tokens(&db, &window).await.map(drop)).await?,
+            fastest(async || stats::tokens(&db, &window).await.map(drop)).await?,
             stats_budget,
         );
         let calls = async |purpose, model, page| {
@@ -462,17 +462,17 @@ pub async fn run(path: &Path) -> Result {
             .unwrap_or(NonZeroU32::MIN);
         report(
             &format!("统计，调用记录首页，{label}"),
-            median(async || calls(None, None, NonZeroU32::MIN).await).await?,
+            fastest(async || calls(None, None, NonZeroU32::MIN).await).await?,
             stats_budget,
         );
         report(
             &format!("统计，调用记录末页，{label}"),
-            median(async || calls(None, None, last).await).await?,
+            fastest(async || calls(None, None, last).await).await?,
             stats_budget,
         );
         report(
             &format!("统计，调用记录按用途和模型，{label}"),
-            median(async || {
+            fastest(async || {
                 calls(
                     Some(model::usage::Purpose::Match),
                     Some("deepseek-chat"),
@@ -486,22 +486,22 @@ pub async fn run(path: &Path) -> Result {
     }
     report(
         "统计，全部趋势的起点",
-        median(async || stats::first_event(&db).await.map(drop)).await?,
+        fastest(async || stats::first_event(&db).await.map(drop)).await?,
         stats_budget,
     );
     report(
         "统计，导师匹配分布",
-        median(async || stats::mentor_matching(&mut stats_conn).await.map(drop)).await?,
+        fastest(async || stats::mentor_matching(&mut stats_conn).await.map(drop)).await?,
         stats_budget,
     );
     report(
         "统计，导师资料完整度",
-        median(async || stats::mentor_completeness(&mut stats_conn).await.map(drop)).await?,
+        fastest(async || stats::mentor_completeness(&mut stats_conn).await.map(drop)).await?,
         stats_budget,
     );
     report(
         "统计，导师学校分布",
-        median(async || stats::mentor_schools(&mut stats_conn).await.map(drop)).await?,
+        fastest(async || stats::mentor_schools(&mut stats_conn).await.map(drop)).await?,
         stats_budget,
     );
     drop(stats_conn);
@@ -510,7 +510,7 @@ pub async fn run(path: &Path) -> Result {
     let email: i64 = sqlx::query_scalar("SELECT id FROM email WHERE state = 'sent' LIMIT 1")
         .fetch_one(&db)
         .await?;
-    let write = median(async || {
+    let write = fastest(async || {
         sqlx::query(
             r#"UPDATE email
             SET state = CASE state WHEN 'sent' THEN 'bounced'
@@ -543,7 +543,7 @@ pub async fn run(path: &Path) -> Result {
     .await?;
     report(
         "取下一位匹配分析（10 万位导师、1 万位排队）",
-        median(async || mentor::matching::next(&db).await.map(drop)).await?,
+        fastest(async || mentor::matching::next(&db).await.map(drop)).await?,
         Duration::from_millis(1),
     );
 
@@ -617,7 +617,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "候选列表一页（1 万候选、10 万导师）",
-        median(async || crawl::review::list(&db, &candidates).await.map(drop)).await?,
+        fastest(async || crawl::review::list(&db, &candidates).await.map(drop)).await?,
         home,
     );
     for (label, filter) in [
@@ -636,7 +636,7 @@ pub async fn run(path: &Path) -> Result {
             };
             report(
                 &format!("候选分类，{label}，第 {page} 页（1 万候选、10 万导师）"),
-                median(async || crawl::review::list(&db, &query).await.map(drop)).await?,
+                fastest(async || crawl::review::list(&db, &query).await.map(drop)).await?,
                 home,
             );
         }
@@ -650,7 +650,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "候选搜索关键词，第 1 页（1 万候选、10 万导师）",
-        median(async || crawl::review::list(&db, &searched).await.map(drop)).await?,
+        fastest(async || crawl::review::list(&db, &searched).await.map(drop)).await?,
         home,
     );
     let enrich_ids: Vec<_> = sqlx::query_scalar("SELECT id FROM candidate ORDER BY id LIMIT 50")
@@ -658,13 +658,13 @@ pub async fn run(path: &Path) -> Result {
         .await?;
     report(
         "预览补全 50 位候选（1 万候选）",
-        median(async || crawl::enrich::preview(&db, &enrich_ids).await.map(drop)).await?,
+        fastest(async || crawl::enrich::preview(&db, &enrich_ids).await.map(drop)).await?,
         home,
     );
     crawl::enrich::start(&db, &enrich_ids, NOW).await?;
     report(
         "后台整理与补全进度（10 万页、1 万候选）",
-        median(async || crawl::queue::work(&db, NOW, NOW + 1).await.map(drop)).await?,
+        fastest(async || crawl::queue::work(&db, NOW, NOW + 1).await.map(drop)).await?,
         home,
     );
     // Every task/mentor pair is unique even when a mentor has several historical letters.
@@ -710,12 +710,12 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "任务列表（20 个任务、6 万封邮件）",
-        median(async || task::list(&db, &query).await.map(drop)).await?,
+        fastest(async || task::list(&db, &query).await.map(drop)).await?,
         home,
     );
     report(
         "后台草稿任务摘要（20 个任务、6 万封邮件）",
-        median(async || task::work(&db).await.map(drop)).await?,
+        fastest(async || task::work(&db).await.map(drop)).await?,
         home,
     );
     sqlx::query(
@@ -728,7 +728,7 @@ pub async fn run(path: &Path) -> Result {
     .await?;
     report(
         "后台今天完成（20 个任务、10 万导师、6 万封邮件）",
-        median(async || {
+        fastest(async || {
             stats::today_work(&db, NOW - 86_400_000, NOW)
                 .await
                 .map(drop)
@@ -758,7 +758,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "审核页草稿列表一页（500 封的任务，含规则及 AI 核对问题数）",
-        median(async || task::drafts(&db, &query, NOW, |_| None).await.map(drop)).await?,
+        fastest(async || task::drafts(&db, &query, NOW, |_| None).await.map(drop)).await?,
         home,
     );
 
@@ -800,7 +800,7 @@ pub async fn run(path: &Path) -> Result {
     };
     report(
         "导入 1000 行，预览（一半新增）",
-        median(async || {
+        fastest(async || {
             mentor::import::preview(&db, &sheets, &setup)
                 .await
                 .map(drop)
@@ -809,7 +809,7 @@ pub async fn run(path: &Path) -> Result {
         Duration::from_secs(1),
     );
     // Each copy starts from the same records, so every run creates 500 mentors.
-    let mut times = Vec::with_capacity(RUNS);
+    let mut import = Duration::MAX;
     for _ in 0..RUNS {
         let snapshot = path.with_extension("import.db");
         let snapshot_path = snapshot.to_string_lossy();
@@ -820,17 +820,16 @@ pub async fn run(path: &Path) -> Result {
         let copy = db::open(&snapshot, &Default::default()).await?;
         let started = Instant::now();
         let result = mentor::import::import(&copy, &sheets, &setup, &decisions, NOW).await?;
-        times.push(started.elapsed());
+        import = import.min(started.elapsed());
         if result.created != 500 {
             return Err(format!("导入基准应新增 500 位，实际 {} 位", result.created).into());
         }
         copy.close().await;
         std::fs::remove_file(&snapshot)?;
     }
-    times.sort();
     report(
         "导入 1000 行，写入（一半新增）",
-        times[RUNS / 2],
+        import,
         Duration::from_secs(3),
     );
 
@@ -851,7 +850,7 @@ pub async fn run(path: &Path) -> Result {
     }];
     report(
         "导入 5000 行，预览（无邮箱、姓名有候选但学校不符）",
-        median(async || {
+        fastest(async || {
             let preview = mentor::import::preview(&db, &sheets, &setup).await?;
             if preview.intake.created != 5000 || !preview.intake.maybe_same.is_empty() {
                 return Err(sqlx::Error::Protocol("无邮箱基准应新增 5000 位".into()));
@@ -868,16 +867,16 @@ pub async fn run(path: &Path) -> Result {
     Ok(())
 }
 
-async fn median(
+/// The fastest of the runs: other programs taking the processor only ever make a run slower.
+async fn fastest(
     mut f: impl AsyncFnMut() -> std::result::Result<(), sqlx::Error>,
 ) -> Result<Duration> {
     f().await?;
-    let mut times = Vec::with_capacity(RUNS);
+    let mut fastest = Duration::MAX;
     for _ in 0..RUNS {
         let started = Instant::now();
         f().await?;
-        times.push(started.elapsed());
+        fastest = fastest.min(started.elapsed());
     }
-    times.sort();
-    Ok(times[RUNS / 2])
+    Ok(fastest)
 }
