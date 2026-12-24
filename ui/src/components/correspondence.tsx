@@ -22,6 +22,7 @@ import { LETTER_BODY } from "@/letter";
 import { toHtml } from "@/markdown";
 import { useNow } from "@/now";
 import { Loading } from "@/components/loading";
+import { useThreadScroll } from "@/thread-scroll";
 
 /** Pending mail hides both entry buttons, while a blocked thread still explains why. */
 export function followUpActions(entry: FollowUpEntry, now: number) {
@@ -79,6 +80,14 @@ export function Correspondence({ mentor }: { mentor: MentorDetail }) {
     select: (m) => m.state.status,
   }).at(-1);
   const begun = draft.data || (lastSave !== undefined && lastSave !== "success");
+  const shown = groupTodos(entries.data ?? []);
+  const isNew = shown.findIndex((e) => "message" in e && fresh.includes(e.message.id));
+  const thread = useThreadScroll({
+    thread: mentor.id,
+    count: shown.length,
+    opening: isNew >= 0 ? isNew : shown.findLastIndex((e) => !("todos" in e)),
+    mine: shown.some((e, i) => i === shown.length - 1 && "email" in e),
+  });
   // Emptied, a letter begun keeps its box as one opened with "写新的一封" does, until an email goes out.
   if (begun && !newLetter) setOpenedFirst({ mentorId: mentor.id, count: emailCount });
   if (entries.error) {
@@ -110,8 +119,11 @@ export function Correspondence({ mentor }: { mentor: MentorDetail }) {
   }
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-6 phone:px-3 [&>*]:shrink-0">
-        {groupTodos(entries.data).map((e) =>
+      <div
+        ref={thread}
+        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-6 phone:px-3 [&>*]:shrink-0"
+      >
+        {shown.map((e) =>
           "todos" in e ? (
             <TodoGroup key={e.key} todos={e.todos} readOnly={mentor.trashed} />
           ) : "email" in e ? (
