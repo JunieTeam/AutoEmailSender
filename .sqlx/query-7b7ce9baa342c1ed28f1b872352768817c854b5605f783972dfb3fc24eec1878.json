@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE mailbox SET cloud_stale = 0, cloud_refused = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7b7ce9baa342c1ed28f1b872352768817c854b5605f783972dfb3fc24eec1878"
+}

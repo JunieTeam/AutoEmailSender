@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cloud_stale OR cloud_refused AS \"outdated!: bool\" FROM mailbox WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "outdated!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bba5452bb1e68942d930776ef499d3a9a86fe91d6b19848cf588f4e409277961"
+}

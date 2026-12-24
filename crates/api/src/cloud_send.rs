@@ -124,7 +124,7 @@ async fn exchange(ctx: &Context, login: &account::Login, now: i64) -> Result<(),
                     let error = put_mailbox(ctx, login, &copy).await?;
                     // Asked again, the server would log in to the mailbox again.
                     until_saved(&ctx.writes, "note a mailbox given to the cloud", || {
-                        given(ctx, id, &copy)
+                        given(ctx, id, &copy, error.is_some())
                     })
                     .await?;
                     error
@@ -362,7 +362,7 @@ async fn upload_mailbox(
         return Ok(Some(Failure::new(NO_SECRET)));
     };
     let error = put_mailbox(ctx, login, &copy).await?;
-    given(ctx, id, &copy).await?;
+    given(ctx, id, &copy, error.is_some()).await?;
     Ok(error)
 }
 
@@ -383,9 +383,10 @@ async fn given(
     ctx: &Context,
     id: i64,
     copy: &mailbox::cloud::ForCloud,
+    refused: bool,
 ) -> Result<(), account::Error> {
     let mut tx = ctx.db.begin_with("BEGIN IMMEDIATE").await?;
-    mailbox::cloud::given(&mut tx, id, copy).await?;
+    mailbox::cloud::given(&mut tx, id, copy, refused).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -872,9 +873,8 @@ async fn upload(
     let mut result = HandedOff::default();
     for (id, copy) in mailboxes {
         let address = copy.sender.address.to_string();
-        // The server has it, and nothing changed since it went up.
         let current = on_server.mailboxes.iter().any(|s| s.address == address)
-            && !mailbox::cloud::is_stale(&mut *ctx.db.acquire().await?, *id).await?;
+            && !mailbox::cloud::is_outdated(&mut *ctx.db.acquire().await?, *id).await?;
         if current {
             continue;
         }

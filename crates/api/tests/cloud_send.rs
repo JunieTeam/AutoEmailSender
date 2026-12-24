@@ -657,6 +657,33 @@ async fn a_changed_secret_goes_up_while_emails_wait(db: SqlitePool) {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn a_mailbox_changed_to_what_the_server_cannot_log_in_with_takes_no_more_emails(
+    db: SqlitePool,
+) {
+    let setup = Setup::new(db).await;
+    setup.scheduled("王伟", NOW + DAY).await;
+    setup.hand_off().await;
+    setup
+        .server()
+        .refused
+        .insert(QQ.into(), "授权码不对".into());
+    sqlx::query("UPDATE mailbox SET secret = 'wrong', cloud_stale = 1 WHERE id = 1")
+        .execute(&setup.ctx.db)
+        .await
+        .unwrap();
+    // The server is not made to log in with it again at every sync.
+    let uploads = setup.server().mailbox_uploads;
+    setup.sync().await;
+    setup.sync().await;
+    assert_eq!(setup.server().mailbox_uploads, uploads + 1);
+
+    let id = setup.scheduled("李娜", NOW + DAY + HOUR).await;
+    let handed = setup.hand_off().await;
+    assert_eq!(handed.login_failed[0].address, QQ);
+    assert_eq!(setup.email(id).await, ("approved".into(), None, false));
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn its_copy_in_the_sent_folder_shows_the_server_sent_it(db: SqlitePool) {
     let setup = Setup::new(db).await;
     let id = setup.scheduled("王伟", NOW + DAY).await;

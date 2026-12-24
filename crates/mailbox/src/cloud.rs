@@ -63,29 +63,36 @@ pub async fn stale(conn: &mut SqliteConnection, account: &str) -> Result<Vec<i64
     .await
 }
 
-pub async fn is_stale(conn: &mut SqliteConnection, id: i64) -> Result<bool, sqlx::Error> {
+/// The mailbox is not on the server as it is now: it changed since it went up, or the server could
+/// not log in to it as changed.
+pub async fn is_outdated(conn: &mut SqliteConnection, id: i64) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT cloud_stale AS "stale!: bool" FROM mailbox WHERE id = ?"#,
+        r#"SELECT cloud_stale OR cloud_refused AS "outdated!: bool" FROM mailbox WHERE id = ?"#,
         id
     )
     .fetch_one(conn)
     .await
 }
 
-/// The server was given `copy` of mailbox `id`, whether or not it could log in with it: no longer
-/// stale, unless it changed again meanwhile. In the caller's transaction, so that nothing changes
-/// in between.
+/// The server was given `copy` of mailbox `id`, and kept it unless it `refused` it, unable to log in:
+/// no longer stale either way, unless it changed again meanwhile. In the caller's transaction, so
+/// that nothing changes in between.
 pub async fn given(
     conn: &mut SqliteConnection,
     id: i64,
     copy: &ForCloud,
+    refused: bool,
 ) -> Result<(), sqlx::Error> {
     if for_cloud(&mut *conn, id).await?.as_ref() != Some(copy) {
         return Ok(());
     }
-    sqlx::query!("UPDATE mailbox SET cloud_stale = 0 WHERE id = ?", id)
-        .execute(conn)
-        .await?;
+    sqlx::query!(
+        "UPDATE mailbox SET cloud_stale = 0, cloud_refused = ? WHERE id = ?",
+        refused,
+        id
+    )
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
