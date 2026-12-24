@@ -26,10 +26,14 @@ function button(label: string, onClick: () => void) {
   return b;
 }
 
-/** Whether the computer is online, with the version its app runs; null when the server is out of reach. */
-async function status(room: string): Promise<{ online: true; version: string } | { online: false } | null> {
+/**
+ * Whether the computer is online, with the version its app runs; "busy" when the server has had too many
+ * asking from this network, null when it is out of reach.
+ */
+async function status(room: string): Promise<{ online: true; version: string } | { online: false } | "busy" | null> {
   try {
     const response = await fetch(`/v1/relay/${room}`, { cache: "no-store" });
+    if (response.status === 429) return "busy";
     if (!response.ok) return null;
     const body: unknown = await response.json();
     if (typeof body !== "object" || body === null || !("online" in body) || !("version" in body)) return null;
@@ -50,13 +54,19 @@ function validVersion(version: string) {
 async function open(pairing: Pairing) {
   show(text(pairing.computer === null ? "正在连接电脑…" : `正在连接 ${pairing.computer}…`));
   const found = await status(pairing.room);
-  if (found?.online) {
+  if (found !== "busy" && found?.online) {
     location.replace(`/m/${found.version}/?c=${pairing.room}`);
     return;
   }
   const others = pairings().length > 1;
   show(
-    text(found ? "电脑上的应用未连接：请确认它已打开、已登录并可以联网" : "无法连接服务器，请检查手机的网络"),
+    text(
+      found === "busy"
+        ? "这个网络下同时连接的人较多，稍后自动重试"
+        : found
+          ? "电脑上的应用未连接：请确认它已打开、已登录并可以联网"
+          : "无法连接服务器，请检查手机的网络",
+    ),
     button("重试", () => void open(pairing)),
     ...(others ? [button("选择其他电脑", choose)] : []),
   );
