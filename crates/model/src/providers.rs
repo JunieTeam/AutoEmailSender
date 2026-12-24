@@ -24,7 +24,8 @@ pub struct Provider {
     pub currency: Currency,
     /// None where it charges the same at all hours.
     pub peak_hours: Option<PeakHours>,
-    /// Its main text models, with the prices of its first endpoint.
+    /// Its main text models, with the prices of its first endpoint. The first is filled in once the
+    /// user picks the provider: a balanced one at a moderate price, as the provider places them.
     pub models: &'static [KnownModel],
     /// How its other models are told not to think, where one way works for all of them. Most
     /// providers also serve models that cannot stop thinking, such as GLM-5.3 and Kimi K3.
@@ -245,15 +246,15 @@ pub static PROVIDERS: &[Provider] = &[
         // the context cache guide leaves to the console.
         models: &[
             KnownModel {
-                name: "qwen3.8-max",
-                prices: Prices::official(12.0, None, 36.0),
+                name: "qwen3.7-plus",
+                prices: Prices::official(2.0, Some(0.4), 8.0),
                 off_peak: None,
                 thinking: Some(Thinking::EnableThinkingFalse),
                 json_mode: true,
             },
             KnownModel {
-                name: "qwen3.7-plus",
-                prices: Prices::official(2.0, Some(0.4), 8.0),
+                name: "qwen3.8-max",
+                prices: Prices::official(12.0, None, 36.0),
                 off_peak: None,
                 thinking: Some(Thinking::EnableThinkingFalse),
                 json_mode: true,
@@ -286,19 +287,19 @@ pub static PROVIDERS: &[Provider] = &[
         peak_hours: None,
         models: &[
             KnownModel {
-                name: "glm-5.3",
-                prices: Prices::official(8.0, Some(2.0), 28.0),
-                off_peak: None,
-                thinking: Some(Thinking::Effort("low")),
-                json_mode: true,
-            },
-            KnownModel {
                 name: "glm-5.3-flash",
                 prices: Prices::official(0.8, Some(0.23), 2.8),
                 off_peak: None,
                 thinking: Some(Thinking::Effort("low")),
                 // Its documentation does not say it takes JSON mode.
                 json_mode: false,
+            },
+            KnownModel {
+                name: "glm-5.3",
+                prices: Prices::official(8.0, Some(2.0), 28.0),
+                off_peak: None,
+                thinking: Some(Thinking::Effort("low")),
+                json_mode: true,
             },
             KnownModel {
                 name: "glm-4.7-flash",
@@ -326,15 +327,15 @@ pub static PROVIDERS: &[Provider] = &[
         peak_hours: None,
         models: &[
             KnownModel {
-                name: "doubao-seed-2-1-pro-260915",
-                prices: Prices::official(6.0, Some(1.2), 30.0),
+                name: "doubao-seed-2-1-lite-260915",
+                prices: Prices::official(0.8, Some(0.16), 2.7),
                 off_peak: None,
                 thinking: Some(Thinking::Disabled),
                 json_mode: true,
             },
             KnownModel {
-                name: "doubao-seed-2-1-lite-260915",
-                prices: Prices::official(0.8, Some(0.16), 2.7),
+                name: "doubao-seed-2-1-pro-260915",
+                prices: Prices::official(6.0, Some(1.2), 30.0),
                 off_peak: None,
                 thinking: Some(Thinking::Disabled),
                 json_mode: true,
@@ -391,6 +392,13 @@ pub static PROVIDERS: &[Provider] = &[
         // Its reasoning guide does not say which models take `enable_thinking`.
         models: &[
             KnownModel {
+                name: "Qwen/Qwen3.8-27B",
+                prices: Prices::official(3.0, None, 12.0),
+                off_peak: None,
+                thinking: None,
+                json_mode: true,
+            },
+            KnownModel {
                 name: "deepseek-ai/DeepSeek-V4-Pro",
                 prices: Prices::official(12.0, Some(1.0), 24.0),
                 off_peak: None,
@@ -400,13 +408,6 @@ pub static PROVIDERS: &[Provider] = &[
             KnownModel {
                 name: "zai-org/GLM-5.3",
                 prices: Prices::official(8.0, Some(2.0), 28.0),
-                off_peak: None,
-                thinking: None,
-                json_mode: true,
-            },
-            KnownModel {
-                name: "Qwen/Qwen3.8-27B",
-                prices: Prices::official(3.0, None, 12.0),
                 off_peak: None,
                 thinking: None,
                 json_mode: true,
@@ -430,17 +431,17 @@ pub static PROVIDERS: &[Provider] = &[
         peak_hours: None,
         models: &[
             KnownModel {
-                name: "gpt-6.1-sol",
-                prices: Prices::official(2.0, Some(0.1), 10.0),
-                off_peak: None,
-                thinking: Some(Thinking::Effort("low")),
-                json_mode: true,
-            },
-            KnownModel {
                 name: "gpt-6.1-terra",
                 prices: Prices::official(1.0, Some(0.05), 5.0),
                 off_peak: None,
                 thinking: Some(Thinking::Effort("none")),
+                json_mode: true,
+            },
+            KnownModel {
+                name: "gpt-6.1-sol",
+                prices: Prices::official(2.0, Some(0.1), 10.0),
+                off_peak: None,
+                thinking: Some(Thinking::Effort("low")),
                 json_mode: true,
             },
             KnownModel {

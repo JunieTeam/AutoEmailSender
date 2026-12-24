@@ -462,7 +462,7 @@
 3.0 之前不运行发布工作流、不创建 Release。版本由维护者手动发布：
 
 1. 改工作区 `Cargo.toml` 的版本，在 `CHANGELOG.md` 最上面写好这一版：`## 3.0.1（2026-12-20）`，下面按 `### 新功能`、`### 改进`、`### 修复` 分组（没有的组不写），每条一行 `- `。写给用户看：改了什么、有什么用，需要用户操作的写清楚，只改开发文档的不写。
-2. 按各家官方文档核对模型服务商表（`crates/model/src/providers.rs`）：接口地址、获取 API Key 的网页、已知模型的名称和价格、分时段计价的时段、关闭思考和 JSON 模式的参数。国务院办公厅公布了下一年放假安排的，加进 `crates/holidays`。工作流里的第三方 action 出了新版本的，看过改动再升级（见下）。
+2. 按各家官方文档核对模型服务商表（`crates/model/src/providers.rs`）：接口地址、获取 API Key 的网页、已知模型的名称和价格、排在第一的推荐模型、分时段计价的时段、关闭思考和 JSON 模式的参数。国务院办公厅公布了下一年放假安排的，加进 `crates/holidays`。工作流里的第三方 action 出了新版本的，看过改动再升级（见下）。
 3. 运行 `pnpm check` 和[手动检查](#手动检查)。部署服务端（私有仓库的 `cargo xtask deploy`），再运行 `cargo xtask publish-phone txy:/opt/autoemail-server/phone` 上传这一版的手机界面。
 4. 创建并推送标签，例如 `v3.0.0`。打开 Actions 的“构建发布草稿”，选择含工作流的分支，输入标签。工作流核对标签、版本和更新日志一致，构建 Apple Silicon macOS 和 Windows x64，传到同一份**草稿** Release，最后把 `latest.json` 的 `notes` 换成整份 `CHANGELOG.md`：从更早的版本升级的应用要列出中间每一版的变化。
 5. 检查草稿：DMG、`.app.tar.gz` 与 `.sig`、NSIS `-setup.exe` 与 `.sig`，以及唯一的更新清单 `latest.json`（版本、说明、日期，`darwin-aarch64`、`windows-x86_64` 的链接，签名和 `.sig` 一致）。没有 `latest.yml` 或 `appcast.xml`。

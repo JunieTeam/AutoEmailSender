@@ -1021,7 +1021,8 @@ endpoints: Array<ModelEndpoint>, currency: Currency,
  */
 peakHours: PeakHours | null,
 /**
- * Its main text models, with the prices of its first endpoint.
+ * Its main text models, with the prices of its first endpoint. The first is filled in once the
+ * user picks the provider: a balanced one at a moderate price, as the provider places them.
  */
 models: Array<KnownModel>, };
 

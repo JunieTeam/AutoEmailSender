@@ -42,6 +42,11 @@ const PROVIDERS: ModelProvider[] = [
         prices: { input: 2, cache: 0.04, output: 8 },
         offPeak: { input: 1, cache: 0.02, output: 4 },
       },
+      {
+        name: "deepseek-v4-pro",
+        prices: { input: 9, cache: 0.3, output: 27 },
+        offPeak: { input: 4.5, cache: 0.15, output: 13.5 },
+      },
     ],
   },
   {
@@ -62,14 +67,6 @@ const PROVIDERS: ModelProvider[] = [
     currency: "cny",
     peakHours: null,
     models: [{ name: "qwen3.7-plus", prices: { input: 2, cache: 0.4, output: 8 }, offPeak: null }],
-  },
-  {
-    id: "openai",
-    name: "OpenAI",
-    endpoints: [{ region: null, baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com" }],
-    currency: "usd",
-    peakHours: null,
-    models: [],
   },
   {
     id: "openrouter",
@@ -106,7 +103,11 @@ async function typeIn(id: string, text: string) {
 
 /** Opens the list of the field with that id and picks the option so named, as a click does. */
 async function choose(id: string, option: string) {
-  await act(async () => document.querySelector<HTMLElement>(`#${id}`)?.click());
+  const list = document.querySelector<HTMLElement>(`#${id}`);
+  await act(async () => {
+    list?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    list?.click();
+  });
   const item = await vi.waitFor(() => {
     const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === option);
     if (!found) throw new Error(`no option ${option}`);
@@ -142,10 +143,25 @@ async function mount(run: () => Promise<void>) {
   }
 }
 
+it("starts with the provider's recommended model, and offers its others", () =>
+  mount(async () => {
+    await choose("model-provider", "DeepSeek");
+    expect(field("model-model").value).toBe("deepseek-flash");
+    expect(prices("model-peak")).toEqual(["2", "0.04", "8"]);
+    await choose("model-model", "deepseek-v4-pro");
+    expect(field("model-model").value).toBe("deepseek-v4-pro");
+    expect(prices("model-peak")).toEqual(["9", "0.3", "27"]);
+
+    await choose("model-provider", "通义千问（阿里云百炼）");
+    expect(field("model-model").value).toBe("qwen3.7-plus");
+    // This one has none to recommend.
+    await choose("model-provider", "OpenRouter");
+    expect(field("model-model").value).toBe("");
+  }));
+
 it("fills in a known model's official prices and takes back only those it filled in", () =>
   mount(async () => {
     await choose("model-provider", "DeepSeek");
-    await typeIn("model-model", "deepseek-flash");
     expect(prices("model-peak")).toEqual(["2", "0.04", "8"]);
     expect(prices("model-off-peak")).toEqual(["1", "0.02", "4"]);
 
@@ -158,7 +174,7 @@ it("fills in a known model's official prices and takes back only those it filled
     await typeIn("model-model", "deepseek-flash");
     expect(prices("model-peak")).toEqual(["2", "0.04", "8"]);
 
-    await choose("model-provider", "OpenAI");
+    await choose("model-provider", "OpenRouter");
     expect(field("model-prices").textContent).toBe("单价（美元／百万 Token）");
     expect(document.querySelector("#model-off-peak-input")).toBeNull();
   }));
@@ -169,7 +185,6 @@ it("asks again for the key and leaves out the prices in another region, and save
     await choose("model-provider", "通义千问（阿里云百炼）");
     expect(document.body.textContent).toContain("接口地址：https://dashscope.aliyuncs.com/compatible-mode/v1");
     await typeIn("model-api-key", "sk-beijing");
-    await typeIn("model-model", "qwen3.7-plus");
     expect(prices("model-price")).toEqual(["2", "0.4", "8"]);
 
     // Neither a region's key nor its prices hold in another.

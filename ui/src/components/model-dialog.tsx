@@ -167,11 +167,12 @@ export function ModelDialog({
   const names = [...new Set([...(provider?.models ?? []), ...(models.data ?? [])].map((m) => m.name))];
 
   /**
-   * Changes the form. Prices are in the provider's currency, and only one with peak hours has
-   * off-peak prices. They follow a known model: its official prices replace the others, and those
-   * left as they were go again for a model, provider or region whose prices are not known. A key
-   * typed for one provider or region is not sent to another; an earlier test no longer applies,
-   * nor a list from another provider or key.
+   * Changes the form. Picking a provider names its recommended model, its first known one. Prices
+   * are in the provider's currency, and only one with peak hours has off-peak prices. They follow
+   * a known model: its official prices replace the others, and those left as they were go again for
+   * a model, provider or region whose prices are not known. A key typed for one provider or region
+   * is not sent to another; an earlier test no longer applies, nor a list from another provider or
+   * key.
    */
   function edit(change: Partial<Form>) {
     let next = { ...form, ...change };
@@ -180,6 +181,7 @@ export function ModelDialog({
       next = {
         ...next,
         region: nextProvider?.endpoints[0]?.region?.id ?? null,
+        model: nextProvider?.models[0]?.name ?? "",
         currency: nextProvider?.currency ?? "cny",
         offPeak: nextProvider?.peakHours ? next.offPeak : NO_PRICES,
       };
