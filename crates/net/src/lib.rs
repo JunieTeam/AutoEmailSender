@@ -251,6 +251,13 @@ pub fn untrusted(e: &(dyn Error + 'static)) -> bool {
     matches!(tls_error(e), Some(rustls::Error::InvalidCertificate(_)))
 }
 
+/// An error over a server's certificate, from a TLS library that does not tell one as such.
+pub fn distrust(e: impl Error + Send + Sync + 'static) -> std::io::Error {
+    std::io::Error::other(rustls::Error::InvalidCertificate(
+        rustls::CertificateError::Other(rustls::OtherError(Arc::new(e))),
+    ))
+}
+
 /// Whether the server turned the handshake down, as one does that shares no cipher with the app.
 pub fn turned_down(e: &(dyn Error + 'static)) -> bool {
     matches!(

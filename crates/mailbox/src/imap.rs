@@ -350,9 +350,11 @@ async fn encrypted(net: &Net, server: &Server) -> Result<Box<dyn Stream>, MailEr
     system_tls(net, host, tcp)
         .await
         .map(|tls| Box::new(tls) as Box<dyn Stream>)
+        // The server speaks TLS, and the system knows its key exchange: what fails now is the
+        // certificate.
         .map_err(|e| MailError::Tls {
             host: host.into(),
-            source: io::Error::other(e),
+            source: net::distrust(e),
         })
 }
 

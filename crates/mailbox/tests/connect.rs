@@ -45,15 +45,12 @@ async fn checks_pass_over_tls_and_starttls() {
     }
 }
 
-/// As imap.sina.com and imap.139.com do, which only know key exchanges the app's own TLS leaves out.
-#[tokio::test]
-async fn a_server_turning_down_the_app_s_tls_is_reached_with_the_system_s() {
-    let pki = fakemail::pki();
-    let net = Net::new(vec![pki.root.clone()]).unwrap();
-    let (mut me, _) = mailbox(&pki, Security::Tls, SECRET).await;
-    let behind = me.imap.port;
+/// The port of a server that turns down the first TLS handshake, the app's own, and passes the second
+/// connection on to the one at `behind`. As imap.sina.com and imap.139.com do, which only know key
+/// exchanges the app's own TLS leaves out.
+async fn picky(behind: u16) -> u16 {
     let picky = TcpListener::bind(("localhost", 0)).await.unwrap();
-    me.imap.port = picky.local_addr().unwrap().port();
+    let port = picky.local_addr().unwrap().port();
     tokio::spawn(async move {
         let (mut first, _) = picky.accept().await.unwrap();
         let mut hello = [0; 5];
@@ -67,6 +64,15 @@ async fn a_server_turning_down_the_app_s_tls_is_reached_with_the_system_s() {
             .ok();
         drop(first);
     });
+    port
+}
+
+#[tokio::test]
+async fn a_server_turning_down_the_app_s_tls_is_reached_with_the_system_s() {
+    let pki = fakemail::pki();
+    let net = Net::new(vec![pki.root.clone()]).unwrap();
+    let (mut me, _) = mailbox(&pki, Security::Tls, SECRET).await;
+    me.imap.port = picky(me.imap.port).await;
     mailbox::check_receiving(&net, &me).await.unwrap();
 }
 
@@ -196,6 +202,13 @@ async fn an_untrusted_certificate_is_refused() {
             assert!(message.contains("证书不受信任"), "{security:?}: {message}");
         }
     }
+    let (mut me, _) = mailbox(&pki, Security::Tls, SECRET).await;
+    me.imap.port = picky(me.imap.port).await;
+    let system = mailbox::check_receiving(&net, &me).await.unwrap_err();
+    assert!(
+        system.failure().message.contains("证书不受信任"),
+        "{system}"
+    );
 }
 
 #[tokio::test]
